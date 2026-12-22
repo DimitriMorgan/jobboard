@@ -9,3 +9,4 @@ requests
 laspy[lazrs]
 py7zr
 matplotlib
+pyarrow

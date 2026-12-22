@@ -27,6 +27,23 @@ foreach ($d in Get-Volume | Where-Object { $_.DriveLetter -and $_.DriveType -eq 
   Ligne "Disque $($d.DriveLetter):" "$([math]::Round($d.SizeRemaining/1GB)) Go libres sur $([math]::Round($d.Size/1GB)) ($type)"
 }
 
+# G: doit etre un vrai disque local. Google Drive pour ordinateur prend souvent cette lettre :
+# il affiche une place libre, mais elle est en ligne et le moteur n'y fonctionnerait pas.
+function VerdictG($vol, $disque) {
+  if (-not $vol) { return 'ABSENT : aucun disque G:' }
+  $libre = [math]::Round($vol.SizeRemaining/1GB)
+  if ($vol.FileSystemLabel -match 'Google' -or -not $disque) { return "NON UTILISABLE : lecteur virtuel ou reseau ($($vol.FileSystemLabel)), pas un disque local" }
+  $avis = @()
+  if ($vol.FileSystem -notin 'NTFS', 'ReFS') { $avis += "format $($vol.FileSystem), il faut NTFS" }
+  if ($disque.BusType -eq 'USB') { $avis += 'disque USB, plus lent' }
+  if ($disque.MediaType -eq 'HDD') { $avis += 'disque mecanique, un SSD est fortement conseille' }
+  if ($libre -lt 300) { $avis += "seulement $libre Go libres, il en faut 300" }
+  if ($avis) { "A REVOIR : $($avis -join ' ; ')" } else { "OK : $($vol.FileSystem), $($disque.MediaType), $libre Go libres" }
+}
+$gVol = Get-Volume -DriveLetter G
+$gDisque = if ($gVol) { Get-Partition -DriveLetter G | Get-Disk | Get-PhysicalDisk | Select-Object -First 1 }
+Ligne 'G: pour le projet' (VerdictG $gVol $gDisque)
+
 # Unreal : le lanceur Epic declare ses moteurs dans ce fichier.
 $dat = "$env:ProgramData\Epic\UnrealEngineLauncher\LauncherInstalled.dat"
 $ue = @()
@@ -50,6 +67,7 @@ Ligne 'SDK Windows' ((Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\In
 Ligne 'Git' (Version git)
 Ligne 'Git LFS' (Version 'git-lfs')
 Ligne 'Python (Windows)' (Version python)
+Ligne 'Cache Unreal (UE-LocalDataCachePath)' $([Environment]::GetEnvironmentVariable('UE-LocalDataCachePath', 'User'))
 Ligne 'Node' (Version node)
 # wsl.exe repond en UTF-16 : on retire les caracteres nuls.
 if (Get-Command wsl) { Ligne 'WSL' (((wsl -l -v 2>&1) -join ' ; ') -replace "`0", '' -replace '\s+', ' ') } else { Ligne 'WSL' $null }

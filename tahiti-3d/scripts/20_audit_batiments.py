@@ -3,7 +3,8 @@
 hauteur = statistique du Z du contour - altitude du sol autour du bâtiment. Le sol vient du LiDAR
 2015 (vide sous les bâtiments, d'où l'anneau) et à défaut du MNT 2013 ; `source_sol` le dit.
 Référence : points LiDAR « sursol » du SHOM (scripts 00 puis 05), lus à trois endroits du toit :
-près du bord (gouttière), au milieu (médiane) et en haut (p90).
+près du bord (gouttière), au milieu (médiane) et en haut (p90). Un arbre qui couvre un toit fausse
+cette référence : la rugosité (écart des points à un plan, par carré de 2 m) sépare les deux.
 Sorties : docs/rapports/batiments.json, echantillon_100.csv, batiments.png,
           data/travail/bati_audit.gpkg (toutes les mesures, bâtiment par bâtiment)
 """
@@ -26,6 +27,7 @@ STATS_Z = ["min", "p10", "mediane", "moyenne", "p90", "max"]
 GRAINE = 20150101
 H_MIN, H_MAX = 2.0, 60.0   # hors de cet intervalle, la hauteur déduite est jugée non plausible
 COUVERTURE_MIN = 0.5       # part du toit touchée par le LiDAR pour servir de référence
+RUGOSITE_MAX = 0.3         # au-delà, le LiDAR voit sans doute un arbre et pas le toit (m)
 PIX = 0.5
 
 
@@ -89,6 +91,23 @@ def altitude_sol(gdf):
     return r
 
 
+def rugosite(d):
+    """Médiane par bâtiment de l'écart type des points à un plan ajusté par carré de 2 m."""
+    x, y, z = d.x % 2 - 1, d.y % 2 - 1, d.z.astype("float64")
+    cle = d.groupby(["b", d.x // 2, d.y // 2]).ngroup()
+    z = z - z.groupby(cle).transform("mean")
+    m = pd.DataFrame({"n": 1.0, "x": x, "y": y, "z": z, "xx": x * x, "xy": x * y, "yy": y * y,
+                      "xz": x * z, "yz": y * z, "zz": z * z}).groupby(cle).sum()
+    b = d.b.groupby(cle).first()
+    ok = m.n >= 8
+    m, b = m[ok], b[ok]
+    A = np.stack([m.xx, m.xy, m.x, m.xy, m.yy, m.y, m.x, m.y, m.n], 1).reshape(-1, 3, 3) + np.eye(3) * 1e-6
+    v = np.stack([m.xz, m.yz, m.z], 1)
+    s = np.linalg.solve(A, v[:, :, None])[:, :, 0]
+    residu = np.sqrt(np.maximum(m.zz - (s * v).sum(1), 0) / m.n)
+    return residu.groupby(b).median()
+
+
 def toits_lidar(gdf):
     """Hauteurs LiDAR par bâtiment. Une image de 0,5 m porte le numéro du bâtiment sous chaque point."""
     import laspy
@@ -107,7 +126,7 @@ def toits_lidar(gdf):
     coeur = image(gdf.geometry.buffer(-1.5))
     plein = image(gdf.geometry)
     present = np.zeros(forme, bool)
-    ids, zs, bords = [], [], []
+    ids, zs, bords, xs, ys = [], [], [], [], []
     for f in fichiers:
         with laspy.open(f) as r:
             h = r.header
@@ -118,16 +137,21 @@ def toits_lidar(gdf):
                 l = ((y1 - np.asarray(bloc.y)) / PIX).astype(int)
                 ok = (c >= 0) & (l >= 0) & (c < forme[1]) & (l < forme[0])
                 c, l, z = c[ok], l[ok], np.asarray(bloc.z)[ok]
+                x, y = np.asarray(bloc.x)[ok] - x0, np.asarray(bloc.y)[ok] - y0
                 present[l, c] = True
                 i = dedans[l, c]
                 k = i > 0
                 ids.append(i[k])
                 zs.append(z[k].astype("float32"))
                 bords.append(coeur[l[k], c[k]] == 0)
-    d = pd.DataFrame({"b": np.concatenate(ids) - 1, "z": np.concatenate(zs), "bord": np.concatenate(bords)})
+                xs.append(x[k])
+                ys.append(y[k])
+    d = pd.DataFrame({"b": np.concatenate(ids) - 1, "z": np.concatenate(zs), "bord": np.concatenate(bords),
+                      "x": np.concatenate(xs), "y": np.concatenate(ys)})
     q = d.groupby("b").z
     r = pd.DataFrame({"lidar_n": q.size(), "lidar_z50": q.median(), "lidar_z90": q.quantile(.9)})
     r["lidar_bord"] = d[d.bord].groupby("b").z.median()
+    r["rugosite"] = rugosite(d)
     pix = np.bincount(dedans.ravel(), minlength=len(gdf) + 1)[1:]
     vus = np.bincount(dedans[present], minlength=len(gdf) + 1)[1:]
     r = r.reindex(range(len(gdf)))
@@ -207,7 +231,8 @@ def main():
     df["exploitable"] = df.motif == "exploitable"
     pilote = gpd.GeoSeries([box(*PILOTE)], crs="EPSG:4326").to_crs(CRS_TRAVAIL).iloc[0]
     df["pilote"] = df.geometry.centroid.within(pilote)
-    rap = {"seuils": {"H_MIN": H_MIN, "H_MAX": H_MAX, "COUVERTURE_MIN": COUVERTURE_MIN},
+    rap = {"seuils": {"H_MIN": H_MIN, "H_MAX": H_MAX, "COUVERTURE_MIN": COUVERTURE_MIN,
+                      "RUGOSITE_MAX": RUGOSITE_MAX},
            "tahiti": bilan(df), "pilote": bilan(df[df.pilote]),
            "pilote_par_mode": {m: bilan(d) for m, d in df[df.pilote].groupby("mode_acq") if len(d) >= 20}}
 
@@ -225,9 +250,17 @@ def main():
         rap["pilote_dans_le_lidar"] = int(leve.sum())
         rap["dont_toit_vu_par_le_lidar"] = int((leve & p["comparable"]).sum())
         rap["dont_absents_du_lidar_2015"] = int((leve & (p.lidar_couverture < 0.1)).sum())
+        p["toit_net"] = p["comparable"] & (p.rugosite < RUGOSITE_MAX)
+        rap["dont_toit_net"] = int((leve & p.toit_net).sum())
         rap["tous_les_batiments"] = comparer(p[p["comparable"]])
+        rap["toits_nets"] = comparer(p[p.toit_net])
+        rap["toits_couverts_ou_complexes"] = comparer(p[p["comparable"] & ~p.toit_net])
         ech = p.loc[echantillon(p[p["comparable"]])]
         rap["echantillon_100"] = comparer(ech)
+        rap["echantillon_100_toits_nets"] = comparer(ech[ech.toit_net])
+        bas = p["comparable"] & (p.z_mediane - p.lidar_bord < -2)
+        rap["contour_plus_bas_que_le_lidar_de_2m"] = {
+            "nombre": int(bas.sum()), "dont_lidar_rugueux": int((bas & ~p.toit_net).sum())}
         rap["lidar_points_par_m2_mediane"] = round(float((p.lidar_n / p.surface)[p["comparable"]].median()), 1)
     (RAPPORTS / "batiments.json").write_text(json.dumps(rap, indent=2, ensure_ascii=False), encoding="utf-8")
     c = ech.geometry.centroid.to_crs("EPSG:4326")
@@ -243,12 +276,16 @@ def main():
     import matplotlib.pyplot as plt
     k = p[p["comparable"]]
     fig, ax = plt.subplots(1, 2, figsize=(12, 5.5))
-    ax[0].scatter(k.h_lidar, k.h_mediane, s=3, alpha=.25)
+    for net, couleur, nom in ((False, "#e76f51", "couvert ou complexe"), (True, "#264653", "toit net")):
+        j = k[k.toit_net == net]
+        ax[0].scatter(j.h_lidar, j.h_mediane, s=3, alpha=.35, color=couleur, label=f"{nom} ({len(j)})")
+    ax[0].legend(markerscale=4)
     ax[0].plot([0, 40], [0, 40], "k", lw=.8)
     ax[0].set(xlim=(0, 40), ylim=(0, 40), xlabel="hauteur LiDAR, milieu du toit (m)", ylabel="hauteur d'après le Z du contour (m)",
               title=f"{len(k)} bâtiments de Papeete")
-    ax[1].hist((k.z_mediane - k.lidar_z50).clip(-6, 6), bins=121)
-    ax[1].set(xlabel="Z médian du contour - toit LiDAR (m)", ylabel="bâtiments", title="Écart")
+    ax[1].hist([(k[k.toit_net == n].z_mediane - k[k.toit_net == n].lidar_bord).clip(-6, 6) for n in (True, False)],
+               bins=121, stacked=True, color=["#264653", "#e76f51"])
+    ax[1].set(xlabel="Z médian du contour - bord du toit LiDAR (m)", ylabel="bâtiments", title="Écart")
     fig.savefig(RAPPORTS / "batiments.png", dpi=90, bbox_inches="tight")
 
 

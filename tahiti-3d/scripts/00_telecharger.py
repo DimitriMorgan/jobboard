@@ -1,7 +1,7 @@
 """Télécharge les reliefs et les bâtiments. Reprend un téléchargement interrompu.
 
-Usage : python scripts/00_telecharger.py [mnt2013] [mnt2015] [moorea] [shom] [bati]
-                                       [couches | nom d'une couche] [--pilote]
+Usage : python scripts/00_telecharger.py [cible...] [--pilote]
+Cibles : mnt2013 mnt2015 moorea shom autres sentinel bati couches, ou le nom d'une couche de SERVICES.
 Sans argument : tout. --pilote limite les bâtiments et le LiDAR du SHOM à Papeete.
 Destination : G:\\Tahiti3D\\data sous Windows, sinon data/ (voir DONNEES dans commun.py).
 """
@@ -12,15 +12,19 @@ import sys
 import time
 
 import geopandas as gpd
+import rasterio
 import requests
+from rasterio.windows import from_bounds
 from shapely import STRtree, make_valid
 from shapely.geometry import (LineString, MultiLineString, MultiPoint, MultiPolygon, Point,
                               Polygon)
 
-from commun import (BATI, BRUT, COUCHES, CRS_BATI, MNT_2013, MNT_2015, MNT_MOOREA, PILOTE,
-                    SERVICE_BATI, SERVICES, SHOM, SHOM_GROUPES, SHOM_PILOTE, TAHITI_MOOREA, TRAVAIL, URLS)
+from commun import (AUTRES, BATI, BRUT, COUCHES, CRS_BATI, MNT_2013, MNT_2015, MNT_MOOREA, PILOTE,
+                    SENTINEL, SENTINEL_BANDES, SENTINEL_EMPRISE, SERVICE_BATI, SERVICES, SHOM,
+                    SHOM_GROUPES, SHOM_PILOTE, TAHITI_MOOREA, TRAVAIL, URLS)
 
 MANIFESTE = BRUT / "manifeste.json"
+TOUT = ["mnt2013", "mnt2015", "moorea", "shom", "autres", "sentinel", "bati", "couches"]
 
 
 def noter(cle, infos):
@@ -78,6 +82,27 @@ def shom(tout):
                 base = f"{SHOM}{groupe}/prepackage/{nom}"
                 for f in requests.get(base, timeout=60).json()["downloadFiles"]:
                     telecharger(f"{base}/file/{f['fileName']}", BRUT / "shom" / f["fileName"], f["fileMd5"])
+
+
+def sentinel():
+    """Lit seulement la partie utile de l'image, qui est faite pour ça (COG)."""
+    d = BRUT / "sentinel2_20250720"
+    d.mkdir(exist_ok=True)
+    for b in SENTINEL_BANDES:
+        dest = d / f"{b}.tif"
+        if dest.exists():
+            print("déjà là :", dest.name)
+            continue
+        with rasterio.Env(GDAL_DISABLE_READDIR_ON_OPEN="EMPTY_DIR"), rasterio.open(SENTINEL + b + ".tif") as s:
+            w = from_bounds(*SENTINEL_EMPRISE, s.transform).round_lengths().round_offsets()
+            a, profil = s.read(window=w), s.profile
+            profil.update(width=a.shape[2], height=a.shape[1], transform=s.window_transform(w), driver="GTiff")
+        part = dest.with_suffix(".part.tif")
+        with rasterio.open(part, "w", **profil) as s:
+            s.write(a)
+        part.rename(dest)
+        noter(f"sentinel2 {b}", {"url": SENTINEL + b + ".tif", "emprise": SENTINEL_EMPRISE})
+        print("ok : sentinel2", b, a.shape)
 
 
 def aire_signee(anneau):
@@ -181,9 +206,8 @@ def couche(nom, service, sortie, emprise=None):
 if __name__ == "__main__":
     BRUT.mkdir(parents=True, exist_ok=True)
     TRAVAIL.mkdir(parents=True, exist_ok=True)
-    quoi = [a for a in sys.argv[1:] if not a.startswith("--")] or [
-        "mnt2013", "mnt2015", "moorea", "shom", "bati", "couches"]
-    inconnus = set(quoi) - {"mnt2013", "mnt2015", "moorea", "shom", "bati", "couches"} - set(SERVICES)
+    quoi = [a for a in sys.argv[1:] if not a.startswith("--")] or list(TOUT)
+    inconnus = set(quoi) - set(TOUT) - set(SERVICES)
     if inconnus:
         sys.exit(f"inconnu : {', '.join(inconnus)}. Couches possibles : {', '.join(SERVICES)}")
     if "mnt2013" in quoi:
@@ -194,6 +218,12 @@ if __name__ == "__main__":
         telecharger(URLS[MNT_MOOREA], MNT_MOOREA)
     if "shom" in quoi:
         shom("--pilote" not in sys.argv)
+    if "autres" in quoi:
+        (BRUT / "autres").mkdir(exist_ok=True)
+        for nom, url in AUTRES.items():
+            telecharger(url, BRUT / "autres" / nom)
+    if "sentinel" in quoi:
+        sentinel()
     if "bati" in quoi:
         couche("bati", SERVICE_BATI, BATI, PILOTE if "--pilote" in sys.argv else None)
     for nom, service in SERVICES.items():

@@ -10,6 +10,8 @@ DONNEES = Path(os.environ.get("TAHITI_DONNEES")
 BRUT = DONNEES / "brut"
 TRAVAIL = DONNEES / "travail"
 RAPPORTS = RACINE / "docs" / "rapports"
+OVERTURE = TRAVAIL / "overture.gpkg"       # OpenStreetMap, licence ODbL : à garder dans une base séparée
+PHOTOS = DONNEES / "refs_auto" if os.name == "nt" else RACINE / "refs" / "auto"
 
 CRS_TRAVAIL = "EPSG:3297"      # RGPF / UTM 6S
 CRS_BATI = "EPSG:4687"         # RGPF géographique
@@ -61,3 +63,22 @@ SERVICES = {nom: BD_CARTO + str(n) for nom, n in {
     "scenes_ortho": TEFENUA + "orthomosaique_BD_Raster_diffusion/FeatureServer/1",
     "scenes_pleiades": TEFENUA + "Catalogue_UIA_Polyn%C3%A9sie_fran%C3%A7aise/FeatureServer/0",
 }
+
+# Fichiers isolés, rangés dans data/brut/autres.
+_SHOM_MNT = SHOM + "{0}_PACK_DL/prepackage/{1}/file/{1}.7z"
+_METEO = "https://meteofrance.s3.sbg.io.cloud.ovh.net/data/synchro_ftp/BASE/HOR/"
+AUTRES = {
+    "bathy_cotiere_20m_NM.7z": _SHOM_MNT.format("MNT_COTIER_TAHITI_20m", "MNT_COTIER_TAHITI_METEO-FRANCE_NM"),
+    "bathy_facade_100m_NM.7z": _SHOM_MNT.format("MNT_FACADE_TAHITI_MOOREA_100m", "MNT_FACADE_TAHITI_MOOREA_METEO-FRANCE_NM"),
+    "carte_topo_25000.tiff": "https://static.data.gouv.fr/resources/cartes-topographique-de-tahiti/20200417-011556/topo-25000-idv-tht-2016.tiff",
+    "meteo_horaire_2020-2024.csv.gz": _METEO + "H_987_previous-2020-2024.csv.gz",
+    "meteo_horaire_2025-2026.csv.gz": _METEO + "H_987_latest-2025-2026.csv.gz",
+    "ortho_drone_hamuta_2023_2cm.tif": "https://oin-hotosm-temp.s3.us-east-1.amazonaws.com/64efef1541efac0001e4be94/0/64efef1541efac0001e4be95.tif",
+    "grille_geoide_ggpf10_tahiti.tif": "https://cdn.proj.org/fr_ign_ggpf10-Tahiti.tif",
+}
+
+# Sentinel-2, Tahiti sans aucun nuage. Extrait limité à Tahiti et Moorea (UTM 6S, WGS84).
+SENTINEL = ("https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/6/K/TF/2025/7/"
+            "S2B_6KTF_20250720_0_L2A/")
+SENTINEL_BANDES = ["B02", "B03", "B04", "B08", "SCL", "TCI"]
+SENTINEL_EMPRISE = (199980, 8018000, 280000, 8075000)
