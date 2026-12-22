@@ -1,0 +1,9 @@
+data/
+refs/auto/*
+!refs/auto/.gitkeep
+__pycache__/
+*.tif
+*.tiff
+*.laz
+*.las
+*.gpkg

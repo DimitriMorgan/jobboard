@@ -1,0 +1,10 @@
+rasterio
+pyogrio
+geopandas
+pyproj
+shapely
+numpy
+scipy
+requests
+laspy[lazrs]
+matplotlib
