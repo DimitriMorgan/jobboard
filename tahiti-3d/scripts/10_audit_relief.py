@@ -18,7 +18,7 @@ from commun import MNT_2013, MNT_2015, RAPPORTS
 
 def lire(ds):
     """Valeurs aberrantes et nodata -> NaN. Aucun relief de Tahiti n'est hors [-100, 2300] m."""
-    a = ds.read(1, masked=True).filled(np.nan).astype("float32")
+    a = ds.read(1, masked=True).astype("float32").filled(np.nan)  # le 2013 est en entiers
     a[(a < -100) | (a > 2300)] = np.nan
     return a
 
@@ -81,10 +81,14 @@ def main():
         vers_geo = Transformer.from_crs(crs, "EPSG:4687", always_xy=True)
         pics = np.isfinite(z13) & (np.nan_to_num(z13, nan=-1) == maximum_filter(np.nan_to_num(z13, nan=-1), 101))
         l, c = np.where(pics & (z13 > 1000))
-        ordre = np.argsort(z13[l, c])[::-1][:8]
-        rap["sommets_2013"] = []
-        for i in ordre:
+        rap["sommets_2013"], vus = [], []
+        for i in np.argsort(z13[l, c])[::-1]:
             x, y = T * (c[i] + 0.5, l[i] + 0.5)
+            if any(np.hypot(x - u, y - w) < 500 for u, w in vus):  # même sommet, plateau de cellules égales
+                continue
+            if len(vus) == 8:
+                break
+            vus.append((x, y))
             lon, lat = vers_geo.transform(x, y)
             rap["sommets_2013"].append({"z": round(float(z13[l[i], c[i]]), 2), "x": x, "y": y,
                                         "lon": round(lon, 6), "lat": round(lat, 6)})

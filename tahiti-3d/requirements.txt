@@ -7,4 +7,5 @@ numpy
 scipy
 requests
 laspy[lazrs]
+py7zr
 matplotlib

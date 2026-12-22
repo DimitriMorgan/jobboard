@@ -1,10 +1,13 @@
-"""Le Z des contours donne-t-il la hauteur des bâtiments ? Sur tous, puis sur 100 de Papeete.
+"""Le Z des contours donne-t-il la hauteur des bâtiments ? Sur Tahiti, puis Papeete, puis 100 cas.
 
-hauteur = statistique du Z du contour - altitude du sol (MNT 2015).
-Référence : LiDAR SHOM sursol (.laz dans data/brut/shom_sursol). Sans lui, la comparaison
-n'est pas calculée et le rapport le dit.
-Sorties : docs/rapports/batiments.json, docs/rapports/echantillon_100.csv
+hauteur = statistique du Z du contour - altitude du sol autour du bâtiment. Le sol vient du LiDAR
+2015 (vide sous les bâtiments, d'où l'anneau) et à défaut du MNT 2013 ; `source_sol` le dit.
+Référence : points LiDAR « sursol » du SHOM (scripts 00 puis 05), lus à trois endroits du toit :
+près du bord (gouttière), au milieu (médiane) et en haut (p90).
+Sorties : docs/rapports/batiments.json, echantillon_100.csv, batiments.png,
+          data/travail/bati_audit.gpkg (toutes les mesures, bâtiment par bâtiment)
 """
+import functools
 import json
 
 import geopandas as gpd
@@ -12,156 +15,241 @@ import numpy as np
 import pandas as pd
 import rasterio
 import shapely
-from rasterio.features import geometry_mask
-from rasterio.windows import Window, from_bounds
+from affine import Affine
+from rasterio.features import geometry_mask, rasterize
+from rasterio.transform import from_origin
 from shapely.geometry import box
 
-from commun import BATI, CRS_TRAVAIL, MNT_2015, PILOTE, RAPPORTS, SURSOL
+from commun import BATI, CRS_TRAVAIL, MNT_2013, MNT_2015, PILOTE, RAPPORTS, SURSOL, TRAVAIL
 
 STATS_Z = ["min", "p10", "mediane", "moyenne", "p90", "max"]
 GRAINE = 20150101
-H_MIN, H_MAX = 2.0, 60.0  # hors de cet intervalle, la hauteur déduite est jugée non plausible
+H_MIN, H_MAX = 2.0, 60.0   # hors de cet intervalle, la hauteur déduite est jugée non plausible
+COUVERTURE_MIN = 0.5       # part du toit touchée par le LiDAR pour servir de référence
+PIX = 0.5
 
 
 def z_du_contour(gdf):
-    """Statistiques du Z des sommets (le point de fermeture, en double, est retiré)."""
-    lignes = []
-    for g in gdf.geometry:
-        z = []
-        for p in shapely.get_parts(g):
-            for anneau in [p.exterior, *p.interiors]:
-                co = shapely.get_coordinates(anneau, include_z=True)[:-1]
-                z.append(co[:, 2])
-        z = np.concatenate(z) if z else np.array([])
-        z = z[np.isfinite(z)]
-        if z.size == 0:
-            lignes.append([np.nan] * 6 + [0, True])
-        else:
-            p10, p50, p90 = np.percentile(z, [10, 50, 90])
-            lignes.append([z.min(), p10, p50, z.mean(), p90, z.max(), z.size, bool((z == 0).all())])
-    return pd.DataFrame(lignes, index=gdf.index, columns=[f"z_{s}" for s in STATS_Z] + ["nb_sommets", "z_nul"])
+    """Statistiques du Z des sommets, sans le point de fermeture (en double)."""
+    co, rang = shapely.get_coordinates(gdf.geometry.values, include_z=True, return_index=True)
+    d = pd.DataFrame({"b": rang, "x": co[:, 0], "y": co[:, 1], "z": co[:, 2]}).drop_duplicates()
+    d = d[np.isfinite(d.z)]
+    q = d.groupby("b").z
+    r = q.agg(["min", "median", "mean", "max", "size"])
+    r["p10"], r["p90"] = q.quantile(.1), q.quantile(.9)
+    r["z_nul"] = q.agg(lambda v: bool((v == 0).all()))
+    r = r.reindex(range(len(gdf))).set_axis(gdf.index)
+    r = r.rename(columns={"median": "mediane", "mean": "moyenne"})
+    r.columns = [f"z_{c}" if c in STATS_Z else {"size": "nb_sommets"}.get(c, c) for c in r.columns]
+    r["nb_sommets"] = r.nb_sommets.fillna(0).astype(int)
+    return r
 
 
-def sol(gdf, ds):
-    """Altitude du sol sous chaque bâtiment : médiane, minimum et dénivelé du MNT dans le contour."""
-    res = np.full((len(gdf), 3), np.nan)
-    for i, g in enumerate(gdf.geometry):
-        b = g.buffer(max(ds.res))  # au moins une maille, même pour un très petit bâtiment
-        w = from_bounds(*b.bounds, ds.transform)
-        c0, l0 = int(np.floor(w.col_off)), int(np.floor(w.row_off))
-        w = Window(c0, l0, int(np.ceil(w.col_off + w.width)) - c0, int(np.ceil(w.row_off + w.height)) - l0)
-        a = ds.read(1, window=w, boundless=True, masked=True).filled(np.nan).astype("float32")
-        a[(a < -100) | (a > 2300)] = np.nan
-        if a.size == 0:
+@functools.cache
+def relief(chemin):
+    """Relief entier en mémoire (3,5 Go pour le 2015) : relire le disque à chaque bâtiment est très lent."""
+    with rasterio.open(chemin) as ds:
+        a = ds.read(1).astype("float32")
+        a[(a == ds.nodata) | (a < -10) | (a > 2300)] = np.nan
+        return a, ds.transform
+
+
+def sol(geoms, chemin, rayon):
+    """Médiane, minimum et dénivelé du MNT dans et autour de chaque bâtiment."""
+    res = np.full((len(geoms), 3), np.nan)
+    tout, T = relief(chemin)
+    inv, (H, L), grossier = ~T, tout.shape, T.a > 1
+    for i, g in enumerate(geoms):
+        b = g.buffer(rayon)
+        x0, y0, x1, y1 = b.bounds
+        c0, l0 = inv * (x0, y1)
+        c1, l1 = inv * (x1, y0)
+        c0, l0, c1, l1 = int(max(c0, 0)), int(max(l0, 0)), int(min(c1 + 1, L)), int(min(l1 + 1, H))
+        if c1 <= c0 or l1 <= l0:
             continue
-        a[geometry_mask([b], a.shape, ds.window_transform(w), all_touched=True)] = np.nan
-        a = a[np.isfinite(a)]
-        if a.size:
+        a = tout[l0:l1, c0:c1]
+        if not np.isfinite(a).any():
+            continue
+        a = a[np.isfinite(a) & geometry_mask([b], a.shape, T * Affine.translation(c0, l0), all_touched=True, invert=True)]
+        if a.size >= 4 or (a.size and grossier):
             res[i] = np.median(a), a.min(), a.max() - a.min()
-    return pd.DataFrame(res, index=gdf.index, columns=["sol_mediane", "sol_min", "sol_denivele"])
+    return res
 
 
-def echantillon(df, n=100):
+def altitude_sol(gdf):
+    r = pd.DataFrame(np.nan, index=gdf.index, columns=["sol_mediane", "sol_min", "sol_denivele"])
+    r["source_sol"] = None
+    for chemin, rayon, nom in ((MNT_2015, 3, "LiDAR 2015"), (MNT_2015, 8, "LiDAR 2015 à 8 m"), (MNT_2013, 5, "MNT 2013")):
+        vide = r.sol_mediane.isna()
+        v = sol(gdf.geometry[vide].values, chemin, rayon)
+        ok = np.isfinite(v[:, 0])
+        idx = r.index[vide][ok]
+        r.loc[idx, ["sol_mediane", "sol_min", "sol_denivele"]] = v[ok]
+        r.loc[idx, "source_sol"] = nom
+    return r
+
+
+def toits_lidar(gdf):
+    """Hauteurs LiDAR par bâtiment. Une image de 0,5 m porte le numéro du bâtiment sous chaque point."""
+    import laspy
+    fichiers = sorted(SURSOL.glob("*.laz")) if SURSOL.exists() else []
+    if not fichiers:
+        return None, None
+    x0, y0, x1, y1 = np.floor(gdf.total_bounds) + (-20, -20, 21, 21)
+    T = from_origin(x0, y1, PIX, PIX)
+    forme = (int((y1 - y0) / PIX), int((x1 - x0) / PIX))
+
+    def image(geoms):
+        s = [(g, k + 1) for k, g in enumerate(geoms) if not g.is_empty]
+        return rasterize(s, forme, transform=T, dtype="int32")
+
+    dedans = image(gdf.geometry.buffer(-0.5))            # sans façades ni arbres mitoyens
+    coeur = image(gdf.geometry.buffer(-1.5))
+    plein = image(gdf.geometry)
+    present = np.zeros(forme, bool)
+    ids, zs, bords = [], [], []
+    for f in fichiers:
+        with laspy.open(f) as r:
+            h = r.header
+            if h.maxs[0] < x0 or h.mins[0] > x1 or h.maxs[1] < y0 or h.mins[1] > y1:
+                continue
+            for bloc in r.chunk_iterator(5_000_000):
+                c = ((np.asarray(bloc.x) - x0) / PIX).astype(int)
+                l = ((y1 - np.asarray(bloc.y)) / PIX).astype(int)
+                ok = (c >= 0) & (l >= 0) & (c < forme[1]) & (l < forme[0])
+                c, l, z = c[ok], l[ok], np.asarray(bloc.z)[ok]
+                present[l, c] = True
+                i = dedans[l, c]
+                k = i > 0
+                ids.append(i[k])
+                zs.append(z[k].astype("float32"))
+                bords.append(coeur[l[k], c[k]] == 0)
+    d = pd.DataFrame({"b": np.concatenate(ids) - 1, "z": np.concatenate(zs), "bord": np.concatenate(bords)})
+    q = d.groupby("b").z
+    r = pd.DataFrame({"lidar_n": q.size(), "lidar_z50": q.median(), "lidar_z90": q.quantile(.9)})
+    r["lidar_bord"] = d[d.bord].groupby("b").z.median()
+    pix = np.bincount(dedans.ravel(), minlength=len(gdf) + 1)[1:]
+    vus = np.bincount(dedans[present], minlength=len(gdf) + 1)[1:]
+    r = r.reindex(range(len(gdf)))
+    r["lidar_couverture"] = np.where(pix > 0, vus / np.maximum(pix, 1), np.nan)
+    r["lidar_n"] = r.lidar_n.fillna(0)
+
+    # Calage en plan : pour quel décalage les contours recouvrent-ils le mieux le sursol ?
+    b = plein > 0
+    meilleurs = {}
+    for dl in range(-6, 7):
+        for dc in range(-6, 7):
+            p = np.roll(np.roll(present, dl, 0), dc, 1)
+            meilleurs[(dc * PIX, -dl * PIX)] = float((p & b).sum() / b.sum() - (p & ~b).sum() / (~b).sum())
+    (e, n), score = max(meilleurs.items(), key=lambda kv: kv[1])
+    return r.set_axis(gdf.index), {"deplacer_le_lidar_de_est_m": e, "nord_m": n, "score": round(score, 4),
+                                   "score_sans_decalage": round(meilleurs[(0.0, 0.0)], 4), "pas_m": PIX}
+
+
+def echantillon(d, n=100):
     """Tirage stratifié surface x hauteur x étendue du Z, pour couvrir aussi les cas difficiles."""
-    d = df[df.exploitable].copy()
+    d = d.copy()
     for col, k in (("surface", 4), ("h_mediane", 4), ("z_etendue", 2)):
         d["s_" + col] = pd.qcut(d[col].rank(method="first"), k, labels=False)
-    strates = [g for _, g in d.groupby(["s_surface", "s_h_mediane", "s_z_etendue"])]
     alea = np.random.RandomState(GRAINE)
-    ordres = [g.sample(frac=1, random_state=alea).index.tolist() for g in strates]
+    ordres = [g.sample(frac=1, random_state=alea).index.tolist()
+              for _, g in d.groupby(["s_surface", "s_h_mediane", "s_z_etendue"])]
     choisis = []
     while len(choisis) < min(n, len(d)):
         for o in ordres:
             if o and len(choisis) < n:
                 choisis.append(o.pop())
-    return df.loc[choisis].copy()
+    return choisis
 
 
-def reference_sursol(ech):
-    """Hauteurs LiDAR des toits : médiane, p90 et densité des points sursol dans le contour réduit."""
-    import laspy
-    fichiers = sorted([*SURSOL.rglob("*.laz"), *SURSOL.rglob("*.las")]) if SURSOL.exists() else []
-    if not fichiers:
-        return None
-    # On rentre de 0,5 m pour écarter les points de façade et de végétation mitoyenne.
-    zones = ech.geometry.buffer(-0.5)
-    zones = zones.where(~zones.is_empty, ech.geometry)
-    arbre, pts = shapely.STRtree(zones.values), [[] for _ in range(len(ech))]
-    emprise = zones.total_bounds
-    for f in fichiers:
-        with laspy.open(f) as r:
-            h = r.header
-            if (h.maxs[0] < emprise[0] or h.mins[0] > emprise[2] or h.maxs[1] < emprise[1] or h.mins[1] > emprise[3]):
-                continue
-            for bloc in r.chunk_iterator(5_000_000):
-                x, y, z = np.asarray(bloc.x), np.asarray(bloc.y), np.asarray(bloc.z)
-                ip, iz = arbre.query(shapely.points(x, y), predicate="within")
-                for k in np.unique(iz):
-                    pts[k].append(z[ip[iz == k]])
-    lignes = []
-    for k, z in enumerate(zones):
-        p = np.concatenate(pts[k]) if pts[k] else np.array([])
-        dens = p.size / z.area if z.area else np.nan
-        lignes.append([p.size, dens] + (list(np.percentile(p, [50, 90])) if p.size >= 5 else [np.nan, np.nan]))
-    return pd.DataFrame(lignes, index=ech.index, columns=["lidar_n", "lidar_densite", "lidar_z50", "lidar_z90"])
-
-
-def comparer(ech):
-    """Erreur de chaque statistique du Z contre le toit LiDAR (médian et haut)."""
+def comparer(d):
+    """Erreur (m) de chaque statistique du Z contre chaque endroit du toit."""
     res = {}
-    for ref in ("lidar_z50", "lidar_z90"):
+    for ref in ("lidar_bord", "lidar_z50", "lidar_z90"):
         for s in STATS_Z:
-            e = (ech[f"z_{s}"] - ech[ref]).dropna()
-            if len(e):
-                res[f"{s} vs {ref}"] = {
-                    "n": len(e), "biais": float(e.mean()), "mediane": float(e.median()),
-                    "mae": float(e.abs().mean()), "rmse": float(np.sqrt((e ** 2).mean())),
-                    "part_a_moins_1m": float((e.abs() <= 1).mean()),
-                    "part_a_moins_2m": float((e.abs() <= 2).mean())}
+            e = (d[f"z_{s}"] - d[ref]).dropna()
+            if len(e) >= 10:
+                m = e.median()
+                res[f"{s} / {ref}"] = {
+                    "n": len(e), "mediane": round(float(m), 2),
+                    "nmad": round(float(1.4826 * (e - m).abs().median()), 2),
+                    "mae": round(float(e.abs().mean()), 2), "rmse": round(float(np.sqrt((e ** 2).mean())), 2),
+                    "a_moins_1m": round(float((e.abs() <= 1).mean()), 3),
+                    "a_moins_2m": round(float((e.abs() <= 2).mean()), 3)}
     return res
+
+
+def bilan(d):
+    q = lambda v, c: [round(float(x), 2) for x in np.nanpercentile(v, c)] if v.notna().any() else None
+    return {"nombre": len(d), "motifs": d.motif.value_counts().to_dict(),
+            "part_exploitable": round(float(d.exploitable.mean()), 4) if len(d) else None,
+            "source_sol": d.source_sol.value_counts(dropna=False).rename(str).to_dict(),
+            "z_etendue_centiles_50_90_99": q(d.z_etendue, [50, 90, 99]),
+            "hauteur_mediane_centiles_5_25_50_75_95": q(d.h_mediane[d.exploitable], [5, 25, 50, 75, 95])}
 
 
 def main():
     RAPPORTS.mkdir(parents=True, exist_ok=True)
     gdf = gpd.read_file(BATI, layer="bati").to_crs(CRS_TRAVAIL).set_index("id_source")
-    df = gdf[["geometry"]].copy()
+    with rasterio.open(MNT_2013) as ds:   # la couche couvre toute la Polynésie
+        gdf = gdf[gdf.intersects(box(*ds.bounds))]
+    df = gdf[["geometry", "mode_acq", "materiau", "categorie", "nom"]].copy()
     df["surface"] = gdf.area
     df = df.join(z_du_contour(gdf))
     df["z_etendue"] = df.z_max - df.z_min
-    with rasterio.open(MNT_2015) as ds:
-        if str(ds.crs) != CRS_TRAVAIL:
-            print("attention : MNT 2015 en", ds.crs)
-        df = df.join(sol(df, ds))
+    df = df.join(altitude_sol(gdf))
     for s in STATS_Z:
         df[f"h_{s}"] = df[f"z_{s}"] - df.sol_mediane
-
-    a_z = (df.nb_sommets > 0) & ~df.z_nul
+    sans_z = (df.nb_sommets == 0) | df.z_nul.fillna(True).astype(bool)
     df["motif"] = np.select(
-        [~a_z, df.sol_mediane.isna(), df.h_mediane < H_MIN, df.h_mediane > H_MAX],
-        ["sans Z ou Z nul", "hors MNT 2015", f"hauteur < {H_MIN} m", f"hauteur > {H_MAX} m"], "exploitable")
+        [sans_z, df.sol_mediane.isna(), df.h_mediane < H_MIN, df.h_mediane > H_MAX],
+        ["sans Z ou Z nul", "hors des deux reliefs", f"hauteur < {H_MIN} m", f"hauteur > {H_MAX} m"], "exploitable")
     df["exploitable"] = df.motif == "exploitable"
     pilote = gpd.GeoSeries([box(*PILOTE)], crs="EPSG:4326").to_crs(CRS_TRAVAIL).iloc[0]
     df["pilote"] = df.geometry.centroid.within(pilote)
+    rap = {"seuils": {"H_MIN": H_MIN, "H_MAX": H_MAX, "COUVERTURE_MIN": COUVERTURE_MIN},
+           "tahiti": bilan(df), "pilote": bilan(df[df.pilote]),
+           "pilote_par_mode": {m: bilan(d) for m, d in df[df.pilote].groupby("mode_acq") if len(d) >= 20}}
 
-    def bilan(d):
-        return {"nombre": len(d), "motifs": d.motif.value_counts().to_dict(),
-                "part_exploitable": float(d.exploitable.mean()) if len(d) else None,
-                "z_etendue_centiles_50_90_99": np.nanpercentile(d.z_etendue, [50, 90, 99]).tolist() if a_z.any() else None,
-                "h_mediane_centiles_5_50_95": np.nanpercentile(d.h_mediane[d.exploitable], [5, 50, 95]).tolist() if d.exploitable.any() else None}
-
-    rap = {"tous": bilan(df), "pilote": bilan(df[df.pilote]), "seuils": {"H_MIN": H_MIN, "H_MAX": H_MAX}}
-    ech = echantillon(df[df.pilote])
-    ref = reference_sursol(ech)
+    p = df[df.pilote].copy()
+    ref, calage = toits_lidar(p)
     if ref is None:
-        rap["comparaison_lidar"] = "non calculée : aucun .laz sursol dans data/brut/shom_sursol"
+        rap["comparaison_lidar"] = f"non calculée : aucun .laz dans {SURSOL}"
+        ech = p.loc[echantillon(p[p.exploitable])]
     else:
-        ech = ech.join(ref)
-        rap["comparaison_lidar"] = comparer(ech)
-        rap["lidar_densite_mediane_pts_m2"] = float(ech.lidar_densite.median())
-    (RAPPORTS / "batiments.json").write_text(json.dumps(rap, indent=2, ensure_ascii=False))
+        p = p.join(ref)
+        p["h_lidar"] = p.lidar_z50 - p.sol_mediane
+        p["comparable"] = p.exploitable & (p.lidar_couverture >= COUVERTURE_MIN) & (p.lidar_n >= 10)
+        leve = p.source_sol.fillna("").str.startswith("LiDAR") & p.exploitable
+        rap["calage_en_plan"] = calage
+        rap["pilote_dans_le_lidar"] = int(leve.sum())
+        rap["dont_toit_vu_par_le_lidar"] = int((leve & p["comparable"]).sum())
+        rap["dont_absents_du_lidar_2015"] = int((leve & (p.lidar_couverture < 0.1)).sum())
+        rap["tous_les_batiments"] = comparer(p[p["comparable"]])
+        ech = p.loc[echantillon(p[p["comparable"]])]
+        rap["echantillon_100"] = comparer(ech)
+        rap["lidar_points_par_m2_mediane"] = round(float((p.lidar_n / p.surface)[p["comparable"]].median()), 1)
+    (RAPPORTS / "batiments.json").write_text(json.dumps(rap, indent=2, ensure_ascii=False), encoding="utf-8")
     c = ech.geometry.centroid.to_crs("EPSG:4326")
-    ech.assign(lon=c.x.round(6), lat=c.y.round(6)).drop(columns="geometry").round(2).to_csv(RAPPORTS / "echantillon_100.csv")
-    print(json.dumps(rap, indent=2, ensure_ascii=False))
+    ech.assign(lon=c.x.round(6), lat=c.y.round(6)).drop(columns="geometry").round(2).to_csv(
+        RAPPORTS / "echantillon_100.csv", encoding="utf-8")
+    p.to_file(TRAVAIL / "bati_audit.gpkg", layer="pilote", driver="GPKG")
+    print(json.dumps(rap, indent=1, ensure_ascii=False))
+    if ref is None:
+        return
+
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    k = p[p["comparable"]]
+    fig, ax = plt.subplots(1, 2, figsize=(12, 5.5))
+    ax[0].scatter(k.h_lidar, k.h_mediane, s=3, alpha=.25)
+    ax[0].plot([0, 40], [0, 40], "k", lw=.8)
+    ax[0].set(xlim=(0, 40), ylim=(0, 40), xlabel="hauteur LiDAR, milieu du toit (m)", ylabel="hauteur d'après le Z du contour (m)",
+              title=f"{len(k)} bâtiments de Papeete")
+    ax[1].hist((k.z_mediane - k.lidar_z50).clip(-6, 6), bins=121)
+    ax[1].set(xlabel="Z médian du contour - toit LiDAR (m)", ylabel="bâtiments", title="Écart")
+    fig.savefig(RAPPORTS / "batiments.png", dpi=90, bbox_inches="tight")
 
 
 if __name__ == "__main__":

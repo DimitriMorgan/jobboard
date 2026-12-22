@@ -1,9 +1,14 @@
 """Chemins, emprise pilote et constantes partagés par les scripts d'audit."""
+import os
 from pathlib import Path
 
 RACINE = Path(__file__).resolve().parent.parent
-BRUT = RACINE / "data" / "brut"
-TRAVAIL = RACINE / "data" / "travail"
+# Tout ce qui est lourd va sur G: sous Windows. Si G: manque, les scripts échouent au lieu
+# de remplir C: en silence. TAHITI_DONNEES permet de choisir un autre dossier.
+DONNEES = Path(os.environ.get("TAHITI_DONNEES")
+               or (r"G:\Tahiti3D\data" if os.name == "nt" else RACINE / "data"))
+BRUT = DONNEES / "brut"
+TRAVAIL = DONNEES / "travail"
 RAPPORTS = RACINE / "docs" / "rapports"
 
 CRS_TRAVAIL = "EPSG:3297"      # RGPF / UTM 6S
@@ -13,13 +18,46 @@ PILOTE = (-149.585, -17.555, -149.550, -17.525)  # lon/lat min, lon/lat max
 MNT_2015 = BRUT / "mnt-idv-tht-2015-0.tiff"
 MNT_2013 = BRUT / "mnt-idv-tht-2013-0.tiff"
 BATI = TRAVAIL / "bati.gpkg"
-SURSOL = BRUT / "shom_sursol"  # dossier des .laz commandés au SHOM
+LIDAR = TRAVAIL / "lidar"  # semis SHOM convertis en .laz : sol/ et sursol/
+SURSOL = LIDAR / "sursol"
+
+# Prépaquets LiDAR du SHOM, en accès direct (sans compte ni commande).
+SHOM = "https://services.data.shom.fr/INSPIRE/telechargement/prepackageGroup/"
+SHOM_GROUPES = ["L3D_LIDAR_POLYNESIE_TAHITI_2015_PACK_DL", "L3D_LIDAR_POLYNESIE_TAHARUU_2015_PACK_DL"]
+SHOM_PILOTE = ["0225_8060", "0225_8065"]  # paquets de 5 km couvrant Papeete
+
+MNT_MOOREA = BRUT / "mnt-idv-moo-2015-0.tiff"  # visible à l'horizon depuis Papeete
 
 BASE_MNT = ("https://static.data.gouv.fr/resources/modeles-numerique-de-terrain-mnt-"
             "des-iles-de-la-polyensie-francaise/")
 URLS = {
-    MNT_2015: BASE_MNT + "20200430-210339/mnt-idv-tht-2015-0.tiff",
+    # Ce fichier-là est rangé sous « polynesie », les autres sous « polyensie » (coquille du site).
+    MNT_2015: BASE_MNT.replace("polyensie", "polynesie") + "20200430-210339/mnt-idv-tht-2015-0.tiff",
+    MNT_MOOREA: BASE_MNT + "20200428-004604/mnt-idv-moo-2015-0.tiff",
     MNT_2013: BASE_MNT + "20200428-000044/mnt-idv-tht-2013-0.tiff",
 }
-SERVICE_BATI = ("https://services.arcgis.com/L4H4rU26VyhEF588/ArcGIS/rest/services/"
-                "BD_carto_Polyn%C3%A9sie_Fran%C3%A7aise/FeatureServer/17")
+TEFENUA = "https://services.arcgis.com/L4H4rU26VyhEF588/ArcGIS/rest/services/"
+BD_CARTO = TEFENUA + "BD_carto_Polyn%C3%A9sie_Fran%C3%A7aise/FeatureServer/"
+SERVICE_BATI = BD_CARTO + "17"
+
+# Couches complémentaires, limitées à Tahiti et Moorea, écrites dans tefenua.gpkg.
+TAHITI_MOOREA = (-150.05, -17.95, -149.05, -17.40)
+COUCHES = TRAVAIL / "tefenua.gpkg"
+SERVICES = {nom: BD_CARTO + str(n) for nom, n in {
+    "toponymes": 0, "points_interet": 1, "mobilier_route": 2, "arbres": 3, "points_cotes": 4,
+    "points_eau": 5, "constructions_ponctuelles": 6, "limites_vegetales": 7, "routes": 8,
+    "limites_route": 9, "lignes_relief": 10, "surfaces_eau": 11, "cours_eau": 12, "rivage": 13,
+    "limites_eau": 14, "constructions_lineaires": 15, "constructions_surfaciques": 16,
+    "occupation_sol": 18}.items()} | {
+    "mode_occupation_sol": TEFENUA + "DCA_PGA_Mode%20occupation%20des%20sols/FeatureServer/0",
+    "balisage": TEFENUA + "Signalisation_Maritime_(Vue)/FeatureServer/0",
+    "arrets_bus": TEFENUA + "Point_Arr%C3%AAt_Transport_en_Commun_(BIV)_Donn%C3%A9e_publique/FeatureServer/9",
+    "recifs": TEFENUA + "Trait_De_Cote/FeatureServer/0",
+    "tahiti_heritage": TEFENUA + "Articles_Tahiti_Heritage_vue/FeatureServer/0",
+    "antennes_mobiles": TEFENUA + "Infrastructures_de_telecommunications/FeatureServer/2",
+    "pga_zonage": TEFENUA + "Zonage_PGA_vue_test/FeatureServer/6",
+    "pga_prescriptions": TEFENUA + "Zonage_PGA_vue_test/FeatureServer/7",
+    "emprises_ortho": TEFENUA + "orthomosaique_BD_Raster_diffusion/FeatureServer/0",
+    "scenes_ortho": TEFENUA + "orthomosaique_BD_Raster_diffusion/FeatureServer/1",
+    "scenes_pleiades": TEFENUA + "Catalogue_UIA_Polyn%C3%A9sie_fran%C3%A7aise/FeatureServer/0",
+}

@@ -1,7 +1,9 @@
 """Télécharge les reliefs et les bâtiments. Reprend un téléchargement interrompu.
 
-Usage : python scripts/00_telecharger.py [mnt2013] [mnt2015] [bati] [--pilote]
-Sans argument : tout. --pilote limite les bâtiments à l'emprise de Papeete.
+Usage : python scripts/00_telecharger.py [mnt2013] [mnt2015] [moorea] [shom] [bati]
+                                       [couches | nom d'une couche] [--pilote]
+Sans argument : tout. --pilote limite les bâtiments et le LiDAR du SHOM à Papeete.
+Destination : G:\\Tahiti3D\\data sous Windows, sinon data/ (voir DONNEES dans commun.py).
 """
 import datetime
 import hashlib
@@ -11,23 +13,24 @@ import time
 
 import geopandas as gpd
 import requests
-from shapely import make_valid
-from shapely.geometry import MultiPolygon, Polygon
+from shapely import STRtree, make_valid
+from shapely.geometry import (LineString, MultiLineString, MultiPoint, MultiPolygon, Point,
+                              Polygon)
 
-from commun import (BATI, BRUT, CRS_BATI, MNT_2013, MNT_2015, PILOTE, SERVICE_BATI,
-                    TRAVAIL, URLS)
+from commun import (BATI, BRUT, COUCHES, CRS_BATI, MNT_2013, MNT_2015, MNT_MOOREA, PILOTE,
+                    SERVICE_BATI, SERVICES, SHOM, SHOM_GROUPES, SHOM_PILOTE, TAHITI_MOOREA, TRAVAIL, URLS)
 
 MANIFESTE = BRUT / "manifeste.json"
 
 
 def noter(cle, infos):
     """Trace la provenance : sans elle, l'audit n'est pas rejouable."""
-    m = json.loads(MANIFESTE.read_text()) if MANIFESTE.exists() else {}
+    m = json.loads(MANIFESTE.read_text(encoding="utf-8")) if MANIFESTE.exists() else {}
     m[cle] = infos | {"recupere_le": datetime.datetime.now(datetime.UTC).isoformat()}
-    MANIFESTE.write_text(json.dumps(m, indent=2, ensure_ascii=False))
+    MANIFESTE.write_text(json.dumps(m, indent=2, ensure_ascii=False), encoding="utf-8")
 
 
-def telecharger(url, dest):
+def telecharger(url, dest, md5=None):
     if dest.exists():
         print("déjà là :", dest.name)
         return
@@ -50,14 +53,31 @@ def telecharger(url, dest):
                 raise
             print("nouvel essai :", e)
             time.sleep(2 ** essai)
-    h = hashlib.sha256()
+    h, m = hashlib.sha256(), hashlib.md5()
     with open(part, "rb") as f:
         while bloc := f.read(1 << 22):
             h.update(bloc)
+            m.update(bloc)
+    if md5 and m.hexdigest() != md5:
+        part.unlink()
+        raise RuntimeError(f"{dest.name} : MD5 différent de celui annoncé, relancer")
     part.rename(dest)
     noter(dest.name, {"url": url, "octets": dest.stat().st_size, "sha256": h.hexdigest(),
                       "last_modified": entetes.get("Last-Modified")})
     print("ok :", dest.name, dest.stat().st_size)
+
+
+def shom(tout):
+    """Prépaquets LiDAR : ceux de Papeete, ou toute la côte nord-ouest et la Taharuu."""
+    (BRUT / "shom").mkdir(exist_ok=True)
+    for groupe in SHOM_GROUPES if tout else SHOM_GROUPES[:1]:
+        r = requests.get(SHOM + groupe, timeout=60)
+        r.raise_for_status()
+        for nom in sorted(p["prepackageName"] for p in r.json()["prepackageResources"]):
+            if tout or nom in SHOM_PILOTE:
+                base = f"{SHOM}{groupe}/prepackage/{nom}"
+                for f in requests.get(base, timeout=60).json()["downloadFiles"]:
+                    telecharger(f"{base}/file/{f['fileName']}", BRUT / "shom" / f["fileName"], f["fileMd5"])
 
 
 def aire_signee(anneau):
@@ -72,11 +92,18 @@ def esri_vers_shapely(anneaux):
             (ext if aire_signee(a) < 0 else trous).append(a)
     if not ext:  # sens non respecté à la source
         ext, trous = trous, []
-    polys = []
-    for e in ext:
-        contour = make_valid(Polygon([p[:2] for p in e]))
-        dedans = [t for t in trous if contour.contains(Polygon([p[:2] for p in t]).representative_point())]
-        polys.append(Polygon(e, dedans))
+    contours = [make_valid(Polygon([p[:2] for p in e])) for e in ext]
+    dedans = [[] for _ in ext]
+    if trous:  # index spatial : une emprise peut avoir des milliers de contours et de trous
+        points = [Polygon([p[:2] for p in t]).representative_point() for t in trous]
+        it, ie = STRtree(contours).query(points, predicate="within")
+        aires, choix = [c.area for c in contours], {}
+        for t, e in zip(it, ie):  # contours emboîtés : le plus petit est le bon
+            if t not in choix or aires[e] < aires[choix[t]]:
+                choix[t] = e
+        for t, e in choix.items():
+            dedans[e].append(trous[t])
+    polys = [Polygon(e, d) for e, d in zip(ext, dedans)]
     return polys[0] if len(polys) == 1 else MultiPolygon(polys) if polys else None
 
 
@@ -95,48 +122,80 @@ def api(url, params):
             time.sleep(2 ** essai)
 
 
-def batiments(pilote):
-    BATI.parent.mkdir(parents=True, exist_ok=True)
-    meta = api(SERVICE_BATI, {})
-    (BRUT / "bati_metadonnees.json").write_text(json.dumps(meta, indent=1, ensure_ascii=False))
+def geometrie(genre, g):
+    """Géométrie Esri -> shapely, Z compris. None si la source n'en donne pas."""
+    if not g:
+        return None
+    if genre == "esriGeometryPolygon":
+        return esri_vers_shapely(g.get("rings", []))
+    if genre == "esriGeometryPolyline":
+        l = [LineString(p) for p in g.get("paths", []) if len(p) >= 2]
+        return l[0] if len(l) == 1 else MultiLineString(l) if l else None
+    if genre == "esriGeometryMultipoint":
+        return MultiPoint(g["points"]) if g.get("points") else None
+    if g.get("x") in (None, "NaN"):
+        return None
+    return Point(*[g[k] for k in "xyz" if g.get(k) not in (None, "NaN")])
+
+
+def couche(nom, service, sortie, emprise=None):
+    """Copie une couche ArcGIS entière et vérifie que tout ce qui est annoncé est reçu."""
+    meta = api(service, {})
+    (BRUT / f"{nom}_metadonnees.json").write_text(
+        json.dumps(meta, indent=1, ensure_ascii=False), encoding="utf-8")
     filtre = {"where": "1=1"}
-    if pilote:
-        filtre |= {"geometry": ",".join(map(str, PILOTE)), "geometryType": "esriGeometryEnvelope",
+    if emprise:
+        filtre |= {"geometry": ",".join(map(str, emprise)), "geometryType": "esriGeometryEnvelope",
                    "inSR": 4326, "spatialRel": "esriSpatialRelIntersects"}
-    oid = meta.get("objectIdField") or "OBJECTID"
-    ids = sorted(api(SERVICE_BATI + "/query", filtre | {"returnIdsOnly": "true"})["objectIds"])
-    print(len(ids), "bâtiments annoncés")
+    oid = meta.get("objectIdField") or next(
+        f["name"] for f in meta["fields"] if f["type"] == "esriFieldTypeOID")
+    ids = sorted(api(service + "/query", filtre | {"returnIdsOnly": "true"}).get("objectIds") or [])
+    print(f"{nom} : {len(ids)} annoncés")
     lignes, sans_geom = [], []
-    for i in range(0, len(ids), 1000):
-        d = api(SERVICE_BATI + "/query", {
-            "objectIds": ",".join(map(str, ids[i:i + 1000])), "outFields": "*",
+    pas = min(1000, meta.get("maxRecordCount") or 1000)
+    for i in range(0, len(ids), pas):
+        d = api(service + "/query", {
+            "objectIds": ",".join(map(str, ids[i:i + pas])), "outFields": "*",
             "returnZ": "true", "outSR": 4687})
         if d.get("exceededTransferLimit"):
-            raise RuntimeError("page tronquée par le serveur")
+            raise RuntimeError(f"{nom} : page tronquée par le serveur")
         for f in d["features"]:
-            g = esri_vers_shapely((f.get("geometry") or {}).get("rings", []))
+            a = f["attributes"]
+            g = geometrie(meta["geometryType"], f.get("geometry"))
             if g is None:
-                sans_geom.append(f["attributes"][oid])
+                sans_geom.append(a[oid])
             else:
-                lignes.append(f["attributes"] | {"id_source": f["attributes"][oid], "geometry": g})
-        print(f"  {min(i + 1000, len(ids))}/{len(ids)}", end="\r")
-    recus = {l["id_source"] for l in lignes} | set(sans_geom)
-    if recus != set(ids):
-        raise RuntimeError(f"{len(set(ids) - recus)} bâtiments annoncés mais non reçus")
-    gdf = gpd.GeoDataFrame(lignes, crs=CRS_BATI).drop(columns=[oid])
-    gdf.to_file(BATI, layer="bati", driver="GPKG")
-    noter("bati", {"url": SERVICE_BATI, "annonces": len(ids), "recus": len(gdf),
-                   "sans_geometrie": sans_geom, "pilote": pilote})
-    print("\nok :", len(gdf), "bâtiments,", len(sans_geom), "sans géométrie")
+                lignes.append({k: v for k, v in a.items() if k != oid}
+                              | {"id_source": a[oid], "geometry": g})
+        print(f"  {min(i + pas, len(ids))}/{len(ids)}", end="\r")
+    manquants = set(ids) - {l["id_source"] for l in lignes} - set(sans_geom)
+    if manquants:
+        raise RuntimeError(f"{nom} : {len(manquants)} objets annoncés mais non reçus")
+    if lignes:
+        gpd.GeoDataFrame(lignes, crs=CRS_BATI).to_file(sortie, layer=nom, driver="GPKG")
+    noter(nom, {"url": service, "annonces": len(ids), "recus": len(lignes),
+                "sans_geometrie": sans_geom, "emprise": emprise})
+    print(f"\nok : {nom}, {len(lignes)} reçus, {len(sans_geom)} sans géométrie")
 
 
 if __name__ == "__main__":
     BRUT.mkdir(parents=True, exist_ok=True)
     TRAVAIL.mkdir(parents=True, exist_ok=True)
-    quoi = [a for a in sys.argv[1:] if not a.startswith("--")] or ["mnt2013", "mnt2015", "bati"]
+    quoi = [a for a in sys.argv[1:] if not a.startswith("--")] or [
+        "mnt2013", "mnt2015", "moorea", "shom", "bati", "couches"]
+    inconnus = set(quoi) - {"mnt2013", "mnt2015", "moorea", "shom", "bati", "couches"} - set(SERVICES)
+    if inconnus:
+        sys.exit(f"inconnu : {', '.join(inconnus)}. Couches possibles : {', '.join(SERVICES)}")
     if "mnt2013" in quoi:
         telecharger(URLS[MNT_2013], MNT_2013)
     if "mnt2015" in quoi:
         telecharger(URLS[MNT_2015], MNT_2015)
+    if "moorea" in quoi:
+        telecharger(URLS[MNT_MOOREA], MNT_MOOREA)
+    if "shom" in quoi:
+        shom("--pilote" not in sys.argv)
     if "bati" in quoi:
-        batiments("--pilote" in sys.argv)
+        couche("bati", SERVICE_BATI, BATI, PILOTE if "--pilote" in sys.argv else None)
+    for nom, service in SERVICES.items():
+        if nom in quoi or "couches" in quoi:
+            couche(nom, service, COUCHES, TAHITI_MOOREA)
