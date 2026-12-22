@@ -1,0 +1,105 @@
+# Sources
+
+État au 22/12/2026. Ce tableau est la synthèse ; le détail de chaque domaine (toutes les pistes, y compris écartées) est dans
+[`recherche/`](recherche/).
+
+**Niveau de vérification.** ✅ fichier téléchargé et contrôlé ici. 🔎 page ou service ouvert, contenu non exploité.
+📄 vu seulement dans un extrait de moteur de recherche : à relire avant usage.
+
+## 1. Retenues, déjà en main
+
+Toutes sont téléchargées par les scripts, avec URL, date et empreinte dans `data/brut/manifeste.json`.
+
+| Source | Date | Couverture | Précision | Licence | Apport | Vérif. |
+|---|---|---|---|---|---|---|
+| [LiDAR SHOM « Tahiti SAU 2015 »](https://diffusion.shom.fr/donnees/altimetrie-littorale/lidar-polynesie-francaise-tahiti-2015.html), semis sol et sursol | 10-26/06/2015 | côte de Papenoo à Maraa, lagon compris | 9 pts/m² mesurés sur les toits ; vertical < 40 cm (annoncé) | Licence Ouverte 2.0, citer « Shom-SAU, 2015 » + DOI 10.17183/LIDAR_POLYNESIE_TAHITI_V20160630 | **Source principale** : sol, fond du lagon, toits, arbres | ✅ 2 paquets sur 18 |
+| [MNT LiDAR 2015](https://www.data.gouv.fr/organizations/section-cadastre-topographie-de-la-polynesie-francaise) (Pays) | 2015 | 116,5 km², Mahina à Paea | 1 m ; NMAD 0,62 m | CC BY | Terrain et lagon prêts à l'emploi | ✅ |
+| MNT 2013 (Pays) | 2013 | tout Tahiti | 5 m, mètres entiers ; NMAD 1,14 m | CC BY | Intérieur, crêtes, presqu'île | ✅ |
+| MNT Moorea LiDAR 2015 (Pays) | 2015 | Moorea, littoral | 1 m | CC BY | Phase 3 | ✅ |
+| [BD carto, bâtiments « EDI Bati »](https://services.arcgis.com/L4H4rU26VyhEF588/ArcGIS/rest/services/BD_carto_Polyn%C3%A9sie_Fran%C3%A7aise/FeatureServer/17) | édition 2020, photos de 2017 | Polynésie : 142 353 | voir [audit](audit.md) | CC BY | Contours et Z de gouttière | ✅ |
+| BD carto, 28 autres couches | 2020 | Tahiti et Moorea | dessinées sur photo aérienne | CC BY | Routes et leurs bords, murs, clôtures, piscines, quais, arbres, rivières, points cotés, antennes | ✅ |
+| [OpenStreetMap, via Overture](https://docs.overturemaps.org/) | 16/12/2026 | Tahiti et Moorea | variable | **ODbL** : base séparée obligatoire | 85 bâtiments récents, commerces, passages piétons, lampadaires, noms | ✅ |
+| [MNT côtier SHOM](https://www.data.gouv.fr/datasets/mnt-topo-bathymetrique-cotier-de-tahiti) | nov. 2020 (notice) | tour de Tahiti, jusqu'à −120 m | 20 m ; **fonds à corriger de −1,02 m** | Licence Ouverte 2.0 | Fond marin hors LiDAR | ✅ |
+| [MNT de façade SHOM](https://www.data.gouv.fr/datasets/mnt-bathymetrique-de-facade-de-tahiti-et-moorea) | 2020 (notice) | large de Tahiti et Moorea | 100 m | Licence Ouverte 2.0 | Couleur du large | ✅ |
+| [Carte topographique 1/25 000](https://www.data.gouv.fr/datasets/cartes-topographiques-de-tahiti) | 2016 | Tahiti | – | CC BY | Contrôle visuel, toponymes | ✅ |
+| [Météo-France, données horaires](https://www.data.gouv.fr/datasets/donnees-climatologiques-de-base-horaires) | 1850 à aujourd'hui | 37 stations sur Tahiti et Moorea, dont Faa'a et Papeete | – | Licence Ouverte 2.0 | Vent, nuages, lumière, pluie réels | ✅ |
+| [Sentinel-2 L2A](https://registry.opendata.aws/sentinel-2-l2a-cogs/) | 20/07/2025, sans nuage | Tahiti et Moorea | 10 m | libre, mention « Copernicus Sentinel data 2025 » | Teinte réelle de l'île et du lagon | ✅ |
+| [Orthophoto drone « rue Hamuta val »](https://map.openaerialmap.org/) | 28/08/2023 | 280 × 310 m, limite est du pilote | 2,5 cm | CC BY 4.0, Raimana A | Étalon de couleur des toits et sols | ✅ |
+| [Panoramax](https://api.panoramax.xyz/) | 10/2019 et 01/2025 | 22 172 photos, 933 dans le pilote | 360° en 5 760 × 2 880, cap connu | CC BY-SA 4.0 | Façades, lampadaires, végétation du front de mer | ✅ 554 images |
+| [Wikimedia Commons](https://commons.wikimedia.org/wiki/Category:Papeete) | 2002 à 2026, quelques-unes d'avant 1950 | 189 photos indexées | variable | par fichier, lue une à une | Repères ; 107 utilisables en texture | 🔎 index fait, images à télécharger depuis le PC |
+| [Grille de géoïde GGPF10 (IGN)](https://cdn.proj.org/fr_ign_ggpf10-Tahiti.tif) | 2010 | Tahiti | environ 5 cm | ouverte | GPS des photos vers NGPF | ✅ |
+| [Règlement d'urbanisme de Papeete, 2003](https://www.service-public.pf/sau/wp-content/uploads/sites/26/2021/03/JOPF-2003-10-NS-219-268.pdf) | 24/11/2003, **en révision** | commune de Papeete | – | texte officiel | Galeries de 3 m, façades de 16,50 m au plus, toits à 45° (section 5) | ✅ |
+
+## 2. À demander : elles changeraient vraiment le résultat
+
+Messages prêts dans [`mails.md`](mails.md).
+
+| Source | Détenteur | Apport | Urgence |
+|---|---|---|---|
+| **Photos aériennes de 2017** ayant servi à dessiner les bâtiments, et mosaïque **2010 à 10 cm** | DAF, cellule topographie | Couleur réelle de chaque toit, rue et arbre | Avant la phase 2 |
+| Pléiades Neo 2024 (30 cm) | DAF ; CNES et Airbus | La plus récente | Avant la phase 2 |
+| Panoramas de toutes les rues de Papeete et Pirae, **originaux** | Tahiti 360 (Christophe Courcaud) | Les façades de l'intérieur de la ville | Avant la phase 2 |
+| Plans du terminal Te Anuanua, du quai au long cours et de la gare maritime | Port autonome | Bâtiments absents de toutes les bases | Phase 1 si possible |
+| Inventaire des 480 arbres | Ville de Papeete | Espèces et positions réelles | Phase 2 |
+| Points lumineux, poteaux et câbles | Ville, EDT, Onati | Nuit et lignes aériennes | Phase 2 |
+
+## 3. À activer avec une clé ou un compte
+
+| Source | Ce qu'il faut | Apport attendu |
+|---|---|---|
+| **Mapillary** | compte et clé gratuits | Couverture de Papeete **inconnue** ; peut combler l'intérieur de la ville. CC BY-SA |
+| Quixel Megascans, sur Fab | compte Epic | Matériaux et végétation 📄. À relire : l'offre et la licence le jour du téléchargement |
+| Flickr | compte Pro payant | Faible. À ne payer que si le reste ne suffit pas |
+
+## 4. Matériaux, modèles et outils libres 📄
+
+| Source | Licence | Usage |
+|---|---|---|
+| [Poly Haven](https://polyhaven.com/license), [ambientCG](https://docs.ambientcg.com/license/) | CC0 | Asphalte, béton, tôle, sable |
+| [roofer](https://github.com/3DBAG/roofer) | GPLv3, hors ligne seulement | Reconstruction des toits depuis le LiDAR : à tester |
+| [Allen Coral Atlas](https://allencoralatlas.org/resources/) | CC BY 4.0, à confirmer | Sable, corail et roche du lagon |
+| [GTFS Tahiti](https://www.data.gouv.fr/datasets/gtfs-tahiti) | Licence Ouverte 2.0 | Arrêts de bus |
+
+## 5. Ce que dit le règlement d'urbanisme (lu)
+
+Zone UA, le centre-ville. Il décrit ce qui est **permis**, pas ce qui existe : il sert de contrôle, jamais de mesure.
+- Galerie couverte obligatoire au rez-de-chaussée : 3 m de profondeur, **3,50 m sur le boulevard Pomare**, 3 m de hauteur libre au
+  moins. Piliers à 0,25 m en retrait de l'alignement.
+- Façades : 16,50 m au plus (22,70 m en zone UBa). Faîtage : 25 m au plus.
+- Toits à 45°, teintes « ocres ou brunes » de préférence, ni trop claires ni réfléchissantes.
+- Le texte lui-même décrit l'aspect réel comme « très disparate ».
+
+## 6. Écartées
+
+| Source | Pourquoi |
+|---|---|
+| Semis « MNT » du SHOM à 1 et 5 m | Surfaces lissées. Les semis de points sont meilleurs |
+| KartaView | Certificat de sécurité invalide : connexion refusée par prudence |
+| Overpass, Geofabrik | Inaccessibles d'ici ; Overture fournit les mêmes données |
+| IGN BD ORTHO | Ne couvre pas la Polynésie 📄 |
+| Bing, Esri, Mapbox | Copie hors ligne interdite 📄 |
+| Google Open Buildings, Microsoft, GlobalBuildingAtlas | Moins précis que la BD carto, ou couverture non confirmée 📄 |
+| Copernicus DEM, SRTM | Mailles de 30 m, moins fines que le MNT 2013 📄 |
+| Gaussian splatting pour les repères | Lourd, mal éclairé, non mesurable. Le maillage reste préférable 📄 |
+
+## 7. Google : à quoi il servirait, et comment
+
+Tu as levé l'exclusion du brief, sans aspiration en masse. Ce que les conditions de Google permettent, à ma connaissance, c'est
+l'**affichage en direct** par l'interface officielle, avec une clé. Elles excluent d'enregistrer les images, d'en tirer des textures ou de
+redessiner la géométrie. Je m'y tiens : sinon le .exe ne serait pas diffusable.
+
+| Manque réel | Ce que Google apporterait | Limite |
+|---|---|---|
+| Façades de l'intérieur de la ville (96 % des bâtiments sans photo libre) | Street View, à regarder par toi pour choisir où photographier | Pas de copie dans le projet |
+| Comparaison visuelle de l'ensemble | Tuiles 3D photoréalistes affichées dans l'éditeur, en couche de contrôle désactivable | Internet et clé payante à l'usage ; **présence de Tahiti non vérifiée** |
+
+**Mon avis : rien d'indispensable.** Une marche de deux heures avec une caméra 360° apporterait plus, avec tous les droits.
+
+## 8. Obligations de licence dans l'application
+
+- Écran de crédits : SHOM, Pays (DAF), Météo-France, Copernicus, contributeurs OpenStreetMap, auteurs des photos.
+- **ODbL :** les objets OSM restent dans leur propre fichier, avec leur identifiant. Ne pas les fusionner avec la BD carto.
+- **CC BY-SA :** une texture tirée d'une photo de rue doit être republiée sous la même licence. Par défaut, ces photos servent de
+  référence. S'il faut en tirer une texture, elle ira dans un dossier à part, jamais dans un atlas commun.
+- Une photo libre ne libère pas l'œuvre qu'elle montre : sculptures et façades d'architecte récentes sont à traiter au cas par cas.
+  Voir [`recherche/reperes.md`](recherche/reperes.md).

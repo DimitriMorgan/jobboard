@@ -1,12 +1,22 @@
 # Tahiti 3D
 
-Jumeau numérique de Tahiti sous Unreal Engine 5. Le but, les règles et les phases sont dans
-[`docs/brief.md`](docs/brief.md) ; l'avancement est dans [`docs/journal.md`](docs/journal.md).
+Jumeau numérique de Tahiti sous Unreal Engine 5. Le but, les règles et les phases sont dans [`docs/brief.md`](docs/brief.md).
+
+| Document | Contenu |
+|---|---|
+| [`docs/journal.md`](docs/journal.md) | Où on en est, décisions, prochaine étape |
+| [`docs/installation.md`](docs/installation.md) | Ce qu'il faut sur le PC, tout sur `G:` |
+| [`docs/audit.md`](docs/audit.md) | Précision mesurée des données |
+| [`docs/sources.md`](docs/sources.md) | Chaque source, sa licence, retenue ou non |
+| [`docs/details.md`](docs/details.md) | Ce qu'il faut reproduire, et avec quelle preuve |
+| [`docs/couverture-photo.md`](docs/couverture-photo.md) | Photos disponibles, photos à prendre |
+| [`docs/mails.md`](docs/mails.md) | Demandes prêtes à envoyer |
+| [`docs/recherche/`](docs/recherche/) | Les 11 rapports de recherche détaillés |
 
 ## Reconstruire les données
 
-Python 3.11 ou plus, sous Windows ou WSL2. GDAL arrive avec les paquets, rien d'autre à installer.
-Prévoir 10 Go libres.
+Python 3.11 ou plus. GDAL arrive avec les paquets Python, rien d'autre à installer. Sous Windows, tout va dans `G:\Tahiti3D\data` ;
+la variable `TAHITI_DONNEES` permet de choisir un autre dossier. Ailleurs, tout va dans `data/`.
 
 ```bash
 python -m venv .venv
@@ -16,16 +26,20 @@ python -m venv .venv
 .venv/bin/pip install -r requirements.txt
 ```
 
-Sous Windows sans WSL, remplacer `.venv/bin/` par `.venv\Scripts\`.
+Sous Windows, remplacer `.venv/bin/` par `.venv\Scripts\`.
 
-| Étape | Commande | Produit |
+| Ordre | Commande | Produit |
 |---|---|---|
-| 1. Télécharger reliefs et bâtiments | `python scripts/00_telecharger.py` | `data/brut/`, `data/travail/bati.gpkg`, `data/brut/manifeste.json` (URL, date, SHA-256) |
-| 2. Auditer le relief | `python scripts/10_audit_relief.py` | `docs/rapports/relief.json`, `relief_ecarts.png` |
-| 3. Auditer les bâtiments | `python scripts/20_audit_batiments.py` | `docs/rapports/batiments.json`, `echantillon_100.csv` |
-| Diagnostic du PC Windows | `powershell -ExecutionPolicy Bypass -File scripts\verifier-pc.ps1` | `docs/rapports/pc.md` |
+| 1 | `python scripts/00_telecharger.py --pilote` | Reliefs, LiDAR SHOM, bâtiments, 28 couches de la BD carto, bathymétrie, météo, Sentinel-2. Sans `--pilote` : LiDAR de toute la côte |
+| 2 | `python scripts/02_openstreetmap.py` | `overture.gpkg` (OpenStreetMap, ODbL, à garder à part) |
+| 3 | `python scripts/05_shom_vers_laz.py` | Points LiDAR en LAZ, triés en sol et sursol |
+| 4 | `python scripts/10_audit_relief.py` puis `11_audit_relief_complement.py` | `docs/rapports/relief*` |
+| 5 | `python scripts/20_audit_batiments.py` | `docs/rapports/batiments*`, `echantillon_100.csv` (3 minutes, 4 Go de mémoire) |
+| 6 | `python scripts/40_photos.py` | `refs/index.csv`, images de référence, `docs/couverture-photo.md` |
 
-L'étape 3 compare au LiDAR du SHOM si les fichiers `.laz` « sursol » sont dans
-`data/brut/shom_sursol/`. Sinon elle calcule le reste et signale la comparaison manquante.
+Chaque téléchargement reprend là où il s'est arrêté et note son URL, sa date et son empreinte dans `manifeste.json`.
+Si Wikimedia Commons répond « trop de demandes », relancer `python scripts/40_photos.py telecharger` plus tard.
+
+Diagnostic du PC : `powershell -ExecutionPolicy Bypass -File scripts\verifier-pc.ps1`.
 
 `data/` et `refs/auto/` ne sont pas versionnés.

@@ -24,6 +24,7 @@ from commun import (BATI, CRS_BATI, DONNEES, OVERTURE, PHOTOS, PILOTE, RACINE, R
 from commun import CRS_TRAVAIL as CRS
 
 INDEX = RACINE / "refs" / "index.csv"
+PAGE = RACINE / "docs" / "couverture-photo.md"
 INV_RUE = DONNEES / "travail" / "panoramax.gpkg"
 INV_COMMONS = DONNEES / "travail" / "commons.json"
 PANORAMAX = "https://api.panoramax.xyz/api/search"
@@ -125,6 +126,12 @@ def texte(h):
     return re.sub(r"\s+", " ", html.unescape(re.sub("<[^>]+>", " ", h or ""))).strip()
 
 
+def date(t):
+    """Date ISO si elle existe, sinon l'année trouvée dans un texte libre (« Taken on 19 February 2010 »)."""
+    m = re.search(r"\d{4}-\d{2}(-\d{2})?", t or "") or re.search(r"\b(18|19|20)\d{2}\b", t or "")
+    return m[0] if m else ""
+
+
 def inventaire_commons():
     pages = json.loads(INV_COMMONS.read_text(encoding="utf-8")) if INV_COMMONS.exists() else {}
     infos = {"prop": "imageinfo|coordinates", "iiprop": "url|user|size|timestamp|extmetadata|mime",
@@ -164,7 +171,7 @@ def table_commons():
         c = (p.get("coordinates") or [{}])[0]
         lignes.append({"source": "Wikimedia Commons", "titre": titre[5:], "url": i["descriptionurl"],
                        "image": i.get("thumburl") or i["url"], "auteur": m.get("Artist") or i.get("user"),
-                       "licence": m.get("LicenseShortName"), "date": (m.get("DateTimeOriginal") or "")[:10],
+                       "licence": m.get("LicenseShortName"), "date": date(m.get("DateTimeOriginal")),
                        "lon": c.get("lon"), "lat": c.get("lat"),
                        "sujet": (m.get("ImageDescription") or titre[5:])[:160]})
     return pd.DataFrame(lignes)
@@ -277,10 +284,11 @@ def construire_index():
 def telecharger():
     t = pd.read_csv(INDEX)
     t = t[t.fichier.notna()]
+    bloques = set()
 
     def un(l):
         dest = PHOTOS / l.fichier
-        if dest.exists():
+        if dest.exists() or l.source in bloques:
             return 0
         dest.parent.mkdir(parents=True, exist_ok=True)
         for essai in range(8):
@@ -289,7 +297,11 @@ def telecharger():
                 if r.status_code == 200 and r.headers.get("content-type", "").startswith("image"):
                     dest.write_bytes(r.content)
                     return len(r.content)
-                time.sleep(int(r.headers.get("retry-after") or 2 * (essai + 1)))
+                attente = int(r.headers.get("retry-after") or 2 * (essai + 1))
+                if attente > 120:  # le site nous demande de revenir plus tard : on obéit
+                    bloques.add(l.source)
+                    return 0
+                time.sleep(attente)
             except requests.RequestException:
                 time.sleep(2 * (essai + 1))
         print("échec :", l.fichier)
@@ -300,6 +312,37 @@ def telecharger():
         with cf.ThreadPoolExecutor(4 if source == "Panoramax" else 1) as ex:
             total += sum(ex.map(un, lot.itertuples()))
     print("téléchargé :", round(total / 1e6), "Mo")
+    if bloques:
+        print("trop de demandes depuis cette adresse, relancer plus tard :", ", ".join(bloques))
+
+
+def ecrire_page(resume, lignes, cases, t):
+    """Remplace la partie chiffrée de docs/couverture-photo.md, entre les deux balises."""
+    def tableau(entetes, rangs):
+        return "\n".join(["| " + " | ".join(entetes) + " |", "|" + "---|" * len(entetes)]
+                         + ["| " + " | ".join(map(str, x)) + " |" for x in rangs])
+
+    c = t[t.source != "Panoramax"]
+    es, ns = sorted(cases.E.unique()), sorted(cases.N.unique(), reverse=True)
+    k = cases.set_index(["N", "E"])
+    grille = [[f"**{n}**"] + [f"{k.rue[n, e] + k.commons[n, e]} ph., {k.vus[n, e]}/{k.bati[n, e]}" if k.bati[n, e] else "–"
+                              for e in es] for n in ns]
+    blocs = [
+        f"- **{resume['vus']} bâtiments sur {resume['batiments']}** ({100 * resume['vus'] / resume['batiments']:.1f} %) "
+        "sont visibles depuis au moins une photo de rue libre, à moins de 40 m et sans autre bâtiment devant.",
+        f"- **{resume['cases_baties_sans_photo']} carrés de 500 m sur {resume['cases_baties']}** contenant des bâtiments n'ont aucune photo.",
+        f"- {resume['photos_rue']} photos de rue Panoramax dans le pilote, {len(c)} photos Wikimedia Commons, "
+        f"dont {int(c.lon.notna().sum())} localisées.",
+        f"- Utilisables en texture (domaine public, CC0, CC BY) : {int((t.usage == 'utilisable en texture').sum())}. "
+        "Toutes les photos de rue sont en CC BY-SA 4.0 : référence visuelle.",
+        "", "### Par carré de 500 m", "",
+        "Coin sud-ouest du carré en EPSG:3297. Lecture : photos trouvées, puis bâtiments vus / bâtiments présents.", "",
+        tableau(["N \\ E"] + [str(e) for e in es], grille), "", "### Par bâtiment repère", "",
+        tableau(list(lignes[0]), [l.values() for l in lignes])]
+    texte = PAGE.read_text(encoding="utf-8")
+    debut, fin = "<!-- chiffres -->", "<!-- /chiffres -->"
+    a, b = texte.index(debut) + len(debut), texte.index(fin)
+    PAGE.write_text(texte[:a] + "\n" + "\n".join(blocs) + "\n" + texte[b:], encoding="utf-8")
 
 
 def couverture():
@@ -337,7 +380,7 @@ def couverture():
                        "Commons à moins de 60 m": int((c.distance(geom) < 60).sum()),
                        "Années": ", ".join(sorted({x[:4] for x in ph.date})) or "–"})
     r = pd.DataFrame(lignes)
-    pd.concat([cases]).to_csv(RAPPORTS / "couverture_500m.csv", index=False)
+    cases.to_csv(RAPPORTS / "couverture_500m.csv", index=False)
 
     fig, ax = plt.subplots(figsize=(13, 11))
     b[b.vues == 0].plot(ax=ax, color="0.8")
@@ -348,7 +391,7 @@ def couverture():
     for k in cases.itertuples():
         ax.plot([k.E, k.E + 500, k.E + 500, k.E, k.E], [k.N, k.N, k.N + 500, k.N + 500, k.N], color="0.6", lw=.4)
         if k.bati:
-            ax.text(k.E + 12, k.N + 470, f"{k.rue + k.commons} ph.  {k.vus}/{k.bati} bât.", fontsize=6.5, va="top")
+            ax.text(k.E + 12, k.N + 470, f"{k.rue + k.commons} ph.  {k.vus}/{k.bati} bât.", fontsize=6.5, va="top", clip_on=True)
     ax.set(xlim=(x0, x1), ylim=(y0, y1), title="Photos libres trouvées. Vert : bâtiment visible depuis une photo de rue. "
            "Orange : photo de rue. Triangle : Commons")
     ax.axis("off")
@@ -358,6 +401,7 @@ def couverture():
               "cases_baties_sans_photo": int(((cases.bati > 0) & (cases.rue + cases.commons == 0)).sum())}
     (RAPPORTS / "couverture-photo.json").write_text(json.dumps(
         resume | {"reperes": lignes, "cases": cases.to_dict("records")}, indent=1, ensure_ascii=False), encoding="utf-8")
+    ecrire_page(resume, lignes, cases, t)
     print(resume)
     print(r.to_string(index=False))
 

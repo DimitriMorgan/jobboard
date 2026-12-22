@@ -1,0 +1,651 @@
+{
+ "batiments": 7972,
+ "vus": 304,
+ "photos_rue": 933,
+ "cases_baties": 56,
+ "cases_baties_sans_photo": 40,
+ "reperes": [
+  {
+   "Repère": "Cathédrale",
+   "Photos de rue": 0,
+   "La plus proche (m)": "–",
+   "Vu depuis": "–",
+   "Commons à moins de 60 m": 5,
+   "Années": "–"
+  },
+  {
+   "Repère": "Marché",
+   "Photos de rue": 8,
+   "La plus proche (m)": 75,
+   "Vu depuis": "O",
+   "Commons à moins de 60 m": 8,
+   "Années": "2019"
+  },
+  {
+   "Repère": "Mairie",
+   "Photos de rue": 0,
+   "La plus proche (m)": "–",
+   "Vu depuis": "–",
+   "Commons à moins de 60 m": 1,
+   "Années": "–"
+  },
+  {
+   "Repère": "Gare maritime",
+   "Photos de rue": 0,
+   "La plus proche (m)": "–",
+   "Vu depuis": "–",
+   "Commons à moins de 60 m": 3,
+   "Années": "–"
+  },
+  {
+   "Repère": "Centre Vaima",
+   "Photos de rue": 25,
+   "La plus proche (m)": 34,
+   "Vu depuis": "N O",
+   "Commons à moins de 60 m": 15,
+   "Années": "2019"
+  },
+  {
+   "Repère": "Présidence",
+   "Photos de rue": 0,
+   "La plus proche (m)": "–",
+   "Vu depuis": "–",
+   "Commons à moins de 60 m": 0,
+   "Années": "–"
+  },
+  {
+   "Repère": "Assemblée / Tetuna'e",
+   "Photos de rue": 0,
+   "La plus proche (m)": "–",
+   "Vu depuis": "–",
+   "Commons à moins de 60 m": 1,
+   "Années": "–"
+  },
+  {
+   "Repère": "Haut-commissariat",
+   "Photos de rue": 0,
+   "La plus proche (m)": "–",
+   "Vu depuis": "–",
+   "Commons à moins de 60 m": 0,
+   "Années": "–"
+  },
+  {
+   "Repère": "Temple de Paofai (Siloama)",
+   "Photos de rue": 31,
+   "La plus proche (m)": 29,
+   "Vu depuis": "N O",
+   "Commons à moins de 60 m": 0,
+   "Années": "2019"
+  },
+  {
+   "Repère": "Maison de la culture",
+   "Photos de rue": 12,
+   "La plus proche (m)": 11,
+   "Vu depuis": "E S",
+   "Commons à moins de 60 m": 2,
+   "Années": "2019"
+  },
+  {
+   "Repère": "Grand Théâtre",
+   "Photos de rue": 33,
+   "La plus proche (m)": 8,
+   "Vu depuis": "E S O",
+   "Commons à moins de 60 m": 2,
+   "Années": "2019"
+  },
+  {
+   "Repère": "Poste",
+   "Photos de rue": 33,
+   "La plus proche (m)": 23,
+   "Vu depuis": "N O",
+   "Commons à moins de 60 m": 5,
+   "Années": "2019"
+  },
+  {
+   "Repère": "Temple Kanti",
+   "Photos de rue": 0,
+   "La plus proche (m)": "–",
+   "Vu depuis": "–",
+   "Commons à moins de 60 m": 0,
+   "Années": "–"
+  },
+  {
+   "Repère": "Temple mormon",
+   "Photos de rue": 0,
+   "La plus proche (m)": "–",
+   "Vu depuis": "–",
+   "Commons à moins de 60 m": 0,
+   "Années": "–"
+  },
+  {
+   "Repère": "Polyclinique Paofai",
+   "Photos de rue": 40,
+   "La plus proche (m)": 22,
+   "Vu depuis": "N E O",
+   "Commons à moins de 60 m": 3,
+   "Années": "2019"
+  },
+  {
+   "Repère": "Phares et balises (Motu Uta)",
+   "Photos de rue": 0,
+   "La plus proche (m)": "–",
+   "Vu depuis": "–",
+   "Commons à moins de 60 m": 0,
+   "Années": "–"
+  }
+ ],
+ "cases": [
+  {
+   "E": 225500,
+   "N": 8060500,
+   "rue": 0,
+   "commons": 0,
+   "bati": 0,
+   "vus": 0
+  },
+  {
+   "E": 226000,
+   "N": 8060500,
+   "rue": 0,
+   "commons": 0,
+   "bati": 0,
+   "vus": 0
+  },
+  {
+   "E": 226500,
+   "N": 8060500,
+   "rue": 0,
+   "commons": 0,
+   "bati": 1,
+   "vus": 0
+  },
+  {
+   "E": 227000,
+   "N": 8060500,
+   "rue": 0,
+   "commons": 0,
+   "bati": 0,
+   "vus": 0
+  },
+  {
+   "E": 227500,
+   "N": 8060500,
+   "rue": 0,
+   "commons": 0,
+   "bati": 0,
+   "vus": 0
+  },
+  {
+   "E": 228000,
+   "N": 8060500,
+   "rue": 0,
+   "commons": 0,
+   "bati": 12,
+   "vus": 0
+  },
+  {
+   "E": 228500,
+   "N": 8060500,
+   "rue": 0,
+   "commons": 0,
+   "bati": 16,
+   "vus": 0
+  },
+  {
+   "E": 229000,
+   "N": 8060500,
+   "rue": 0,
+   "commons": 0,
+   "bati": 0,
+   "vus": 0
+  },
+  {
+   "E": 225500,
+   "N": 8060000,
+   "rue": 0,
+   "commons": 0,
+   "bati": 0,
+   "vus": 0
+  },
+  {
+   "E": 226000,
+   "N": 8060000,
+   "rue": 0,
+   "commons": 0,
+   "bati": 2,
+   "vus": 0
+  },
+  {
+   "E": 226500,
+   "N": 8060000,
+   "rue": 0,
+   "commons": 0,
+   "bati": 42,
+   "vus": 0
+  },
+  {
+   "E": 227000,
+   "N": 8060000,
+   "rue": 0,
+   "commons": 0,
+   "bati": 39,
+   "vus": 0
+  },
+  {
+   "E": 227500,
+   "N": 8060000,
+   "rue": 0,
+   "commons": 0,
+   "bati": 114,
+   "vus": 0
+  },
+  {
+   "E": 228000,
+   "N": 8060000,
+   "rue": 37,
+   "commons": 0,
+   "bati": 335,
+   "vus": 15
+  },
+  {
+   "E": 228500,
+   "N": 8060000,
+   "rue": 0,
+   "commons": 0,
+   "bati": 296,
+   "vus": 0
+  },
+  {
+   "E": 229000,
+   "N": 8060000,
+   "rue": 50,
+   "commons": 0,
+   "bati": 88,
+   "vus": 11
+  },
+  {
+   "E": 225500,
+   "N": 8059500,
+   "rue": 0,
+   "commons": 0,
+   "bati": 7,
+   "vus": 0
+  },
+  {
+   "E": 226000,
+   "N": 8059500,
+   "rue": 0,
+   "commons": 0,
+   "bati": 50,
+   "vus": 0
+  },
+  {
+   "E": 226500,
+   "N": 8059500,
+   "rue": 0,
+   "commons": 0,
+   "bati": 101,
+   "vus": 0
+  },
+  {
+   "E": 227000,
+   "N": 8059500,
+   "rue": 17,
+   "commons": 1,
+   "bati": 129,
+   "vus": 6
+  },
+  {
+   "E": 227500,
+   "N": 8059500,
+   "rue": 44,
+   "commons": 0,
+   "bati": 484,
+   "vus": 36
+  },
+  {
+   "E": 228000,
+   "N": 8059500,
+   "rue": 107,
+   "commons": 0,
+   "bati": 320,
+   "vus": 55
+  },
+  {
+   "E": 228500,
+   "N": 8059500,
+   "rue": 135,
+   "commons": 0,
+   "bati": 279,
+   "vus": 40
+  },
+  {
+   "E": 229000,
+   "N": 8059500,
+   "rue": 25,
+   "commons": 0,
+   "bati": 125,
+   "vus": 8
+  },
+  {
+   "E": 225500,
+   "N": 8059000,
+   "rue": 7,
+   "commons": 0,
+   "bati": 3,
+   "vus": 0
+  },
+  {
+   "E": 226000,
+   "N": 8059000,
+   "rue": 0,
+   "commons": 0,
+   "bati": 40,
+   "vus": 0
+  },
+  {
+   "E": 226500,
+   "N": 8059000,
+   "rue": 18,
+   "commons": 1,
+   "bati": 2,
+   "vus": 0
+  },
+  {
+   "E": 227000,
+   "N": 8059000,
+   "rue": 104,
+   "commons": 19,
+   "bati": 53,
+   "vus": 19
+  },
+  {
+   "E": 227500,
+   "N": 8059000,
+   "rue": 94,
+   "commons": 4,
+   "bati": 307,
+   "vus": 45
+  },
+  {
+   "E": 228000,
+   "N": 8059000,
+   "rue": 0,
+   "commons": 0,
+   "bati": 270,
+   "vus": 3
+  },
+  {
+   "E": 228500,
+   "N": 8059000,
+   "rue": 0,
+   "commons": 0,
+   "bati": 301,
+   "vus": 0
+  },
+  {
+   "E": 229000,
+   "N": 8059000,
+   "rue": 0,
+   "commons": 0,
+   "bati": 153,
+   "vus": 0
+  },
+  {
+   "E": 225500,
+   "N": 8058500,
+   "rue": 10,
+   "commons": 0,
+   "bati": 0,
+   "vus": 0
+  },
+  {
+   "E": 226000,
+   "N": 8058500,
+   "rue": 22,
+   "commons": 1,
+   "bati": 0,
+   "vus": 0
+  },
+  {
+   "E": 226500,
+   "N": 8058500,
+   "rue": 62,
+   "commons": 13,
+   "bati": 43,
+   "vus": 18
+  },
+  {
+   "E": 227000,
+   "N": 8058500,
+   "rue": 62,
+   "commons": 31,
+   "bati": 119,
+   "vus": 13
+  },
+  {
+   "E": 227500,
+   "N": 8058500,
+   "rue": 0,
+   "commons": 0,
+   "bati": 253,
+   "vus": 0
+  },
+  {
+   "E": 228000,
+   "N": 8058500,
+   "rue": 0,
+   "commons": 0,
+   "bati": 285,
+   "vus": 0
+  },
+  {
+   "E": 228500,
+   "N": 8058500,
+   "rue": 0,
+   "commons": 0,
+   "bati": 215,
+   "vus": 0
+  },
+  {
+   "E": 229000,
+   "N": 8058500,
+   "rue": 0,
+   "commons": 0,
+   "bati": 132,
+   "vus": 0
+  },
+  {
+   "E": 225500,
+   "N": 8058000,
+   "rue": 44,
+   "commons": 1,
+   "bati": 62,
+   "vus": 10
+  },
+  {
+   "E": 226000,
+   "N": 8058000,
+   "rue": 68,
+   "commons": 6,
+   "bati": 175,
+   "vus": 18
+  },
+  {
+   "E": 226500,
+   "N": 8058000,
+   "rue": 27,
+   "commons": 3,
+   "bati": 291,
+   "vus": 7
+  },
+  {
+   "E": 227000,
+   "N": 8058000,
+   "rue": 0,
+   "commons": 0,
+   "bati": 246,
+   "vus": 0
+  },
+  {
+   "E": 227500,
+   "N": 8058000,
+   "rue": 0,
+   "commons": 0,
+   "bati": 173,
+   "vus": 0
+  },
+  {
+   "E": 228000,
+   "N": 8058000,
+   "rue": 0,
+   "commons": 0,
+   "bati": 211,
+   "vus": 0
+  },
+  {
+   "E": 228500,
+   "N": 8058000,
+   "rue": 0,
+   "commons": 0,
+   "bati": 199,
+   "vus": 0
+  },
+  {
+   "E": 229000,
+   "N": 8058000,
+   "rue": 0,
+   "commons": 0,
+   "bati": 152,
+   "vus": 0
+  },
+  {
+   "E": 225500,
+   "N": 8057500,
+   "rue": 0,
+   "commons": 0,
+   "bati": 105,
+   "vus": 0
+  },
+  {
+   "E": 226000,
+   "N": 8057500,
+   "rue": 0,
+   "commons": 0,
+   "bati": 282,
+   "vus": 0
+  },
+  {
+   "E": 226500,
+   "N": 8057500,
+   "rue": 0,
+   "commons": 0,
+   "bati": 336,
+   "vus": 0
+  },
+  {
+   "E": 227000,
+   "N": 8057500,
+   "rue": 0,
+   "commons": 0,
+   "bati": 201,
+   "vus": 0
+  },
+  {
+   "E": 227500,
+   "N": 8057500,
+   "rue": 0,
+   "commons": 0,
+   "bati": 130,
+   "vus": 0
+  },
+  {
+   "E": 228000,
+   "N": 8057500,
+   "rue": 0,
+   "commons": 0,
+   "bati": 126,
+   "vus": 0
+  },
+  {
+   "E": 228500,
+   "N": 8057500,
+   "rue": 0,
+   "commons": 0,
+   "bati": 89,
+   "vus": 0
+  },
+  {
+   "E": 229000,
+   "N": 8057500,
+   "rue": 0,
+   "commons": 0,
+   "bati": 137,
+   "vus": 0
+  },
+  {
+   "E": 225500,
+   "N": 8057000,
+   "rue": 0,
+   "commons": 0,
+   "bati": 51,
+   "vus": 0
+  },
+  {
+   "E": 226000,
+   "N": 8057000,
+   "rue": 0,
+   "commons": 0,
+   "bati": 122,
+   "vus": 0
+  },
+  {
+   "E": 226500,
+   "N": 8057000,
+   "rue": 0,
+   "commons": 0,
+   "bati": 127,
+   "vus": 0
+  },
+  {
+   "E": 227000,
+   "N": 8057000,
+   "rue": 0,
+   "commons": 0,
+   "bati": 47,
+   "vus": 0
+  },
+  {
+   "E": 227500,
+   "N": 8057000,
+   "rue": 0,
+   "commons": 0,
+   "bati": 31,
+   "vus": 0
+  },
+  {
+   "E": 228000,
+   "N": 8057000,
+   "rue": 0,
+   "commons": 0,
+   "bati": 41,
+   "vus": 0
+  },
+  {
+   "E": 228500,
+   "N": 8057000,
+   "rue": 0,
+   "commons": 0,
+   "bati": 14,
+   "vus": 0
+  },
+  {
+   "E": 229000,
+   "N": 8057000,
+   "rue": 0,
+   "commons": 0,
+   "bati": 8,
+   "vus": 0
+  }
+ ]
+}
