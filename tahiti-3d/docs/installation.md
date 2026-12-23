@@ -121,7 +121,7 @@ G:\Tahiti3D\venv\Scripts\python scripts\63_construire.py exe
 ```
 
 Durées sur le PC, le 23/12/2026 : 2 minutes pour compiler, 26 pour importer les 529 tuiles, 40 pour le premier .exe, dont l'essentiel à préparer
-les shaders, gardés ensuite dans le cache. Pour ne refaire que la mer et la lumière, en moins d'une minute : `63_construire.py importer --decor`.
+les shaders, gardés ensuite dans le cache : 2 à 10 minutes pour les suivants. Pour ne refaire que la photo du sol, la mer et la lumière, en moins d'une minute : `63_construire.py importer --decor`.
 
 **Avant chaque publication**, vérifier que `unreal/Config/DefaultEngine.ini` ne contient pas de ligne `SecurityToken` : le module Android d'Unreal
 en écrit une tout seul. Il est désactivé dans le projet.

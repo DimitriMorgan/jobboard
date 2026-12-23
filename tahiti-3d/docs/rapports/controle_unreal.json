@@ -1,0 +1,153 @@
+{
+ "cible": "pilote",
+ "terrain": {
+  "points": 1000,
+  "sans_reponse": 0,
+  "pres_d_une_paroi": 282,
+  "ajoute_par_unreal": {
+   "rmse_m": 0.0,
+   "max_m": 1e-05
+  },
+  "conforme": true,
+  "hors_paroi": {
+   "biais_m": -0.0003,
+   "rmse_m": 0.0279,
+   "p99_m": 0.086,
+   "max_m": 0.103
+  },
+  "paroi": {
+   "biais_m": 0.0036,
+   "rmse_m": 0.0369,
+   "p99_m": 0.104,
+   "max_m": 0.175
+  }
+ },
+ "clic": {
+  "batiments": 9181,
+  "retrouves": 9155,
+  "terrain_au_dessus_du_toit": 144,
+  "autres": [
+   {
+    "attendu": "BD31888",
+    "obtenu": "BD33865"
+   },
+   {
+    "attendu": "BD35230",
+    "obtenu": "BD120565"
+   },
+   {
+    "attendu": "BD35539",
+    "obtenu": "BD104078"
+   },
+   {
+    "attendu": "BD37260",
+    "obtenu": "BD50512"
+   },
+   {
+    "attendu": "BD42582",
+    "obtenu": "BD109486"
+   },
+   {
+    "attendu": "BD51022",
+    "obtenu": "BD60085"
+   },
+   {
+    "attendu": "BD52284",
+    "obtenu": "BD98305"
+   },
+   {
+    "attendu": "BD54633",
+    "obtenu": "BD108716"
+   },
+   {
+    "attendu": "BD57579",
+    "obtenu": "BD60085"
+   },
+   {
+    "attendu": "BD59054",
+    "obtenu": "BD75078"
+   },
+   {
+    "attendu": "BD61578",
+    "obtenu": "BD62774"
+   },
+   {
+    "attendu": "BD63138",
+    "obtenu": "BD80581"
+   },
+   {
+    "attendu": "BD66086",
+    "obtenu": "BD97484"
+   },
+   {
+    "attendu": "BD66183",
+    "obtenu": "BD98996"
+   },
+   {
+    "attendu": "BD68195",
+    "obtenu": "BD56451"
+   },
+   {
+    "attendu": "BD74994",
+    "obtenu": "OSM8fd5bab08244418093f245fc83577da4_0"
+   },
+   {
+    "attendu": "BD84163",
+    "obtenu": "BD110718"
+   },
+   {
+    "attendu": "BD88240",
+    "obtenu": "BD86708"
+   },
+   {
+    "attendu": "BD88294",
+    "obtenu": "BD94534"
+   },
+   {
+    "attendu": "BD89471",
+    "obtenu": "BD72432"
+   },
+   {
+    "attendu": "BD89977",
+    "obtenu": "BD36577"
+   },
+   {
+    "attendu": "BD90400",
+    "obtenu": "BD71272"
+   },
+   {
+    "attendu": "BD104754",
+    "obtenu": "BD98511"
+   },
+   {
+    "attendu": "BD106278",
+    "obtenu": "BD57917"
+   },
+   {
+    "attendu": "BD108716",
+    "obtenu": "BD54633"
+   },
+   {
+    "attendu": "BD112545",
+    "obtenu": "BD42271"
+   }
+  ]
+ },
+ "marche": {
+  "departs": 36,
+  "sans_place_libre": 4,
+  "chutes": 0,
+  "arrets": {
+   "libre": 29,
+   "eau": 3,
+   "batiment": 4
+  },
+  "arrets_inconnus": [],
+  "plus_bas_sous_le_sol_m": 0,
+  "distance_m_centiles_10_50_90": [
+   17.4,
+   76.5,
+   82.8
+  ]
+ }
+}

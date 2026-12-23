@@ -4,7 +4,9 @@ Jumeau numérique de Tahiti sous Unreal Engine 5 (application Windows).
 
 - Le cap : `docs/brief.md` (brief d'origine, ne pas modifier). À relire en début de session.
 - L'état d'avancement et la prochaine étape : `docs/journal.md`. À tenir à jour.
-- **Phase en cours : 1** (feu vert donné le 23/12/2026). Données prêtes ; restent Unreal, le clic et le .exe, sur le PC. Ne pas entamer la phase 2 sans accord explicite.
+- **Phase en cours : 1**, terminée le 23/12/2026 : .exe fait et contrôlé, l'utilisateur doit l'essayer. Ne pas entamer la phase 2 sans accord explicite.
+- Application : `scripts/60` à `63` (voir `README.md`), rien ne se modifie à la main dans l'éditeur. Après tout changement, refaire `62_controle_unreal.py` sur le .exe et regarder les images.
+- Le clic ne répond que sur les bâtiments dont on connaît le nom ou l'usage : consigne de l'utilisateur, elle remplace celle du brief.
 - Précision mesurée de la maquette : `docs/precision.md`, à refaire (`scripts/34_precision.py`) après tout changement du relief ou des toits.
 
 Règles qui priment sur tout :

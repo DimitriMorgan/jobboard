@@ -4,12 +4,19 @@
 
 **Fait.**
 - PC vérifié, Unreal 5.9 et outils C++ installés sur `G:`, données recalculées : résultats identiques à ceux du cloud.
-- Projet Unreal (`unreal/`) et ses scripts (60 à 63). Le code compile.
+- Projet Unreal (`unreal/`), ses scripts (60 à 63) et le .exe de la phase 1 : `G:\Tahiti3D\ue\phase1\Windows\Tahiti3D.exe`, 1,3 Go.
+- Contrôles sur ce .exe, tout Papeete ([`controle_unreal.json`](rapports/controle_unreal.json), [`images_seconde.json`](rapports/images_seconde.json)) :
+
+| Contrôle | Résultat |
+|---|---|
+| Altitude, 1 000 points | Unreal n'ajoute rien de mesurable. RMSE de 2,8 cm avec le relief d'origine, 10 cm au pire hors parois |
+| Clic, 9 181 toits | 9 155 retrouvés. Pour 25 des 26 autres, la BD carto dessine deux bâtiments l'un sur l'autre |
+| Marche, 36 départs avec un saut | Aucune chute, aucun arrêt sans obstacle |
+| Fluidité, 2560 × 1440, RTX 4080 Super | 184 à 209 images par seconde selon la vue, 99 % des images en moins de 8,2 ms |
+
 - Test du terrain sur 1 km², dans l'éditeur, 10 000 rayons verticaux : Unreal n'ajoute aucune erreur mesurable (moins de 0,001 cm).
   Écart total au relief d'origine : 2,8 cm de RMSE hors parois, soit la simplification du maillage déjà publiée. Aucun trou, coutures comprises.
   Axes est et nord dans le bon sens.
-- Premier .exe, 1 km² : 1 000 altitudes sur 1 000 conformes, 573 toits sur 575 retrouvés, 39 marches sans une chute. Les deux toits manqués : un toit
-  défectueux (BD98265) et deux bâtiments que la BD carto dessine l'un sur l'autre (BD42582, BD109486).
 
 **Consigne de l'utilisateur.** Le clic ne sert que si l'on sait ce qu'est le bâtiment, ou à quoi il sert. Il remplace la fiche prévue par le brief
 (altitude, hauteur, source).
@@ -40,8 +47,17 @@
   « inconnu » du contrôle, dont chaque marche comprend désormais un saut.
 - Rejeter tout toit dont un pan touche le sol : la règle aurait effacé celui de la Présidence et du Haut-Commissariat. Abandonnée.
 
-**Défaut connu.** Six petits bâtiments sans nom ont un toit reconstruit qui plonge dans le sol sur plus d'un quart de leur surface (BD56818, BD73262,
-BD98265, BD81289, BD123268, BD73415).
+- Lumière : exposition automatique trop forte, murs brûlés ; un cran en dessous, on aurait dit le soir. Réglage retenu : −0,35. La brume ajoutée à
+  l'atmosphère simulée effaçait Moorea : retirée.
+
+**Défauts connus.**
+- Six petits bâtiments sans nom ont un toit reconstruit qui plonge dans le sol sur plus d'un quart de leur surface (BD56818, BD73262, BD98265,
+  BD81289, BD123268, BD73415).
+- 144 toits (1,6 %) passent sous le terrain en leur milieu, dont 118 à toit plat supposé, tiré de la BD carto. Le clic les reconnaît quand même.
+- Bords de quai encore un peu dentelés vus de près. Sol flou de près : pixels de 10 m. Ombres très foncées dans les rues.
+- Essayé sur ce seul PC.
+
+**Prochaine étape.** Essai du .exe par l'utilisateur. Phase 2 sur son accord explicite seulement.
 
 ## Phase 1, première moitié : les données (23/12/2026)
 

@@ -66,9 +66,9 @@ se refait par script, rien ne se modifie à la main dans l'éditeur.
 |---|---|---|
 | 1 | `python scripts/60_preparer_unreal.py` | Table des bâtiments, textures, surface de la mer |
 | 2 | `python scripts/63_construire.py compiler` | Code C++ |
-| 3 | `python scripts/63_construire.py importer` | Carte `/Game/Tahiti/Papeete`, par `61_importer_unreal.py`. Avec `--essai` : 1 km² |
+| 3 | `python scripts/63_construire.py importer` | Carte `/Game/Tahiti/Papeete`, par `61_importer_unreal.py`. Avec `--essai` : 1 km². Avec `--decor` : seulement photo du sol, mer et lumière |
 | 4 | `python scripts/63_construire.py exe` | `G:\Tahiti3D\ue\phase1` |
-| 5 | `python scripts/62_controle_unreal.py <Tahiti3D.exe>` | `docs/rapports/controle_unreal.json`. Avec `--images` : fluidité et une image par vue |
+| 5 | `python scripts/62_controle_unreal.py <Tahiti3D.exe>` | `docs/rapports/controle_unreal.json`. Avec `--images` : fluidité, une image par vue et par écran |
 
 Diagnostic du PC : `powershell -ExecutionPolicy Bypass -File scripts\verifier-pc.ps1`.
 
