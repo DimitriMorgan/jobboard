@@ -1,0 +1,78 @@
+{
+ "carre_4096m": {
+  "volumes": 9131,
+  "objets_source": 9131,
+  "source_hauteur": {
+   "lidar_2015": 7216,
+   "contour_bdcarto": 1690,
+   "estimee": 225
+  },
+  "triangles": 577785,
+  "erreur_toit_lidar_m_centiles_50_75_90": [
+   0.28,
+   0.57,
+   0.94
+  ],
+  "hauteur_toit_centiles_5_50_95_max": [
+   2.2,
+   4.1,
+   10.9,
+   29.5
+  ],
+  "point_laser_plus_de_6m_au_dessus": 263,
+  "point_le_plus_haut": 30.8
+ },
+ "pilote_du_brief": {
+  "volumes": 7923,
+  "objets_source": 7923,
+  "source_hauteur": {
+   "lidar_2015": 6344,
+   "contour_bdcarto": 1398,
+   "estimee": 181
+  },
+  "triangles": 512064,
+  "erreur_toit_lidar_m_centiles_50_75_90": [
+   0.28,
+   0.56,
+   0.92
+  ],
+  "hauteur_toit_centiles_5_50_95_max": [
+   2.2,
+   4.1,
+   11.0,
+   29.5
+  ],
+  "point_laser_plus_de_6m_au_dessus": 235,
+  "point_le_plus_haut": 30.8,
+  "contours_attendus": 7924,
+  "absents": [
+   {
+    "id_source": 42008,
+    "raison": "contour de 0.14 m² : erreur de saisie"
+   }
+  ],
+  "sans_triangle": []
+ },
+ "ajouts_openstreetmap": {
+  "volumes": 72,
+  "objets_source": 68,
+  "source_hauteur": {
+   "estimee": 58,
+   "lidar_2015": 14
+  },
+  "triangles": 4155,
+  "erreur_toit_lidar_m_centiles_50_75_90": [
+   0.41,
+   0.61,
+   0.72
+  ],
+  "hauteur_toit_centiles_5_50_95_max": [
+   3.0,
+   3.0,
+   13.2,
+   21.0
+  ],
+  "point_laser_plus_de_6m_au_dessus": 0,
+  "point_le_plus_haut": 21.0
+ }
+}
