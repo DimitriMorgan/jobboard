@@ -5,6 +5,9 @@ pyproj
 shapely
 numpy
 scipy
+numba
+mapbox-earcut
+pillow
 requests
 laspy[lazrs]
 py7zr

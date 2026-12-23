@@ -1,0 +1,63 @@
+{
+ "facade_moins_cotier_corrige": {
+  "n": 238115,
+  "mediane": 1.1,
+  "nmad": 1.65
+ },
+ "pilote": {
+  "noeuds": 16785409,
+  "noeuds_lidar_aberrants_retires": 74781,
+  "terre": 11402751,
+  "sans_valeur": 0,
+  "bornes": [
+   -651.23,
+   252.23
+  ],
+  "part_par_source": {
+   "1": 0.6492,
+   "2": 0.0497,
+   "3": 0.1935,
+   "4": 0.0372,
+   "5": 0.0703
+  },
+  "part_par_source_a_terre": {
+   "1": 0.6462,
+   "2": 0.0689,
+   "3": 0.2848,
+   "4": 0.0,
+   "5": 0.0
+  },
+  "corriges_au_rivage": {
+   "terre_relevee": 11,
+   "mer_abaissee": 0
+  }
+ },
+ "noeuds_lidar_aberrants_retires_horizon": 23329,
+ "copernicus_moins_lidar_moorea": {
+  "n": 692969,
+  "mediane": 9.02,
+  "nmad": 6.54
+ },
+ "corriges_au_rivage_horizon": {
+  "terre_relevee": 10252,
+  "mer_abaissee": 53542
+ },
+ "horizon": {
+  "noeuds": 134242305,
+  "sans_valeur_hors_couverture": 24662727,
+  "terre_sans_valeur": 0,
+  "km2_par_source": {
+   "0": 1578.4,
+   "1": 245.6,
+   "2": 0.8,
+   "3": 994.8,
+   "4": 179.6,
+   "5": 5512.2,
+   "6": 80.1
+  },
+  "bornes": [
+   -3455.9,
+   2239.7
+  ]
+ }
+}

@@ -11,11 +11,26 @@ BRUT = DONNEES / "brut"
 TRAVAIL = DONNEES / "travail"
 RAPPORTS = RACINE / "docs" / "rapports"
 OVERTURE = TRAVAIL / "overture.gpkg"       # OpenStreetMap, licence ODbL : à garder dans une base séparée
+PRODUITS = DONNEES / "produits"             # sorties prêtes pour Unreal ou le web : GeoTIFF, GeoPackage, glTF
 PHOTOS = DONNEES / "refs_auto" if os.name == "nt" else RACINE / "refs" / "auto"
 
 CRS_TRAVAIL = "EPSG:3297"      # RGPF / UTM 6S
 CRS_BATI = "EPSG:4687"         # RGPF géographique
 PILOTE = (-149.585, -17.555, -149.550, -17.525)  # lon/lat min, lon/lat max
+
+# Scène : plan EPSG:3297, Z = altitude NGPF. Le carré du pilote compte 4096 mailles de 1 m, dont les
+# noeuds tombent sur le centre des mailles du MNT 2015. Il déborde un peu de PILOTE.
+ORIGINE = (227000, 8059000)
+CARRE_X0, CARRE_Y0, CARRE = 225500, 8057000, 4096   # coin sud-ouest, côté
+TUILE = 512                                         # terrain : 8 x 8 tuiles
+# Horizon : mailles de 8 m, Tahiti et Moorea. Le coin du carré tombe sur un de ses noeuds.
+PAS_H = 8
+HORIZON_X0, HORIZON_Y0 = CARRE_X0 - 5632 * PAS_H, CARRE_Y0 - 5248 * PAS_H
+HORIZON_NX, HORIZON_NY = 16384, 8192
+# Codes de provenance, gravés dans relief_source.tif et dans les maillages
+SOURCES_RELIEF = {1: "LiDAR 2015", 2: "interpolé entre points LiDAR (sous un bâtiment, petit trou)",
+                  3: "MNT 2013 recalé", 4: "MNT côtier SHOM corrigé", 5: "MNT de façade SHOM corrigé",
+                  6: "Copernicus GLO-30 (intérieur de Moorea)"}
 
 MNT_2015 = BRUT / "mnt-idv-tht-2015-0.tiff"
 MNT_2013 = BRUT / "mnt-idv-tht-2013-0.tiff"
@@ -76,6 +91,11 @@ AUTRES = {
     "ortho_drone_hamuta_2023_2cm.tif": "https://oin-hotosm-temp.s3.us-east-1.amazonaws.com/64efef1541efac0001e4be94/0/64efef1541efac0001e4be95.tif",
     "grille_geoide_ggpf10_tahiti.tif": "https://cdn.proj.org/fr_ign_ggpf10-Tahiti.tif",
 }
+
+# Moorea : le LiDAR ne couvre que le littoral. L'intérieur vient de Copernicus (surface, arbres compris).
+_GLO = "https://copernicus-dem-30m.s3.amazonaws.com/{0}/{0}.tif"
+AUTRES |= {f"copernicus_{t}.tif": _GLO.format(f"Copernicus_DSM_COG_10_{t}_DEM")
+           for t in ("S18_00_W150_00", "S18_00_W151_00")}
 
 # Sentinel-2, Tahiti sans aucun nuage. Extrait limité à Tahiti et Moorea (UTM 6S, WGS84).
 SENTINEL = ("https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/6/K/TF/2025/7/"

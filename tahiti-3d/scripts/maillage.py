@@ -1,0 +1,164 @@
+"""Outils de maillage partagés : triangulation adaptative du relief et écriture glTF (.glb)."""
+import json
+import struct
+
+import numba
+import numpy as np
+
+
+@numba.njit(parallel=True, cache=True)
+def erreurs(z, tol, forcer):
+    """Pour chaque noeud d'une grille carrée de 2^k mailles : écart vertical si on le supprime, au moins
+    égal à celui des noeuds qui en dépendent. Un seuil unique donne alors un maillage sans fissure.
+    `tol` : erreur admise en chaque noeud ; le résultat s'exprime en multiples de cette tolérance.
+    `forcer` : noeuds à garder quoi qu'il arrive."""
+    n = z.shape[0] - 1
+    e = np.where(forcer, np.float32(np.inf), np.float32(0))
+    s = 1
+    while s <= n // 2:
+        d = 2 * s
+        # Milieux d'arêtes : dépendent des centres de carrés deux fois plus petits
+        for i in numba.prange(0, n // s + 1):
+            y = i * s
+            for x in range(s if i % 2 == 0 else 0, n + 1, d):
+                if i % 2 == 0:
+                    v = abs(z[y, x] - (z[y, x - s] + z[y, x + s]) / 2)
+                else:
+                    v = abs(z[y, x] - (z[y - s, x] + z[y + s, x]) / 2)
+                v /= tol[y, x]
+                if s > 1:
+                    h = s // 2
+                    for a, b in ((-h, -h), (-h, h), (h, -h), (h, h)):
+                        if 0 <= y + a <= n and 0 <= x + b <= n:
+                            v = max(v, e[y + a, x + b])
+                e[y, x] = max(e[y, x], v)
+        # Centres de carrés : dépendent des milieux d'arêtes de même taille
+        for i in numba.prange(0, n // d):
+            y = i * d + s
+            for j in range(0, n // d):
+                x = j * d + s
+                if (i + j) % 2 == 0:
+                    v = abs(z[y, x] - (z[y - s, x - s] + z[y + s, x + s]) / 2)
+                else:
+                    v = abs(z[y, x] - (z[y - s, x + s] + z[y + s, x - s]) / 2)
+                e[y, x] = max(e[y, x], v / tol[y, x], e[y - s, x], e[y + s, x], e[y, x - s], e[y, x + s])
+        s = d
+    return e
+
+
+@numba.njit(cache=True)
+def _decouper(e, seuil, y0, x0, n, pair, sortie):
+    """Triangles d'un carré de n mailles : (ligne, colonne) des trois sommets. Renvoie leur nombre."""
+    pile = np.empty((128, 6), np.int64)
+    y1, x1 = y0 + n, x0 + n
+    if pair:
+        pile[0] = (y0, x0, y1, x1, y0, x1)
+        pile[1] = (y1, x1, y0, x0, y1, x0)
+    else:
+        pile[0] = (y1, x0, y0, x1, y0, x0)
+        pile[1] = (y0, x1, y1, x0, y1, x1)
+    p, k = 2, 0
+    while p:
+        p -= 1
+        ay, ax, by, bx, cy, cx = pile[p]
+        my, mx = (ay + by) // 2, (ax + bx) // 2
+        if abs(ay - cy) + abs(ax - cx) > 1 and e[my, mx] > seuil:
+            pile[p] = (cy, cx, ay, ax, my, mx)
+            pile[p + 1] = (by, bx, cy, cx, my, mx)
+            p += 2
+        else:
+            if k < len(sortie):
+                sortie[k] = (ay, ax, by, bx, cy, cx)
+            k += 1
+    return k
+
+
+def triangles(e, tuile, seuil=1.0):
+    """Découpe la grille en tuiles carrées. Rend {(ligne, colonne): tableau n x 3 x 2 d'indices}."""
+    n = (e.shape[0] - 1) // tuile
+    r = {}
+    for i in range(n):
+        for j in range(n):
+            a = (e, seuil, i * tuile, j * tuile, tuile, (i + j) % 2 == 0)
+            k = _decouper(*a, np.empty((0, 6), np.int32))
+            t = np.empty((k, 6), np.int32)
+            _decouper(*a, t)
+            r[i, j] = t.reshape(-1, 3, 2)
+    return r
+
+
+def forcer_tuiles(e, tuile):
+    """Les diagonales plus grandes qu'une tuile sont toujours coupées : aucun triangle n'en chevauche deux."""
+    n = e.shape[0] - 1
+    s = tuile
+    while s <= n // 2:
+        e[s::2 * s, ::s] = np.inf
+        e[::s, s::2 * s] = np.inf
+        s *= 2
+    e[::tuile, ::tuile] = np.inf
+
+
+def indexer(points):
+    """Sommets uniques et indices, à partir de coins de triangles (n x 3 x k)."""
+    p = points.reshape(-1, points.shape[-1])
+    u, i = np.unique(p, axis=0, return_inverse=True)
+    return u, i.reshape(-1, 3)
+
+
+def vers_gltf(xyz):
+    """(est, nord, altitude) -> repère glTF (est, haut, sud). Unreal en fait X = est, Y = sud, Z = haut."""
+    return np.stack([xyz[:, 0], xyz[:, 2], -xyz[:, 1]], 1).astype("<f4")
+
+
+def ecrire_glb(chemin, parties, extras=None):
+    """parties : liste de dicts nom, sommets (n x 3, repère glTF), triangles (m x 3), et au choix
+    normales, couleurs (n x 4, u1), uv (n x 2), couleur (base, 0 à 1), rugosite."""
+    blocs, vues, acces, prims, matieres = [], [], [], [], []
+    taille = 0
+
+    def ajouter(a, cible, genre, bornes=False, normalise=False):
+        nonlocal taille
+        b = a.tobytes()
+        b += b"\0" * (-len(b) % 4)
+        vues.append({"buffer": 0, "byteOffset": taille, "byteLength": a.nbytes, "target": cible})
+        codes = {"float32": 5126, "uint32": 5125, "uint16": 5123, "uint8": 5121}
+        d = {"bufferView": len(vues) - 1, "componentType": codes[a.dtype.name], "count": len(a) if a.ndim > 1 else a.size,
+             "type": genre}
+        if bornes:
+            d |= {"min": a.min(0).tolist(), "max": a.max(0).tolist()}
+        if normalise:
+            d["normalized"] = True
+        acces.append(d)
+        blocs.append(b)
+        taille += len(b)
+        return len(acces) - 1
+
+    for p in parties:
+        if not len(p["triangles"]):
+            continue
+        s = p["sommets"].astype("<f4")
+        at = {"POSITION": ajouter(s, 34962, "VEC3", bornes=True)}
+        if "normales" in p:
+            at["NORMAL"] = ajouter(p["normales"].astype("<f4"), 34962, "VEC3")
+        if "uv" in p:
+            at["TEXCOORD_0"] = ajouter(p["uv"].astype("<f4"), 34962, "VEC2")
+        if "couleurs" in p:
+            at["COLOR_0"] = ajouter(p["couleurs"].astype("u1"), 34962, "VEC4", normalise=True)
+        t = p["triangles"].reshape(-1).astype("<u2" if len(s) < 65535 else "<u4")
+        matieres.append({"name": p["nom"], "pbrMetallicRoughness": {
+            "baseColorFactor": [*p.get("couleur", (.7, .7, .7)), 1], "metallicFactor": 0,
+            "roughnessFactor": p.get("rugosite", .9)}})
+        prims.append({"attributes": at, "indices": ajouter(t, 34963, "SCALAR"), "material": len(matieres) - 1})
+    g = {"asset": {"version": "2.0", "generator": "tahiti-3d"}, "scene": 0, "scenes": [{"nodes": [0]}],
+         "nodes": [{"mesh": 0, "name": chemin.stem}], "meshes": [{"name": chemin.stem, "primitives": prims}],
+         "materials": matieres, "accessors": acces, "bufferViews": vues, "buffers": [{"byteLength": taille}]}
+    if extras:
+        g["nodes"][0]["extras"] = extras
+    j = json.dumps(g, separators=(",", ":"), ensure_ascii=False).encode()
+    j += b" " * (-len(j) % 4)
+    b = b"".join(blocs)
+    chemin.parent.mkdir(parents=True, exist_ok=True)
+    with open(chemin, "wb") as f:
+        f.write(struct.pack("<III", 0x46546C67, 2, 28 + len(j) + len(b)))
+        f.write(struct.pack("<II", len(j), 0x4E4F534A) + j)
+        f.write(struct.pack("<II", len(b), 0x004E4942) + b)

@@ -1,0 +1,26 @@
+{
+ "pilote": {
+  "triangles": 6396315,
+  "octets": 187208204,
+  "noeuds_non_couverts": 0,
+  "ecart_au_relief_m": {
+   "rmse": 0.0315,
+   "p99": 0.092,
+   "max": 0.208
+  },
+  "quais": {
+   "tracee_m": 8615,
+   "redressee_m": 4609,
+   "sommets_redresses": 18074,
+   "sommets_laisses_en_place": 1042
+  }
+ },
+ "horizon": {
+  "triangles": 5465432,
+  "octets": 134753220,
+  "ecart_au_relief_a_terre_m": {
+   "rmse": 1.24,
+   "max": 7.55
+  }
+ }
+}
