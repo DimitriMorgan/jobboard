@@ -29,20 +29,22 @@ foreach ($d in Get-Volume | Where-Object { $_.DriveLetter -and $_.DriveType -eq 
 
 # G: doit etre un vrai disque local. Google Drive pour ordinateur prend souvent cette lettre :
 # il affiche une place libre, mais elle est en ligne et le moteur n'y fonctionnerait pas.
-function VerdictG($vol, $disque) {
+# Get-Disk prouve que le disque est local. Get-PhysicalDisk ne sert qu'au type : il ne repond pas toujours.
+function VerdictG($vol, $disque, $type) {
   if (-not $vol) { return 'ABSENT : aucun disque G:' }
   $libre = [math]::Round($vol.SizeRemaining/1GB)
-  if ($vol.FileSystemLabel -match 'Google' -or -not $disque) { return "NON UTILISABLE : lecteur virtuel ou reseau ($($vol.FileSystemLabel)), pas un disque local" }
+  if ($vol.FileSystemLabel -match 'Google' -or -not $disque -or $disque.BusType -eq 'File Backed Virtual') { return "NON UTILISABLE : lecteur virtuel ou reseau ($($vol.FileSystemLabel)), pas un disque local" }
   $avis = @()
   if ($vol.FileSystem -notin 'NTFS', 'ReFS') { $avis += "format $($vol.FileSystem), il faut NTFS" }
   if ($disque.BusType -eq 'USB') { $avis += 'disque USB, plus lent' }
-  if ($disque.MediaType -eq 'HDD') { $avis += 'disque mecanique, un SSD est fortement conseille' }
+  if ($type -eq 'HDD') { $avis += 'disque mecanique, un SSD est fortement conseille' }
   if ($libre -lt 300) { $avis += "seulement $libre Go libres, il en faut 300" }
-  if ($avis) { "A REVOIR : $($avis -join ' ; ')" } else { "OK : $($vol.FileSystem), $($disque.MediaType), $libre Go libres" }
+  if ($avis) { "A REVOIR : $($avis -join ' ; ')" } else { "OK : $($vol.FileSystem), $(if ($type) { $type } else { 'type inconnu' }), $libre Go libres" }
 }
 $gVol = Get-Volume -DriveLetter G
-$gDisque = if ($gVol) { Get-Partition -DriveLetter G | Get-Disk | Get-PhysicalDisk | Select-Object -First 1 }
-Ligne 'G: pour le projet' (VerdictG $gVol $gDisque)
+$gDisque = if ($gVol) { Get-Partition -DriveLetter G | Get-Disk | Select-Object -First 1 }
+$gPhysique = if ($gDisque) { $gDisque | Get-PhysicalDisk | Select-Object -First 1 }
+Ligne 'G: pour le projet' (VerdictG $gVol $gDisque $gPhysique.MediaType)
 
 # Unreal : le lanceur Epic declare ses moteurs dans ce fichier.
 $dat = "$env:ProgramData\Epic\UnrealEngineLauncher\LauncherInstalled.dat"
