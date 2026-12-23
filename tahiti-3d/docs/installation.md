@@ -31,6 +31,12 @@ Commandes à lancer dans PowerShell.
 
 ### 1. Récupérer le projet et lancer le diagnostic
 
+Si `git --version` ne répond pas, l'installer puis rouvrir PowerShell :
+
+```powershell
+winget install --id Git.Git -e
+```
+
 ```powershell
 git clone -b claude/confident-hawking-b7ww49 https://github.com/DimitriMorgan/jobboard.git G:\Tahiti3D\depot
 ```
@@ -43,7 +49,8 @@ cd G:\Tahiti3D\depot\tahiti-3d
 powershell -ExecutionPolicy Bypass -File scripts\verifier-pc.ps1
 ```
 
-Le résultat s'affiche et s'enregistre dans `docs\rapports\pc.md`. **Envoie-le-moi avant d'installer la suite.**
+Le script ne fait que lire. Le résultat s'affiche et s'enregistre dans `docs\rapports\pc.md`. **Envoie-le-moi avant d'installer la suite** :
+si `G:` ne convient pas, tout le reste change.
 
 ### 2. Placer le cache d'Unreal sur `G:`
 
@@ -67,21 +74,26 @@ Le résultat s'affiche et s'enregistre dans `docs\rapports\pc.md`. **Envoie-le-m
 **Pourquoi la 5.8 et pas la 5.9 ?** La 5.9 est sortie le 10 décembre 2026. D'après les annonces lues, DLSS n'y est qu'en bêta et Cesium ne l'annonce pas encore.
 Nos données ne dépendent pas du moteur : on pourra changer de version à la fin de la phase 1.
 
-### 4. Récupérer les données
+### 4. Calculer les données
+
+À lancer pendant que le moteur se télécharge. Depuis `G:\Tahiti3D\depot\tahiti-3d` :
 
 ```powershell
 python -m venv G:\Tahiti3D\venv
 ```
 
 ```powershell
-G:\Tahiti3D\venv\Scripts\pip install -r requirements.txt
+G:\Tahiti3D\venv\Scripts\python -m pip install --no-cache-dir -r requirements.txt
 ```
 
 ```powershell
-G:\Tahiti3D\venv\Scripts\python scripts\00_telecharger.py --pilote
+G:\Tahiti3D\venv\Scripts\python scripts\tout.py
 ```
 
-Sans `--pilote`, le script prend le LiDAR de toute la côte (9,9 Go compressés). Les étapes suivantes sont dans le [README](../README.md).
+La dernière commande fait tout : téléchargement (environ 7 Go), relief, bâtiments, mesure de la précision, aperçu. Tout s'écrit dans
+`G:\Tahiti3D\data`. Si une étape échoue, elle affiche l'erreur et la commande pour reprendre. Ni Docker ni GDAL ne sont nécessaires.
+
+Durée : pas encore mesurée sur Windows.
 
 ### 5. Vérifier la chaîne avec un projet vide
 
@@ -94,8 +106,9 @@ Si cette étape échoue, on la répare avant d'ajouter la moindre donnée. Je te
 
 ### 6. Continuer avec Claude Code sur le PC
 
-La phase 1 a besoin de l'éditeur Unreal, donc de Claude Code **sous Windows**, lancé dans `G:\Tahiti3D\depot\tahiti-3d`. Il relira `CLAUDE.md` et
-le journal. Le branchement direct à l'éditeur (serveur MCP d'Epic) est décrit dans [`recherche/unreal.md`](recherche/unreal.md), section 3.3.
+La phase 1 a besoin de l'éditeur Unreal, donc d'une session de Claude Code **sous Windows** : dans l'application Claude pour ordinateur, ouvrir
+le dossier `G:\Tahiti3D\depot\tahiti-3d`, puis demander « Continue la phase 1 ». Elle relira `CLAUDE.md` et le journal, et pourra lancer
+elle-même les étapes 2 et 4. Le branchement direct à l'éditeur (serveur MCP d'Epic) est décrit dans [`recherche/unreal.md`](recherche/unreal.md), section 3.3.
 
 ## Clés et comptes
 

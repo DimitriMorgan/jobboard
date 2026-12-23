@@ -68,6 +68,7 @@ Ligne 'Git' (Version git)
 Ligne 'Git LFS' (Version 'git-lfs')
 Ligne 'Python (Windows)' (Version python)
 Ligne 'Cache Unreal (UE-LocalDataCachePath)' $([Environment]::GetEnvironmentVariable('UE-LocalDataCachePath', 'User'))
+Ligne 'Claude Code' (Version claude)
 Ligne 'Node' (Version node)
 # wsl.exe repond en UTF-16 : on retire les caracteres nuls.
 if (Get-Command wsl) { Ligne 'WSL' (((wsl -l -v 2>&1) -join ' ; ') -replace "`0", '' -replace '\s+', ' ') } else { Ligne 'WSL' $null }

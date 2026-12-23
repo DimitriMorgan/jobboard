@@ -19,7 +19,7 @@ from shapely import STRtree, make_valid
 from shapely.geometry import (LineString, MultiLineString, MultiPoint, MultiPolygon, Point,
                               Polygon)
 
-from commun import (AUTRES, BATI, BRUT, COUCHES, CRS_BATI, MNT_2013, MNT_2015, MNT_MOOREA, PILOTE,
+from commun import (AUTRES, BATI, BRUT, CARRE_LONLAT, COUCHES, CRS_BATI, MNT_2013, MNT_2015, MNT_MOOREA,
                     SENTINEL, SENTINEL_BANDES, SENTINEL_EMPRISE, SERVICE_BATI, SERVICES, SHOM,
                     SHOM_GROUPES, SHOM_PILOTE, TAHITI_MOOREA, TRAVAIL, URLS)
 
@@ -225,7 +225,7 @@ if __name__ == "__main__":
     if "sentinel" in quoi:
         sentinel()
     if "bati" in quoi:
-        couche("bati", SERVICE_BATI, BATI, PILOTE if "--pilote" in sys.argv else None)
+        couche("bati", SERVICE_BATI, BATI, CARRE_LONLAT if "--pilote" in sys.argv else None)
     for nom, service in SERVICES.items():
         if nom in quoi or "couches" in quoi:
             couche(nom, service, COUCHES, TAHITI_MOOREA)

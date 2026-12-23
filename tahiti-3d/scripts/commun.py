@@ -22,6 +22,7 @@ PILOTE = (-149.585, -17.555, -149.550, -17.525)  # lon/lat min, lon/lat max
 # noeuds tombent sur le centre des mailles du MNT 2015. Il déborde un peu de PILOTE.
 ORIGINE = (227000, 8059000)
 CARRE_X0, CARRE_Y0, CARRE = 225500, 8057000, 4096   # coin sud-ouest, côté
+CARRE_LONLAT = (-149.5875, -17.5585, -149.5455, -17.5180)   # le carré entier et une petite marge
 TUILE = 512                                         # terrain : 8 x 8 tuiles
 # Horizon : mailles de 8 m, Tahiti et Moorea. Le coin du carré tombe sur un de ses noeuds.
 PAS_H = 8

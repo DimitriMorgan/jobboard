@@ -29,6 +29,14 @@ python -m venv .venv
 
 Sous Windows, remplacer `.venv/bin/` par `.venv\Scripts\`.
 
+Tout d'un coup, sans les audits :
+
+```bash
+.venv/bin/python scripts/tout.py
+```
+
+Étape par étape :
+
 | Ordre | Commande | Produit |
 |---|---|---|
 | 1 | `python scripts/00_telecharger.py --pilote` | Reliefs, LiDAR SHOM, bâtiments, 28 couches de la BD carto, bathymétrie, météo, Sentinel-2. Sans `--pilote` : LiDAR de toute la côte |
