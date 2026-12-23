@@ -1,0 +1,11 @@
+# Régénéré par les scripts ou par Unreal
+Binaries/
+Build/
+Content/
+DerivedDataCache/
+Intermediate/
+Saved/
+.vs/
+*.sln
+*.slnx
+.vsconfig

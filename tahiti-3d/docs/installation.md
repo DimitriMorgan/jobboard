@@ -1,20 +1,18 @@
 # Installation sur le PC Windows
 
-## État du PC : à relever
+## État du PC, relevé le 23/12/2026
 
-Cette session a tourné dans le cloud, sans accès à ton PC. **Je ne sais donc pas ce qui y est installé.** Un script de lecture seule le
-relève en quelques secondes (étape 1). Son résultat dira quelles étapes ci-dessous sont déjà faites.
-
-Seul état connu, d'après ton brief : RTX 4080 Super, 32 Go de RAM, WSL2 Ubuntu. C'est le niveau recommandé par Epic ; ferme les autres
-logiciels pendant les grosses constructions.
+Windows 10 Famille 22H2, i7-7700, 32 Go de RAM, RTX 4080 Super. `G:` est un SSD NVMe local en NTFS. Étapes 1, 2 et 4 faites, Unreal 5.9
+installé. Le rapport détaillé (`docs/rapports/pc.md`) reste hors du dépôt, qui est public.
 
 ## Tout sur `G:`
 
 | Quoi | Où | Place à prévoir |
 |---|---|---|
 | Dépôt et scripts | `G:\Tahiti3D\depot` | < 1 Go |
-| Données brutes et calculées | `G:\Tahiti3D\data` (réglé d'avance dans les scripts) | 9 Go pour le pilote (mesuré), environ 35 Go pour toute l'île (estimé) |
-| Moteur Unreal | `G:\Epic\UE_5.8` | 60 à 115 Go (retours d'utilisateurs) |
+| Données brutes et calculées | `G:\Tahiti3D\data` (réglé d'avance dans les scripts) | 9,5 Go pour le pilote (mesuré), environ 35 Go pour toute l'île (estimé) |
+| Moteur Unreal | `G:\Epic Games\UE_5.9` | 31 Go (mesuré, sans Android, iOS, Linux ni symboles) |
+| Outils C++ de Microsoft | `G:\Tahiti3D\VS2022` | 4,4 Go, plus 3,8 Go imposés sur `C:` (catalogue de Microsoft) |
 | Projet Unreal et .exe | `G:\Tahiti3D\ue` | 50 à 100 Go (estimé) |
 | Cache de calcul d'Unreal (DDC) | `G:\Tahiti3D\DDC` | 20 à 60 Go (estimé) |
 | Cache Fab / Vault | `G:\Epic\Vault` | selon les achats |
@@ -65,14 +63,20 @@ si `G:` ne convient pas, tout le reste change.
 | Outil | Version | Réglage important |
 |---|---|---|
 | Epic Games Launcher | dernière | Paramètres : dossier du Vault sur `G:\Epic\Vault` |
-| **Unreal Engine** | **5.8, dernier correctif** | Dossier `G:\Epic`. Options : décocher Android, iOS, Linux et les symboles de débogage |
-| **Visual Studio 2022 Community** | 17.14 | Charges « Développement Desktop en C++ » et « Développement de jeux en C++ » ; MSVC 14.44 ; SDK Windows 10.0.22621 ou plus. Choisir `G:` partout où c'est proposé |
+| **Unreal Engine** | **5.9** | Dossier `G:\Epic Games`. Options : décocher Android, iOS, Linux et les symboles de débogage |
+| **Visual Studio Build Tools 2022** | 17.14 | Commande ci-dessous. MSVC 14.44 et SDK Windows 10.0.26100, demandés par la 5.9 |
 | Pilote NVIDIA | dernier, « Studio » de préférence | |
 | Git et Git LFS | dernières | puis `git lfs install` |
 | Python | 3.12 | pour les scripts de données, séparé de celui d'Unreal |
 
-**Pourquoi la 5.8 et pas la 5.9 ?** La 5.9 est sortie le 10 décembre 2026. D'après les annonces lues, DLSS n'y est qu'en bêta et Cesium ne l'annonce pas encore.
-Nos données ne dépendent pas du moteur : on pourra changer de version à la fin de la phase 1.
+Les outils C++ s'installent à côté d'un Visual Studio existant, sans le modifier. Télécharger `vs_BuildTools.exe` (version 17) chez Microsoft, puis :
+
+```powershell
+Start-Process 'G:\Tahiti3D\outils\vs\vs_BuildTools.exe' '--installPath G:\Tahiti3D\VS2022 --nocache --add Microsoft.VisualStudio.Workload.VCTools --add Microsoft.VisualStudio.Component.VC.Tools.x86.x64 --add Microsoft.VisualStudio.Component.VC.14.44.17.14.x86.x64 --add Microsoft.VisualStudio.Component.Windows11SDK.26100 --add Microsoft.Net.Component.4.8.SDK --add Microsoft.Net.Component.4.8.TargetingPack'
+```
+
+**Pourquoi la 5.9 et pas la 5.8, prévue au départ ?** C'est elle qui a été installée. La phase 1 n'utilise ni DLSS ni Cesium, les deux raisons
+d'attendre. Tout le contenu Unreal se refait par script : revenir à la 5.8 resterait simple.
 
 ### 4. Calculer les données
 
@@ -94,16 +98,29 @@ La dernière commande fait tout : téléchargement (environ 7 Go), relief, bâti
 `G:\Tahiti3D\data`. Si une étape échoue, elle affiche l'erreur et la commande pour reprendre. Ni Docker ni GDAL ne sont nécessaires.
 
 Essai complet du 23/12/2026 dans un dossier neuf, sous Linux avec Python 3.12 : 19 minutes, plus le téléchargement des 7 Go de fichiers bruts,
-qui étaient déjà là. 10 Go de mémoire et 15 Go de disque au plus fort. Jamais essayé sous Windows.
+qui étaient déjà là. 10 Go de mémoire et 15 Go de disque au plus fort.
 
-### 5. Vérifier la chaîne avec un projet vide
+Sur le PC, le même jour : 21 minutes de téléchargement (7,2 Go) puis 24 minutes de calcul, dont 18 pour le relief. Résultats identiques.
 
-1. Epic Games Launcher > Unreal Engine 5.8 > Lancer.
-2. *Games* > *Blank* > **C++**, *Desktop*, *Maximum*, sans *Starter Content*. Dossier `G:\Tahiti3D\ue`, nom `Tahiti3D`.
-3. Laisser compiler les shaders (plusieurs minutes la première fois).
-4. *Platforms* > *Windows* > *Package Project*. Un .exe doit sortir et s'ouvrir.
+### 5. Construire l'application
 
-Si cette étape échoue, on la répare avant d'ajouter la moindre donnée. Je te guiderai pour les plugins en phase 1.
+```powershell
+G:\Tahiti3D\venv\Scripts\python scripts\60_preparer_unreal.py
+```
+
+```powershell
+G:\Tahiti3D\venv\Scripts\python scripts\63_construire.py compiler
+```
+
+```powershell
+G:\Tahiti3D\venv\Scripts\python scripts\63_construire.py importer
+```
+
+```powershell
+G:\Tahiti3D\venv\Scripts\python scripts\63_construire.py exe
+```
+
+Le .exe sort dans `G:\Tahiti3D\ue\phase1`, les journaux dans `G:\Tahiti3D\ue\journaux`.
 
 ### 6. Continuer avec Claude Code sur le PC
 

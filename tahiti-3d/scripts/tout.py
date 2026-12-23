@@ -22,6 +22,7 @@ ETAPES = [
     ("Emprises et toits", "31_toits.py", "emprises", "points", "archive"),
     ("Bâtiments", "33_batiments.py"),
     ("Mesure de la précision", "34_precision.py"),
+    ("Noms et usages", "35_usages.py"),
     ("Aperçu pour navigateur", "50_apercu_web.py"),
 ]
 PLACE = 25      # Go libres demandés au départ

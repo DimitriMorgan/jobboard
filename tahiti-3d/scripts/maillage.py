@@ -1,4 +1,4 @@
-"""Outils de maillage partagés : triangulation adaptative du relief et écriture glTF (.glb)."""
+"""Outils de maillage partagés : triangulation adaptative du relief, écriture et relecture glTF (.glb)."""
 import json
 import struct
 
@@ -162,3 +162,39 @@ def ecrire_glb(chemin, parties, extras=None):
         f.write(struct.pack("<III", 0x46546C67, 2, 28 + len(j) + len(b)))
         f.write(struct.pack("<II", len(j), 0x4E4F534A) + j)
         f.write(struct.pack("<II", len(b), 0x004E4942) + b)
+
+
+def lire_glb(chemin):
+    """Triangles d'un fichier de `ecrire_glb` : n x 3 x (est, nord, altitude), relatifs au centre de la tuile."""
+    b = chemin.read_bytes()
+    n = struct.unpack("<I", b[12:16])[0]
+    g, b, r = json.loads(b[20:20 + n]), b[28 + n:], []
+
+    def acces(i, k):
+        a = g["accessors"][i]
+        types = {5126: "<f4", 5125: "<u4", 5123: "<u2"}
+        return np.frombuffer(b, types[a["componentType"]], a["count"] * k, g["bufferViews"][a["bufferView"]]["byteOffset"]).reshape(-1, k)
+    for p in g["meshes"][0]["primitives"]:
+        s = acces(p["attributes"]["POSITION"], 3).astype("f8")
+        r.append(np.stack([s[:, 0], -s[:, 2], s[:, 1]], 1)[acces(p["indices"], 1).reshape(-1, 3)])
+    return np.concatenate(r)
+
+
+@numba.njit(parallel=True, cache=True)
+def altitudes(points, t):
+    """Altitude du plus haut triangle au-dessus ou au-dessous de chaque point (est, nord), NaN s'il n'y en a pas."""
+    r = np.full(len(points), np.nan)
+    for i in numba.prange(len(points)):
+        x, y = points[i]
+        for k in range(len(t)):
+            a, b, c = t[k]
+            if min(a[0], b[0], c[0]) <= x <= max(a[0], b[0], c[0]) and min(a[1], b[1], c[1]) <= y <= max(a[1], b[1], c[1]):
+                d = (b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1])
+                if abs(d) < 1e-12:
+                    continue
+                u = ((x - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (y - a[1])) / d
+                v = ((b[0] - a[0]) * (y - a[1]) - (x - a[0]) * (b[1] - a[1])) / d
+                if u >= -1e-7 and v >= -1e-7 and u + v <= 1 + 1e-7:
+                    z = a[2] + u * (b[2] - a[2]) + v * (c[2] - a[2])
+                    r[i] = z if np.isnan(r[i]) else max(r[i], z)
+    return r

@@ -50,11 +50,25 @@ Tout d'un coup, sans les audits :
 | 8 | `python scripts/31_toits.py emprises points archive` | Emprises, points de toit, toits déjà calculés (voir [`calculs/`](calculs/README.md)). Sans argument : recalcule tout, avec Docker, en 6 minutes |
 | 9 | `python scripts/33_batiments.py` | Bâtiments en tuiles de 200 m, table d'attributs pour le clic |
 | 10 | `python scripts/34_precision.py` | `docs/rapports/precision.json`, `pires_ecarts.csv` |
-| 11 | `python scripts/50_apercu_web.py` | Aperçu pour navigateur, `produits/apercu/`. À servir par `python -m http.server`, pas en double-cliquant |
+| 11 | `python scripts/35_usages.py` | Nom et usage des bâtiments, `produits/unreal/usages*.json`, `docs/rapports/usages.json` |
+| 12 | `python scripts/50_apercu_web.py` | Aperçu pour navigateur, `produits/apercu/`. À servir par `python -m http.server`, pas en double-cliquant |
 | – | `python scripts/40_photos.py` | `refs/index.csv`, images de référence, `docs/couverture-photo.md` |
 
 Chaque téléchargement reprend là où il s'est arrêté et note son URL, sa date et son empreinte dans `manifeste.json`.
 Si Wikimedia Commons répond « trop de demandes », relancer `python scripts/40_photos.py telecharger` plus tard.
+
+## Construire l'application
+
+Sous Windows, avec Unreal 5.9 et les outils C++ (voir [`docs/installation.md`](docs/installation.md)). Le projet est dans `unreal/` ; tout son contenu
+se refait par script, rien ne se modifie à la main dans l'éditeur.
+
+| Ordre | Commande | Produit |
+|---|---|---|
+| 1 | `python scripts/60_preparer_unreal.py` | Table des bâtiments, textures, surface de la mer |
+| 2 | `python scripts/63_construire.py compiler` | Code C++ |
+| 3 | `python scripts/63_construire.py importer` | Carte `/Game/Tahiti/Papeete`, par `61_importer_unreal.py`. Avec `--essai` : 1 km² |
+| 4 | `python scripts/63_construire.py exe` | `G:\Tahiti3D\ue\phase1` |
+| 5 | `python scripts/62_controle_unreal.py <Tahiti3D.exe>` | `docs/rapports/controle_unreal.json`. Avec `--images` : fluidité et une image par vue |
 
 Diagnostic du PC : `powershell -ExecutionPolicy Bypass -File scripts\verifier-pc.ps1`.
 

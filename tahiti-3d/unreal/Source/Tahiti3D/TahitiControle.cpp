@@ -1,0 +1,259 @@
+#include "TahitiControle.h"
+
+#include "DynamicRHI.h"
+#include "Engine/World.h"
+#include "GameFramework/CharacterMovementComponent.h"
+#include "HAL/IConsoleManager.h"
+#include "Misc/CommandLine.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Parse.h"
+#include "Misc/Paths.h"
+#include "RenderTimer.h"
+#include "Serialization/JsonReader.h"
+#include "Serialization/JsonSerializer.h"
+#include "TahitiControleur.h"
+#include "TahitiModeJeu.h"
+#include "UnrealClient.h"
+
+namespace
+{
+	constexpr double Chauffe = 6, Releve = 8;	// s par vue : le temps que les textures et l'éclairage se posent, puis la mesure
+	constexpr double Promenade = 12;			// s par départ de marche
+
+	TSharedPtr<FJsonValue> Nombre(double V)
+	{
+		return MakeShared<FJsonValueNumber>(V);
+	}
+
+	double Centile(TArray<float> V, double P)
+	{
+		if (V.IsEmpty())
+		{
+			return 0;
+		}
+		V.Sort();
+		return V[FMath::Clamp(FMath::RoundToInt32(P * (V.Num() - 1)), 0, V.Num() - 1)];
+	}
+}
+
+ATahitiControle::ATahitiControle()
+{
+	PrimaryActorTick.bCanEverTick = true;
+	PrimaryActorTick.TickGroup = TG_PostPhysics;
+}
+
+bool ATahitiControle::Lancer(ATahitiControleur* Controleur)
+{
+	FString Dossier;
+	const bool bImages = FParse::Value(FCommandLine::Get(), TEXT("-Mesure="), Dossier);
+	if (!bImages && !FParse::Value(FCommandLine::Get(), TEXT("-Controle="), Dossier))
+	{
+		return false;
+	}
+	ATahitiControle* A = Controleur->GetWorld()->SpawnActor<ATahitiControle>();
+	A->Controleur = Controleur;
+	A->Dossier = Dossier;
+	A->bImages = bImages;
+	A->Sortie = MakeShared<FJsonObject>();
+	if (bImages)
+	{
+		for (const TCHAR* Nom : {TEXT("t.MaxFPS"), TEXT("r.VSync")})
+		{
+			if (IConsoleVariable* V = IConsoleManager::Get().FindConsoleVariable(Nom))
+			{
+				V->Set(0, ECVF_SetByConsole);
+			}
+		}
+	}
+	return true;
+}
+
+void ATahitiControle::Tick(float Duree)
+{
+	Super::Tick(Duree);
+	Temps += Duree;
+	if (Etape < 0)
+	{
+		if (Temps < 3)
+		{
+			return;		// le monde finit de se charger
+		}
+		if (!bImages)
+		{
+			Geometrie();
+		}
+		Etape = 0;
+		Temps = 0;
+		return;
+	}
+	bImages ? Images(Duree) : Marche(Duree);
+}
+
+void ATahitiControle::Geometrie()
+{
+	FString Texte;
+	if (!FFileHelper::LoadFileToString(Texte, *(Dossier / TEXT("points.json"))) || !FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Texte), Entree))
+	{
+		Entree = MakeShared<FJsonObject>();
+	}
+	const UTahitiDonnees* Donnees = GetGameInstance()->GetSubsystem<UTahitiDonnees>();
+	const TArray<TSharedPtr<FJsonValue>>* Points;
+
+	// Altitude du terrain, par un rayon vertical : [est, nord] -> altitude ou nul
+	if (Entree->TryGetArrayField(TEXT("sol"), Points))
+	{
+		TArray<TSharedPtr<FJsonValue>> R;
+		for (const TSharedPtr<FJsonValue>& V : *Points)
+		{
+			const TArray<TSharedPtr<FJsonValue>>& P = V->AsArray();
+			double Altitude;
+			const bool bTouche = Controleur->Sol(Tahiti::Position(P[0]->AsNumber(), P[1]->AsNumber(), 0), Altitude);
+			R.Add(bTouche ? Nombre(Altitude / 100) : MakeShared<FJsonValueNull>());
+		}
+		Sortie->SetArrayField(TEXT("sol"), R);
+	}
+	// Clic au milieu de chaque toit : [est, nord] -> [identifiant retrouvé, altitude touchée]
+	if (Entree->TryGetArrayField(TEXT("toits"), Points))
+	{
+		TArray<TSharedPtr<FJsonValue>> R;
+		for (const TSharedPtr<FJsonValue>& V : *Points)
+		{
+			const TArray<TSharedPtr<FJsonValue>>& P = V->AsArray();
+			FHitResult Impact;
+			TArray<TSharedPtr<FJsonValue>> L;
+			if (Controleur->Toucher(Tahiti::Position(P[0]->AsNumber(), P[1]->AsNumber(), 10000), FVector::DownVector, Impact))
+			{
+				const bool bSol = Impact.GetActor() && Impact.GetActor()->ActorHasTag(TEXT("Sol"));
+				const FTahitiBatiment* B = bSol ? nullptr : Donnees->Trouver(Impact.ImpactPoint, FVector::DownVector);
+				L = {MakeShared<FJsonValueString>(B ? B->Id : bSol ? TEXT("SOL") : TEXT("")), Nombre(Impact.ImpactPoint.Z / 100)};
+			}
+			R.Add(MakeShared<FJsonValueArray>(L));
+		}
+		Sortie->SetArrayField(TEXT("toits"), R);
+	}
+}
+
+/** Pour chaque départ [est, nord, cap] : se poser, marcher tout droit en courant, noter la distance et le pire écart au sol. */
+void ATahitiControle::Marche(float Duree)
+{
+	const TArray<TSharedPtr<FJsonValue>>* Departs;
+	if (!Entree->TryGetArrayField(TEXT("marches"), Departs) || Etape >= Departs->Num())
+	{
+		Sortie->SetArrayField(TEXT("marches"), Lignes);
+		Finir(TEXT("controle.json"));
+		return;
+	}
+	const TArray<TSharedPtr<FJsonValue>>& D = (*Departs)[Etape]->AsArray();
+	ATahitiPersonnage* C = Controleur->GetPawn<ATahitiPersonnage>();
+	if (!bPlace)
+	{
+		FVector Oeil;
+		if (!Controleur->Trottoir(Tahiti::Position(D[0]->AsNumber(), D[1]->AsNumber(), 0), Oeil))
+		{
+			Lignes.Add(MakeShared<FJsonValueNull>());
+			++Etape;
+			Temps = 0;
+			return;
+		}
+		C->GetCharacterMovement()->StopMovementImmediately();
+		C->PlacerOeil(Oeil);
+		C->GetCharacterMovement()->SetMovementMode(MOVE_Walking);
+		Controleur->SetControlRotation(FRotator(0, D[2]->AsNumber(), 0));
+		Depart = Oeil;
+		PlusBas = 0;
+		ChutesAvant = Controleur->Chutes;
+		bPlace = true;
+	}
+	double Altitude;
+	if (Controleur->Sol(C->Oeil(), Altitude))
+	{
+		PlusBas = FMath::Min(PlusBas, C->Oeil().Z - ATahitiPersonnage::Yeux - Altitude);
+		if (PlusBas < -200)
+		{
+			++Controleur->Chutes;
+		}
+	}
+	else
+	{
+		++Controleur->Chutes;
+	}
+	Controleur->Marcher(1, 0, true);
+	if (Temps >= Promenade || Controleur->Chutes > ChutesAvant)
+	{
+		Lignes.Add(MakeShared<FJsonValueArray>(TArray<TSharedPtr<FJsonValue>>{
+			Nombre(FVector::Dist2D(Depart, C->Oeil()) / 100), Nombre(PlusBas / 100), Nombre(Controleur->Chutes - ChutesAvant)}));
+		++Etape;
+		Temps = 0;
+		bPlace = false;
+	}
+}
+
+void ATahitiControle::Images(float Duree)
+{
+	if (Temps < 0)
+	{
+		return;		// l'image demandée part avant le changement de vue
+	}
+	const TConstArrayView<FTahitiVue> Vues = ATahitiControleur::Vues();
+	if (Etape >= Vues.Num())
+	{
+		int32 X = 0, Y = 0;
+		Controleur->GetViewportSize(X, Y);
+		Sortie->SetNumberField(TEXT("largeur"), X);
+		Sortie->SetNumberField(TEXT("hauteur"), Y);
+		Sortie->SetStringField(TEXT("carte"), GRHIAdapterName);
+		const IConsoleVariable* Echelle = IConsoleManager::Get().FindConsoleVariable(TEXT("r.ScreenPercentage"));
+		Sortie->SetNumberField(TEXT("pourcentage_interne"), Echelle ? Echelle->GetFloat() : 0);
+		Sortie->SetArrayField(TEXT("vues"), Lignes);
+		Finir(TEXT("mesure.json"));
+		return;
+	}
+	if (!bPlace)
+	{
+		Controleur->Aller(Vues[Etape], 0);
+		bPlace = true;
+	}
+	if (Temps < Chauffe)
+	{
+		return;
+	}
+	if (Temps < Chauffe + Releve)
+	{
+		Total.Add(Duree * 1000);
+		GPU.Add(FPlatformTime::ToMilliseconds(RHIGetGPUFrameCycles()));
+		Jeu.Add(FPlatformTime::ToMilliseconds(GGameThreadTime));
+		Rendu.Add(FPlatformTime::ToMilliseconds(GRenderThreadTime));
+		return;
+	}
+	TSharedRef<FJsonObject> L = MakeShared<FJsonObject>();
+	double Somme = 0;
+	for (const float V : Total)
+	{
+		Somme += V;
+	}
+	L->SetStringField(TEXT("vue"), Vues[Etape].Nom);
+	L->SetNumberField(TEXT("images"), Total.Num());
+	L->SetNumberField(TEXT("ips_moyen"), Somme > 0 ? 1000 * Total.Num() / Somme : 0);
+	L->SetNumberField(TEXT("ms_p99"), Centile(Total, 0.99));
+	L->SetNumberField(TEXT("gpu_ms"), Centile(GPU, 0.5));
+	L->SetNumberField(TEXT("jeu_ms"), Centile(Jeu, 0.5));
+	L->SetNumberField(TEXT("rendu_ms"), Centile(Rendu, 0.5));
+	Lignes.Add(MakeShared<FJsonValueObject>(L));
+	FScreenshotRequest::RequestScreenshot(Dossier / FString::Printf(TEXT("vue_%d.png"), Etape), false, false);
+	Total.Reset();
+	GPU.Reset();
+	Jeu.Reset();
+	Rendu.Reset();
+	++Etape;
+	Temps = -0.5;
+	bPlace = false;
+}
+
+void ATahitiControle::Finir(const TCHAR* Fichier)
+{
+	FString Texte;
+	FJsonSerializer::Serialize(Sortie.ToSharedRef(), TJsonWriterFactory<>::Create(&Texte));
+	FFileHelper::SaveStringToFile(Texte, *(Dossier / Fichier), FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
+	SetActorTickEnabled(false);
+	FPlatformMisc::RequestExit(false);
+}
