@@ -88,10 +88,10 @@ def geometrie(cible, essai):
                                      "p99_m": round(float(np.percentile(np.abs(e[k]), 99)), 3), "max_m": round(float(np.abs(e[k]).max()), 3)}
     trouves = [x[0] if x else None for x in r["toits"]]
     faux = [{"attendu": t[0], "obtenu": x} for t, x in zip(toits, trouves) if t[0] != x]
-    bilan["clic"] = {"batiments": len(toits), "retrouves": len(toits) - len(faux), "autres": faux[:40]}
+    bilan["clic"] = {"batiments": len(toits), "retrouves": len(toits) - len(faux), "terrain_au_dessus_du_toit": sum(bool(x and x[2]) for x in r["toits"]), "autres": faux[:40]}
     w = [x for x in r["marches"] if x]
     bilan["marche"] = {"departs": len(w), "sans_place_libre": DEPARTS - len(w), "chutes": int(sum(x[2] for x in w)),
-                       "arrets": dict(Counter(x[3] for x in w)), "arrets_inconnus": [x for x in w if x[3] == "inconnu"],
+                       "arrets": dict(Counter(x[3].split(" :")[0] for x in w)), "arrets_inconnus": [x for x in w if x[3].startswith("inconnu")],
                        "plus_bas_sous_le_sol_m": round(min((x[1] for x in w), default=0), 2),
                        "distance_m_centiles_10_50_90": [round(float(q), 1) for q in np.percentile([x[0] for x in w], [10, 50, 90])] if w else None}
     (RAPPORTS / "controle_unreal.json").write_text(json.dumps(bilan, indent=1, ensure_ascii=False), encoding="utf-8")

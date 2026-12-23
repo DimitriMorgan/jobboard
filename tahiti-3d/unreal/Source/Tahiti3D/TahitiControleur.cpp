@@ -53,6 +53,7 @@ void ATahitiControleur::BeginPlay()
 
 	if (ATahitiPersonnage* C = Corps())
 	{
+		// On commence en vol. Pas par DefaultLandMovementMode, qui sert à chaque atterrissage et figerait le marcheur.
 		C->GetCharacterMovement()->SetMovementMode(MOVE_None);
 		C->PlacerOeil(Vues()[0].Depuis());
 		SetControlRotation(Vues()[0].Regard());
@@ -401,14 +402,17 @@ void ATahitiControleur::Marcher(double Avant, double Cote, bool bCourir)
 
 // ---------- Bâtiments connus et provenance
 
+const FTahitiBatiment* ATahitiControleur::Batiment(const FHitResult& Impact, const FVector& Rayon) const
+{
+	// Sur une pente, le terrain dépasse parfois d'un toit bas : dans le contour, c'est encore le bâtiment.
+	const bool bMur = Impact.GetActor() && Impact.GetActor()->ActorHasTag(TEXT("Bati"));
+	return GetGameInstance()->GetSubsystem<UTahitiDonnees>()->Trouver(Impact.ImpactPoint, Rayon, bMur);
+}
+
 void ATahitiControleur::Survoler(const FVector& Depart, const FVector& Rayon)
 {
 	FHitResult Impact;
-	const FTahitiBatiment* B = nullptr;
-	if (!Bouton.IsValid() && Toucher(Depart, Rayon, Impact) && Impact.GetActor() && Impact.GetActor()->ActorHasTag(TEXT("Bati")))
-	{
-		B = GetGameInstance()->GetSubsystem<UTahitiDonnees>()->Trouver(Impact.ImpactPoint, Rayon);
-	}
+	const FTahitiBatiment* B = !Bouton.IsValid() && Toucher(Depart, Rayon, Impact) ? Batiment(Impact, Rayon) : nullptr;
 	BatimentSurvole = B && B->Connu() ? B : nullptr;
 	CurrentMouseCursor = BatimentSurvole ? EMouseCursor::Hand : EMouseCursor::Default;
 }

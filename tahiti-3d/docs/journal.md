@@ -34,6 +34,10 @@
   maintenant de la lumière réfléchie mesurée par Sentinel-2, sans retouche.
 - Marches de quelques mètres sans bâtiment devant : le départ tiré au hasard tombait dans le port, le marcheur partait du quai et s'arrêtait au bord.
   Le contrôle note désormais ce qui arrête chaque marche.
+- Photo du sol absente du premier .exe complet : l'import s'était arrêté sur la mer avant de l'enregistrer, et Unreal la remplace alors en silence par
+  une image par défaut. Elle est maintenant enregistrée dès son import, et l'import échoue si elle manque.
+- Marcheur figé après la moindre chute ou un saut : `DefaultLandMovementMode` à « aucun » s'applique à chaque atterrissage. Vu grâce aux arrêts
+  « inconnu » du contrôle, dont chaque marche comprend désormais un saut.
 - Rejeter tout toit dont un pan touche le sol : la règle aurait effacé celui de la Présidence et du Haut-Commissariat. Abandonnée.
 
 **Défaut connu.** Six petits bâtiments sans nom ont un toit reconstruit qui plonge dans le sol sur plus d'un quart de leur surface (BD56818, BD73262,

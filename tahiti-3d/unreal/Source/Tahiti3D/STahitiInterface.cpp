@@ -139,13 +139,12 @@ public:
 			{
 				continue;
 			}
-			const float Trait = B == C->Choisi() ? 2.5f : 1.5f;
-			const double Haut = B->Toit * 100 + 20, Bas = B->Sol * 100;
+			const float Trait = B == C->Choisi() ? 3.f : 2.f;
+			const double Haut = B->Toit * 100 + 20;
 			for (int32 I = 0, J = B->Contour.Num() - 1; I < B->Contour.Num(); J = I++)
 			{
 				const FVector2D &P = B->Contour[I], &Q = B->Contour[J];
 				Tracer(FVector(P, Haut), FVector(Q, Haut), Trait);
-				Tracer(FVector(P, Haut), FVector(P, Bas), Trait);
 			}
 		}
 		return Couche + 1;

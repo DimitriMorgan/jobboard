@@ -37,7 +37,6 @@ ATahitiPersonnage::ATahitiPersonnage()
 	Camera->SetFieldOfView(70);
 
 	UCharacterMovementComponent* M = GetCharacterMovement();
-	M->DefaultLandMovementMode = MOVE_None;		// on commence en vol
 	M->MaxStepHeight = 45;
 	M->SetWalkableFloorAngle(50);
 	M->JumpZVelocity = 420;

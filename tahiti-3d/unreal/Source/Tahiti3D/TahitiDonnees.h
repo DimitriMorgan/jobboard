@@ -44,8 +44,8 @@ class UTahitiDonnees : public UGameInstanceSubsystem
 public:
 	virtual void Initialize(FSubsystemCollectionBase& Collection) override;
 
-	/** Bâtiment touché en Point par un rayon de direction Rayon. */
-	const FTahitiBatiment* Trouver(const FVector& Point, const FVector& Rayon) const;
+	/** Bâtiment touché en Point par un rayon de direction Rayon. bMur : le point peut être sur un mur, donc au bord du contour. */
+	const FTahitiBatiment* Trouver(const FVector& Point, const FVector& Rayon, bool bMur) const;
 
 	static TConstArrayView<FTahitiSource> SourcesBati();
 	static TConstArrayView<FTahitiSource> SourcesSol();

@@ -1,7 +1,7 @@
 """Construit la carte Unreal à partir des tuiles glTF. S'exécute DANS l'éditeur (Python d'Unreal, sans fenêtre).
 
 Lancé par 63_construire.py importer. Tout /Game/Tahiti est refait : ne rien y modifier à la main.
-Variable TAHITI_DECOR=1 : garde les tuiles et refait seulement la mer et la lumière, en une minute.
+Variable TAHITI_DECOR=1 : garde les tuiles et refait seulement la photo du sol, la mer et la lumière, en une minute.
 Variable TAHITI_ESSAI=1 : seulement 1 km² autour du port et du front de mer, pour le test du terrain.
 """
 import json
@@ -20,6 +20,7 @@ DOSSIER = "/Game/Tahiti"
 ESSAI = os.environ.get("TAHITI_ESSAI") == "1"
 DECOR = os.environ.get("TAHITI_DECOR") == "1"
 ESSAI_BOITE = (226600, 8058900, 227700, 8060000)     # est, nord : front de mer et port
+VARIANTES = {"MI_Sol_Pilote": "sol_pilote", "MI_Sol_Horizon": "sol_horizon", "MI_Toit": "sol_pilote"}      # matière : photo
 LOT = 12                                    # tuiles construites en même temps, puis enregistrées
 PRECISION_NANITE = 4                        # pas de 1/16 cm
 # Éclairage fixe de la phase 1 : 21 juin, 15 h à Papeete (UTC-10). Le soleil vient de la mer et éclaire les montagnes.
@@ -162,6 +163,24 @@ def variante(nom, parent, photo, cadre):
     return i
 
 
+def photos():
+    """Photo satellite du sol, enregistrée tout de suite : une texture perdue est remplacée en silence par une image par défaut."""
+    r = {}
+    for nom in ("sol_pilote", "sol_horizon"):
+        importer(PRODUITS / "unreal" / f"{nom}.png", DOSSIER)
+        r[nom] = unreal.load_asset(f"{DOSSIER}/{nom}")
+        assert isinstance(r[nom], unreal.Texture2D), f"texture absente : {nom}"
+        eal.save_loaded_asset(r[nom])
+    return r
+
+
+def verifier():
+    for i, nom in VARIANTES.items():
+        t = mel.get_material_instance_texture_parameter_value(unreal.load_asset(f"{DOSSIER}/{i}"), "Photo")
+        assert t and t.get_name() == nom, f"{i} : photo {t and t.get_name()} au lieu de {nom}"
+        assert (Path(unreal.Paths.project_content_dir()) / "Tahiti" / f"{nom}.uasset").exists(), f"{nom} : pas enregistrée"
+
+
 def eau():
     """Eau provisoire : absorption générique, à remplacer en phase 2 par les propriétés mesurées du lagon."""
     if eal.does_asset_exist(f"{DOSSIER}/M_Mer"):
@@ -215,13 +234,12 @@ def ambiance(acteurs):
     l = acteurs.spawn_actor_from_class(unreal.SkyLight, unreal.Vector(0, 0, 50000)).light_component
     l.set_mobility(unreal.ComponentMobility.MOVABLE)
     l.set_editor_property("real_time_capture", True)
-    b = acteurs.spawn_actor_from_class(unreal.ExponentialHeightFog, unreal.Vector()).component
-    b.set_editor_property("fog_density", .0015)
-    b.set_editor_property("fog_height_falloff", .02)
+    # Pas de brume en plus : SkyAtmosphere voile déjà les lointains, et Moorea disparaissait.
     p = acteurs.spawn_actor_from_class(unreal.PostProcessVolume, unreal.Vector())
     p.set_editor_property("unbound", True)
     r = p.get_editor_property("settings")
-    for k, v in {"auto_exposure_min_brightness": 11.0, "auto_exposure_max_brightness": 15.5}.items():
+    # Un peu sous le réglage automatique : il éclaircit une ville entourée de forêt jusqu'à brûler les murs.
+    for k, v in {"auto_exposure_bias": -.35, "auto_exposure_min_brightness": 10.5, "auto_exposure_max_brightness": 15.5}.items():
         r.set_editor_property("override_" + k, True)
         r.set_editor_property(k, v)
     p.set_editor_property("settings", r)
@@ -270,9 +288,15 @@ def refaire_decor():
             acteurs.destroy_actor(a)
     dire(f"{len(tuile)} tuiles gardées sur {len(tuiles())}")
     assert len(tuile) == len(tuiles()), "carte incomplète : lancer l'import complet"
+    photo = photos()
+    for i, nom in VARIANTES.items():
+        a = unreal.load_asset(f"{DOSSIER}/{i}")
+        mel.set_material_instance_texture_parameter_value(a, "Photo", photo[nom])
+        eal.save_loaded_asset(a)
     decor(acteurs, pipeline_maillage())
     niveau.save_current_level()
     eal.save_directory(DOSSIER)
+    verifier()
     dire(f"TERMINE en {time.time() - debut:.0f} s")
 
 
@@ -281,10 +305,7 @@ def main():
     if eal.does_directory_exist(DOSSIER):
         eal.delete_directory(DOSSIER)
     eal.make_directory(DOSSIER)
-    for nom in ("sol_pilote", "sol_horizon"):
-        importer(PRODUITS / "unreal" / f"{nom}.png", DOSSIER)
-    photo = {n: unreal.load_asset(f"{DOSSIER}/{n}") for n in ("sol_pilote", "sol_horizon")}
-    assert all(photo.values()), "textures absentes"
+    photo = photos()
     mpc = collection()
     sol = matiere("M_Sol", mpc, PAL_SOL, 40, "Photo")
     # Le satellite a des pixels de 10 m : la teinte d'un toit n'est qu'indicative, d'où la couleur adoucie.
@@ -321,6 +342,7 @@ def main():
         unreal.SystemLibrary.collect_garbage()
         dire(f"{min(k + LOT, len(liste))}/{len(liste)}, {time.time() - debut:.0f} s")
     eal.save_directory(DOSSIER)
+    verifier()
     dire(f"TERMINE en {time.time() - debut:.0f} s")
 
 

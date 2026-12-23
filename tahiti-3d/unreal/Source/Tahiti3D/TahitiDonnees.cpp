@@ -105,11 +105,12 @@ void UTahitiDonnees::Lire(const FString& Fichier)
 	}
 }
 
-const FTahitiBatiment* UTahitiDonnees::Trouver(const FVector& Point, const FVector& Rayon) const
+const FTahitiBatiment* UTahitiDonnees::Trouver(const FVector& Point, const FVector& Rayon, bool bMur) const
 {
 	// Un mur touché est sur le contour, pas dedans : on avance un peu dans le sens du regard.
 	const FVector2D Sens = FVector2D(Rayon).GetSafeNormal();
-	for (const double Avance : {15.0, 0.0, 60.0, -30.0, 150.0})
+	const TArray<double> Avances = bMur ? TArray<double>{15, 0, 60, -30, 150} : TArray<double>{0};
+	for (const double Avance : Avances)
 	{
 		const FVector2D P = FVector2D(Point) + Sens * Avance;
 		const FTahitiBatiment* Choix = nullptr;

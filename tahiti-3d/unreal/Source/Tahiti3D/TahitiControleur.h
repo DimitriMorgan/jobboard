@@ -54,6 +54,8 @@ public:
 	bool Trottoir(const FVector& P, FVector& Oeil) const;
 	/** Avance du piéton, de -1 à 1 sur chaque axe. */
 	void Marcher(double Avant, double Cote, bool bCourir);
+	/** Bâtiment sous le point touché, ou nul. */
+	const FTahitiBatiment* Batiment(const FHitResult& Impact, const FVector& Rayon) const;
 	/** Faux si un pas dans ce sens mène au bas d'un quai ou en eau profonde. */
 	bool AuSec(const FVector& Sens) const;
 
@@ -61,6 +63,8 @@ public:
 	int32 Chutes = 0;
 
 private:
+	friend class ATahitiControle;
+
 	struct FTrajet
 	{
 		FVector De, Vers;

@@ -7,7 +7,7 @@
 /**
  * Contrôles rejouables dans l'application livrée, sans interface. Préparés et relus par scripts/62_controle_unreal.py.
  *   Tahiti3D.exe -Controle=<dossier>   lit points.json, écrit controle.json : altitudes, clic, marche
- *   Tahiti3D.exe -Mesure=<dossier>     parcourt les vues, écrit mesure.json et une image par vue
+ *   Tahiti3D.exe -Mesure=<dossier>     parcourt les vues, écrit mesure.json, une image par vue et une par écran de l'interface
  */
 UCLASS()
 class ATahitiControle : public AActor
@@ -25,13 +25,15 @@ private:
 	void Marche(float Duree);
 	FString Obstacle() const;
 	void Images(float Duree);
+	void Ecrans();
+	void Survol();
 	void Finir(const TCHAR* Fichier);
 
 	UPROPERTY()
 	TObjectPtr<ATahitiControleur> Controleur;
 
 	FString Dossier;
-	bool bImages = false, bPlace = false;
+	bool bImages = false, bPlace = false, bSaute = false;
 	int32 Etape = -1;
 	double Temps = 0;
 	TSharedPtr<class FJsonObject> Entree, Sortie;

@@ -2,6 +2,7 @@
 
 #include "Components/CapsuleComponent.h"
 #include "DynamicRHI.h"
+#include "Engine/GameViewportClient.h"
 #include "Engine/World.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "HAL/IConsoleManager.h"
@@ -12,6 +13,7 @@
 #include "RenderTimer.h"
 #include "Serialization/JsonReader.h"
 #include "Serialization/JsonSerializer.h"
+#include "STahitiInterface.h"
 #include "TahitiControleur.h"
 #include "TahitiModeJeu.h"
 #include "UnrealClient.h"
@@ -98,7 +100,6 @@ void ATahitiControle::Geometrie()
 	{
 		Entree = MakeShared<FJsonObject>();
 	}
-	const UTahitiDonnees* Donnees = GetGameInstance()->GetSubsystem<UTahitiDonnees>();
 	const TArray<TSharedPtr<FJsonValue>>* Points;
 
 	// Altitude du terrain, par un rayon vertical : [est, nord] -> altitude ou nul
@@ -114,7 +115,7 @@ void ATahitiControle::Geometrie()
 		}
 		Sortie->SetArrayField(TEXT("sol"), R);
 	}
-	// Clic au milieu de chaque toit : [est, nord] -> [identifiant retrouvé, altitude touchée]
+	// Clic au milieu de chaque toit : [est, nord] -> [identifiant retrouvé, altitude touchée, terrain touché avant le toit]
 	if (Entree->TryGetArrayField(TEXT("toits"), Points))
 	{
 		TArray<TSharedPtr<FJsonValue>> R;
@@ -126,8 +127,8 @@ void ATahitiControle::Geometrie()
 			if (Controleur->Toucher(Tahiti::Position(P[0]->AsNumber(), P[1]->AsNumber(), 10000), FVector::DownVector, Impact))
 			{
 				const bool bSol = Impact.GetActor() && Impact.GetActor()->ActorHasTag(TEXT("Sol"));
-				const FTahitiBatiment* B = bSol ? nullptr : Donnees->Trouver(Impact.ImpactPoint, FVector::DownVector);
-				L = {MakeShared<FJsonValueString>(B ? B->Id : bSol ? TEXT("SOL") : TEXT("")), Nombre(Impact.ImpactPoint.Z / 100)};
+				const FTahitiBatiment* B = Controleur->Batiment(Impact, FVector::DownVector);
+				L = {MakeShared<FJsonValueString>(B ? B->Id : FString()), Nombre(Impact.ImpactPoint.Z / 100), MakeShared<FJsonValueBoolean>(bSol)};
 			}
 			R.Add(MakeShared<FJsonValueArray>(L));
 		}
@@ -152,10 +153,18 @@ FString ATahitiControle::Obstacle() const
 	{
 		return Impact.GetActor()->ActorHasTag(TEXT("Bati")) ? TEXT("batiment") : TEXT("pente");
 	}
-	return TEXT("inconnu");
+	const UCharacterMovementComponent* M = C->GetCharacterMovement();
+	const FFindFloorResult& F = M->CurrentFloor;
+	FHitResult Pres;
+	const FVector A = C->GetActorLocation();
+	GetWorld()->SweepSingleByChannel(Pres, A, A + Sens * 10, FQuat::Identity, ECC_Pawn, C->GetCapsuleComponent()->GetCollisionShape(), Reglages);
+	return FString::Printf(TEXT("inconnu : mode %d, sol %d praticable %d ecart %.2f normale %.3f, devant %d penetre %d profondeur %.2f normale (%.2f %.2f %.2f) hauteur %.1f, acceleration %.0f"),
+		int32(M->MovementMode), int32(F.bBlockingHit), int32(F.bWalkableFloor), F.FloorDist, F.HitResult.ImpactNormal.Z, int32(Pres.bBlockingHit),
+		int32(Pres.bStartPenetrating), Pres.PenetrationDepth, Pres.ImpactNormal.X, Pres.ImpactNormal.Y, Pres.ImpactNormal.Z,
+		Pres.ImpactPoint.Z - A.Z + ATahitiPersonnage::DemiHauteur, M->GetCurrentAcceleration().Size());
 }
 
-/** Pour chaque départ [est, nord, cap] : se poser, courir tout droit, noter [distance, pire écart au sol, chutes, fin, est, nord]. */
+/** Pour chaque départ [est, nord, cap] : se poser, courir tout droit en sautant une fois, noter [distance, pire écart au sol, chutes, fin, est, nord]. */
 void ATahitiControle::Marche(float Duree)
 {
 	const TArray<TSharedPtr<FJsonValue>>* Departs;
@@ -185,6 +194,7 @@ void ATahitiControle::Marche(float Duree)
 		PlusBas = Immobile = 0;
 		ChutesAvant = Controleur->Chutes;
 		bPlace = true;
+		bSaute = false;
 	}
 	double Altitude;
 	if (Controleur->Sol(C->Oeil(), Altitude))
@@ -200,6 +210,11 @@ void ATahitiControle::Marche(float Duree)
 		++Controleur->Chutes;
 	}
 	Controleur->Marcher(1, 0, true);
+	if (!bSaute && Temps > 1)
+	{
+		C->Jump();
+		bSaute = true;
+	}
 	Immobile = C->GetVelocity().Size2D() < 5 ? Immobile + Duree : 0;
 	if (Temps >= Promenade || Immobile >= Arret || Controleur->Chutes > ChutesAvant)
 	{
@@ -222,15 +237,7 @@ void ATahitiControle::Images(float Duree)
 	const TConstArrayView<FTahitiVue> Vues = ATahitiControleur::Vues();
 	if (Etape >= Vues.Num())
 	{
-		int32 X = 0, Y = 0;
-		Controleur->GetViewportSize(X, Y);
-		Sortie->SetNumberField(TEXT("largeur"), X);
-		Sortie->SetNumberField(TEXT("hauteur"), Y);
-		Sortie->SetStringField(TEXT("carte"), GRHIAdapterName);
-		const IConsoleVariable* Echelle = IConsoleManager::Get().FindConsoleVariable(TEXT("r.ScreenPercentage"));
-		Sortie->SetNumberField(TEXT("pourcentage_interne"), Echelle ? Echelle->GetFloat() : 0);
-		Sortie->SetArrayField(TEXT("vues"), Lignes);
-		Finir(TEXT("mesure.json"));
+		Ecrans();
 		return;
 	}
 	if (!bPlace)
@@ -272,6 +279,75 @@ void ATahitiControle::Images(float Duree)
 	++Etape;
 	Temps = -0.5;
 	bPlace = false;
+}
+
+/** Après les vues : l'interface, la fiche d'un bâtiment survolé, la provenance, puis la vue à pied. */
+void ATahitiControle::Ecrans()
+{
+	const int32 Ecran = Etape - ATahitiControleur::Vues().Num();
+	if (Ecran >= 4)
+	{
+		int32 X = 0, Y = 0;
+		Controleur->GetViewportSize(X, Y);
+		Sortie->SetNumberField(TEXT("largeur"), X);
+		Sortie->SetNumberField(TEXT("hauteur"), Y);
+		Sortie->SetStringField(TEXT("carte"), GRHIAdapterName);
+		const IConsoleVariable* Echelle = IConsoleManager::Get().FindConsoleVariable(TEXT("r.ScreenPercentage"));
+		Sortie->SetNumberField(TEXT("pourcentage_interne"), Echelle ? Echelle->GetFloat() : 0);
+		Sortie->SetArrayField(TEXT("vues"), Lignes);
+		Finir(TEXT("mesure.json"));
+		return;
+	}
+	if (!bPlace)
+	{
+		bPlace = true;
+		switch (Ecran)
+		{
+		case 0:
+			GetWorld()->GetGameViewport()->AddViewportWidgetContent(SNew(STahitiInterface, Controleur));
+			Controleur->Aller(ATahitiControleur::Vues()[1], 0);
+			break;
+		case 1:
+			Survol();
+			break;
+		case 2:
+			Controleur->FermerFiche();
+			Controleur->MontrerProvenance(true);
+			break;
+		default:
+			Controleur->MontrerProvenance(false);
+			Controleur->Basculer();
+		}
+	}
+	if (Temps < Chauffe)
+	{
+		return;
+	}
+	FScreenshotRequest::RequestScreenshot(Dossier / FString::Printf(TEXT("ecran_%d.png"), Ecran), true, false);
+	++Etape;
+	Temps = -0.5;
+	bPlace = false;
+}
+
+/** Ouvre la fiche du premier bâtiment connu, en balayant l'image depuis le centre, comme le ferait le curseur. */
+void ATahitiControle::Survol()
+{
+	int32 X = 0, Y = 0;
+	Controleur->GetViewportSize(X, Y);
+	for (int32 I = 0; I < 2000; ++I)
+	{
+		const double Angle = 2.4 * I, Distance = 8 * FMath::Sqrt(double(I));
+		FVector Origine, Rayon;
+		if (Controleur->DeprojectScreenPositionToWorld(X * .5 + FMath::Cos(Angle) * Distance, Y * .5 + FMath::Sin(Angle) * Distance, Origine, Rayon))
+		{
+			Controleur->Survoler(Origine, Rayon);
+			if (Controleur->Survole())
+			{
+				Controleur->BatimentChoisi = Controleur->Survole();
+				return;
+			}
+		}
+	}
 }
 
 void ATahitiControle::Finir(const TCHAR* Fichier)
