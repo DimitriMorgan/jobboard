@@ -23,6 +23,7 @@ Toutes sont téléchargées par les scripts, avec URL, date et empreinte dans `d
 | [MNT de façade SHOM](https://www.data.gouv.fr/datasets/mnt-bathymetrique-de-facade-de-tahiti-et-moorea) | 2020 (notice) | large de Tahiti et Moorea | 100 m | Licence Ouverte 2.0 | Couleur du large | ✅ |
 | [Carte topographique 1/25 000](https://www.data.gouv.fr/datasets/cartes-topographiques-de-tahiti) | 2016 | Tahiti | – | CC BY | Contrôle visuel, toponymes | ✅ |
 | [Météo-France, données horaires](https://www.data.gouv.fr/datasets/donnees-climatologiques-de-base-horaires) | 1850 à aujourd'hui | 37 stations sur Tahiti et Moorea, dont Faa'a et Papeete | – | Licence Ouverte 2.0 | Vent, nuages, lumière, pluie réels | ✅ |
+| [Copernicus DEM GLO-30](https://copernicus-dem-30m.s3.amazonaws.com/) | 2011-2015 | intérieur de Moorea, 80 km² | 30 m, arbres compris ; abaissé de 9 m | libre, mention « © DLR, © Airbus, fourni par l'Union européenne et l'ESA » | Silhouette de Moorea à l'horizon | ✅ |
 | [Sentinel-2 L2A](https://registry.opendata.aws/sentinel-2-l2a-cogs/) | 20/07/2025, sans nuage | Tahiti et Moorea | 10 m | libre, mention « Copernicus Sentinel data 2025 » | Teinte réelle de l'île et du lagon | ✅ |
 | [Orthophoto drone « rue Hamuta val »](https://map.openaerialmap.org/) | 28/08/2023 | 280 × 310 m, limite est du pilote | 2,5 cm | CC BY 4.0, Raimana A | Étalon de couleur des toits et sols | ✅ |
 | [Panoramax](https://api.panoramax.xyz/) | 10/2019 et 01/2025 | 22 172 photos, 933 dans le pilote | 360° en 5 760 × 2 880, cap connu | CC BY-SA 4.0 | Façades, lampadaires, végétation du front de mer | ✅ 554 images |
@@ -56,7 +57,7 @@ Messages prêts dans [`mails.md`](mails.md).
 | Source | Licence | Usage |
 |---|---|---|
 | [Poly Haven](https://polyhaven.com/license), [ambientCG](https://docs.ambientcg.com/license/) | CC0 | Asphalte, béton, tôle, sable |
-| [roofer](https://github.com/3DBAG/roofer) | GPLv3, hors ligne seulement | Reconstruction des toits depuis le LiDAR : à tester |
+| [roofer](https://github.com/3DBAG/roofer) | GPLv3, hors ligne seulement | Reconstruction des toits depuis le LiDAR ✅ utilisé en phase 1, version 1.1.0-beta.2 |
 | [Allen Coral Atlas](https://allencoralatlas.org/resources/) | CC BY 4.0, à confirmer | Sable, corail et roche du lagon |
 | [GTFS Tahiti](https://www.data.gouv.fr/datasets/gtfs-tahiti) | Licence Ouverte 2.0 | Arrêts de bus |
 
@@ -79,7 +80,7 @@ Zone UA, le centre-ville. Il décrit ce qui est **permis**, pas ce qui existe : 
 | IGN BD ORTHO | Ne couvre pas la Polynésie 📄 |
 | Bing, Esri, Mapbox | Copie hors ligne interdite 📄 |
 | Google Open Buildings, Microsoft, GlobalBuildingAtlas | Moins précis que la BD carto, ou couverture non confirmée 📄 |
-| Copernicus DEM, SRTM | Mailles de 30 m, moins fines que le MNT 2013 📄 |
+| SRTM | Mailles de 30 m. Comparé à Copernicus sur Moorea : équivalent (écart type robuste de 7 m entre les deux) ✅ |
 | Gaussian splatting pour les repères | Lourd, mal éclairé, non mesurable. Le maillage reste préférable 📄 |
 
 ## 7. Google : à quoi il servirait, et comment

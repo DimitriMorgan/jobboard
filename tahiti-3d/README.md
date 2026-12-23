@@ -7,6 +7,7 @@ Jumeau numérique de Tahiti sous Unreal Engine 5. Le but, les règles et les pha
 | [`docs/journal.md`](docs/journal.md) | Où on en est, décisions, prochaine étape |
 | [`docs/installation.md`](docs/installation.md) | Ce qu'il faut sur le PC, tout sur `G:` |
 | [`docs/audit.md`](docs/audit.md) | Précision mesurée des données |
+| [`docs/precision.md`](docs/precision.md) | Précision mesurée de la maquette de la phase 1 |
 | [`docs/sources.md`](docs/sources.md) | Chaque source, sa licence, retenue ou non |
 | [`docs/details.md`](docs/details.md) | Ce qu'il faut reproduire, et avec quelle preuve |
 | [`docs/couverture-photo.md`](docs/couverture-photo.md) | Photos disponibles, photos à prendre |
@@ -36,7 +37,13 @@ Sous Windows, remplacer `.venv/bin/` par `.venv\Scripts\`.
 | 4 | `python scripts/10_audit_relief.py` puis `11_audit_relief_complement.py` | `docs/rapports/relief*` |
 | 4 bis | `python scripts/12_audit_fond_marin.py` | `docs/rapports/fond_marin.json` |
 | 5 | `python scripts/20_audit_batiments.py` | `docs/rapports/batiments*`, `echantillon_100.csv` (3 minutes, 4 Go de mémoire) |
-| 6 | `python scripts/40_photos.py` | `refs/index.csv`, images de référence, `docs/couverture-photo.md` |
+| 6 | `python scripts/30_relief.py` | Relief et fonds assemblés, `produits/relief_*.tif` (2 minutes, testé avec 15 Go de mémoire) |
+| 7 | `python scripts/32_terrain_gltf.py` | Tuiles de terrain et d'horizon, `produits/gltf/` |
+| 8 | `python scripts/31_toits.py emprises points archive` | Emprises, points de toit, toits déjà calculés (voir [`calculs/`](calculs/README.md)). Sans argument : recalcule tout, avec Docker, en 6 minutes |
+| 9 | `python scripts/33_batiments.py` | Bâtiments en tuiles de 200 m, table d'attributs pour le clic |
+| 10 | `python scripts/34_precision.py` | `docs/rapports/precision.json`, `pires_ecarts.csv` |
+| 11 | `python scripts/50_apercu_web.py` | Aperçu pour navigateur, `produits/apercu/`. À servir par `python -m http.server`, pas en double-cliquant |
+| – | `python scripts/40_photos.py` | `refs/index.csv`, images de référence, `docs/couverture-photo.md` |
 
 Chaque téléchargement reprend là où il s'est arrêté et note son URL, sa date et son empreinte dans `manifeste.json`.
 Si Wikimedia Commons répond « trop de demandes », relancer `python scripts/40_photos.py telecharger` plus tard.

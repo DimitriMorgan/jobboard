@@ -4,7 +4,8 @@ Jumeau numérique de Tahiti sous Unreal Engine 5 (application Windows).
 
 - Le cap : `docs/brief.md` (brief d'origine, ne pas modifier). À relire en début de session.
 - L'état d'avancement et la prochaine étape : `docs/journal.md`. À tenir à jour.
-- **Phase en cours : 0 terminée, en attente du feu vert.** Ne pas entamer la phase 1 sans accord explicite.
+- **Phase en cours : 1** (feu vert donné le 23/12/2026). Données prêtes ; restent Unreal, le clic et le .exe, sur le PC. Ne pas entamer la phase 2 sans accord explicite.
+- Précision mesurée de la maquette : `docs/precision.md`, à refaire (`scripts/34_precision.py`) après tout changement du relief ou des toits.
 
 Règles qui priment sur tout :
 1. Ne jamais inventer un relief, un bâtiment, une position ou une hauteur ; toute estimation est marquée (`source_hauteur`).
@@ -19,9 +20,14 @@ CRS de travail : EPSG:3297 (RGPF / UTM 6S), altitudes NGPF, échelle 1:1.
 
 Pièges déjà rencontrés (détails dans `docs/audit.md`) :
 - MNT 2013 à décaler de −1,52 m E, +1,49 m N ; valeurs en mètres entiers.
+- MNT 2015 : quelques points aberrants en bordure de levé creusent des puits de 30 à 80 m (retirés par `30_relief.py`).
 - MNT 2015 : trou à la place de chaque bâtiment ; contient le fond du lagon.
 - MNT côtier SHOM (NM) : retirer 1,02 m sous l'eau pour le raccorder au LiDAR.
 - Médiane du Z d'un contour = gouttière, pas faîtage.
 - Points cotés « LIDAR » de la BD carto : tirés du MNT 2015, inutilisables comme contrôle.
+- MNT de façade SHOM : 1,10 m plus haut que le côtier corrigé, retiré au raccord.
+- Points cotés de l'intérieur de Moorea : en désaccord de 13 m (médiane) avec deux reliefs satellites qui, eux, concordent. Ne pas s'en servir.
+- roofer prolonge parfois un petit pan de toit bien au-dessus du dernier point mesuré : `33_batiments.py` le coupe.
+- Un nom absent sort de pandas en `NaN`, qui n'est pas du JSON valide.
 - Météo-France, département 987 : heures locales, pas UTC.
 - Conversion vers NGPF avec PROJ : fournir la grille `fr_ign_ggpf10-Tahiti.tif`, sinon aucune correction n'est faite.

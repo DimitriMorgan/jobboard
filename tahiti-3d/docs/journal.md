@@ -1,5 +1,43 @@
 # Journal
 
+## Phase 1, première moitié : les données (23/12/2026)
+
+**Feu vert** donné par l'utilisateur le 23/12/2026. Portée de cette session : tout ce qui se fait sans le PC.
+
+**Fait.**
+- Relief et fonds marins assemblés sans trou ni couture, puis maillés : 6,4 millions de triangles pour le pilote, 5,5 pour l'horizon.
+- 9 203 bâtiments en volume, avec leur hauteur et sa provenance, et la table lue au clic.
+- Précision mesurée : [`precision.md`](precision.md).
+- Aperçu dans un navigateur (`apercu/`, `scripts/50_apercu_web.py`) : vol, marche, clic, provenance. Hors brief, ajouté pour juger
+  la maquette avant Unreal. Il valide aussi la recherche au clic.
+
+**Décisions.**
+| Sujet | Choix | Pourquoi |
+|---|---|---|
+| Relief 2013 | Corrigé par 80 % des points cotés | RMSE de 1,07 à 0,89 m dans le pilote, sur les 20 % réservés |
+| Puits du LiDAR 2015 | Retirés par comparaison avec le 2013 | Creux de 30 à 80 m, fausses tours de 57 m |
+| Toits | `roofer`, détail LoD 2.2 | Erreur médiane de 0,28 m |
+| Toit laser douteux (1 à 3 m d'erreur) | Gardé seulement si le contour le confirme à 3 m près | Écarte les arbres, garde la cathédrale |
+| Hauteur affichée | Celle sous laquelle se trouvent 90 % du toit | Un mât faisait annoncer 33 m pour un magasin de 6 m |
+| Toits versionnés dans `calculs/` | 6 Mo | Évite Docker sur le PC |
+| Code Unreal | Pas écrit ici | Rien ne peut être compilé ni testé sans le PC |
+
+**Essais ratés, et ce qu'ils ont appris.**
+- Seuil d'erreur de 2 m sur les toits : il remplaçait la cathédrale par une boîte de 9,9 m. Vu en contrôlant les repères un par un.
+- Couper les pans prolongés à la hauteur annoncée par roofer : la flèche du temple Siloama disparaissait. La limite vient maintenant
+  des points laser eux-mêmes.
+- Corriger Moorea avec les points cotés : abandonné, ce sont les points qui sont douteux.
+- Bords de quai repris par la seule grille de 1 m : dents de scie. Redressés sur le tracé de la BD carto.
+
+**Reste ouvert.**
+- Clocher de la cathédrale et autres pointes : à modéliser à la main.
+- Le test « tuiles de maillage contre Landscape » sur 1 km² n'est pas fait : il demande Unreal.
+- Orientation des axes à l'import glTF : à contrôler sur trois points connus.
+
+**Prochaine étape, sur le PC.** Lancer `scripts/verifier-pc.ps1`, installer Unreal sur `G:` (voir `installation.md`), produire les
+données (README), puis : .exe vide, import du terrain sur 1 km², reste du terrain, bâtiments, caméra et marche, clic, premier .exe.
+
+
 ## 2026-12-23 : phase 0, deux points ouverts refermés
 
 Feu vert pour la phase 1 : **« pas encore »** (réponse de l'utilisateur). Travail limité à ce qui restait ouvert dans l'audit.

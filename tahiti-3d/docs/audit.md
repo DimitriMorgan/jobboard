@@ -150,6 +150,8 @@ au LiDAR, c'est-à-dire la gouttière. Liste : [`echantillon_100.csv`](rapports/
 
 ### Règle proposée (champ `source_hauteur`)
 
+Prévision de la phase 0. Le résultat obtenu en phase 1 est dans [`precision.md`](precision.md) : 6 344, 1 398 et 181.
+
 | Ordre | Condition | `source_hauteur` | Bâtiments du pilote |
 |---|---|---|---|
 | 1 | Toit net au LiDAR | `lidar_2015` : forme et niveaux du toit réels | 4 395 (55 %) |
