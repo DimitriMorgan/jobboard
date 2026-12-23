@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8">
+<title>Papeete en 3D</title>
+<meta name="claude:search" content="Maquette 3D de Papeete et des montagnes de Tahiti, à explorer dans le navigateur. On survole la ville, on se pose dans une rue pour marcher, on clique un bâtiment pour lire sa hauteur et savoir comment elle a été mesurée. Vue plein écran aux couleurs du satellite, avec des panneaux sobres. Autres noms : jumeau numérique, plan 3D, visionneuse de ville.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;650&display=swap">
+<style>
+:root{color-scheme:light dark;--fond:light-dark(#fff,#0c2230);--encre:light-dark(#0d2430,#eaf4f5);--doux:light-dark(#4c636d,#9fb8c0);--trait:light-dark(#d5dfe1,#234354);--fort:light-dark(#00707c,#4fd3d6);--surfort:light-dark(#fff,#06202a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0}
+body{background:#8fb7cf;color:var(--encre);font:16px/1.45 Archivo,system-ui,sans-serif;overflow:hidden}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;outline:0}
+.boite{position:fixed;background:var(--fond);border-radius:10px;box-shadow:0 2px 14px #0b22302e}
+header{top:12px;left:12px;padding:12px 16px;max-width:min(330px,calc(100vw - 24px))}
+h1{font-size:23px;line-height:1.1;margin:0;font-weight:650}
+header p{margin:5px 0 0;color:var(--doux);font-size:14px}
+button,select,input,summary{font:500 16px Archivo,system-ui,sans-serif;color:var(--encre)}
+button,select,input{min-height:44px;border:1px solid var(--trait);background:var(--fond);border-radius:8px;padding:0 13px}
+button{cursor:pointer}button[aria-pressed=true]{background:var(--fort);border-color:var(--fort);color:var(--surfort)}
+:focus-visible{outline:3px solid var(--fort);outline-offset:2px}
+nav{left:12px;bottom:12px;padding:9px;display:flex;flex-wrap:wrap;gap:8px;max-width:calc(100vw - 24px)}
+nav input{width:210px}
+#fiche{right:12px;top:12px;width:min(320px,calc(100vw - 24px));padding:15px 17px}
+#fiche h2{font-size:19px;line-height:1.2;margin:0 34px 0 0;font-weight:650;overflow-wrap:anywhere}
+#fiche b{display:block;font-size:40px;line-height:1.05;font-weight:650;margin:9px 0 1px}
+#fiche p{margin:3px 0;font-size:15px;color:var(--doux)}
+#fiche .src{color:var(--encre);display:flex;gap:9px;align-items:baseline;margin-top:9px}
+#fiche .src i,#cle i{flex:none;width:12px;height:12px;border-radius:3px}
+#fiche>button{position:absolute;right:7px;top:7px;border:0;min-width:44px;font-size:22px;padding:0}
+#cle{right:12px;bottom:12px;padding:12px 15px;font-size:14px;display:grid;gap:5px;max-width:290px}
+#cle span{display:flex;gap:9px;align-items:center}
+#marche{right:12px;bottom:90px;padding:9px;display:grid;gap:8px}
+#marche button{min-width:110px;touch-action:none;user-select:none;-webkit-user-select:none}
+dialog{border:0;border-radius:12px;background:var(--fond);color:var(--encre);max-width:560px;width:calc(100vw - 32px);padding:22px 24px;max-height:86vh;overflow:auto}
+dialog h2{margin:0 0 8px;font-size:22px}dialog h3{margin:16px 0 4px;font-size:16px}dialog p,dialog li{font-size:15px;margin:5px 0}dialog ul{padding-left:20px;margin:0}
+dialog::backdrop{background:#06202a8c}
+#attente{inset:0;margin:auto;width:min(340px,calc(100vw - 32px));height:max-content;padding:20px 22px}
+#attente progress{width:100%;height:10px;accent-color:var(--fort);margin-top:10px}
+[hidden]{display:none!important}
+@media(max-width:720px){header{padding:9px 13px}h1{font-size:20px}header p{display:none}#fiche{top:auto;bottom:0;right:0;left:0;width:auto;border-radius:14px 14px 0 0;z-index:3}#cle{bottom:auto;top:62px;right:auto;left:12px;font-size:13px}nav{gap:6px;padding:7px}nav input,nav select{flex:1 1 130px;width:auto}#marche{bottom:135px}}
+</style></head><body>
+<canvas id="vue" tabindex="0" aria-label="Vue 3D de Papeete"></canvas>
+<header class="boite"><h1>Papeete en 3D</h1><p id="aide">Glisse pour te déplacer, clic droit pour tourner, molette pour descendre. Clique un bâtiment ou le sol.</p></header>
+<nav class="boite" aria-label="Commandes">
+<button id="pied" aria-pressed="false">Marcher</button>
+<button id="prov" aria-pressed="false">Provenance</button>
+<select id="lieu" aria-label="Aller à une vue"><option value="">Vues</option></select>
+<input id="cherche" list="noms" placeholder="Chercher un nom" aria-label="Chercher un bâtiment" autocomplete="off"><datalist id="noms"></datalist>
+<button id="infos">Sources</button></nav>
+<section id="fiche" class="boite" hidden aria-live="polite"><button aria-label="Fermer">×</button><h2></h2><b></b><p></p><p class="src"><i></i><span></span></p><p></p></section>
+<div id="cle" class="boite" hidden></div>
+<div id="marche" class="boite" hidden><button data-v="1">Avancer</button><button data-v="-1">Reculer</button></div>
+<div id="attente" class="boite" role="status"><strong id="etat">Chargement de la maquette</strong><progress id="barre" max="1" value="0"></progress></div>
+<dialog id="credits"><h2>Ce que montre cet aperçu</h2>
+<p>La géométrie préparée pour Unreal, en version allégée : 80 cm d'écart admis sur le terrain au lieu de 10. Ce n'est pas le rendu final : ni textures de façade, ni arbres, ni rues dessinées.</p>
+<p>La couleur du sol et des toits vient d'une photo satellite à 10 m par pixel. Celle des murs est neutre, faute de donnée.</p>
+<p>Altitudes en mètres, système NGPF. Plan RGPF / UTM 6 Sud.</p>
+<h3>Sources</h3><ul>
+<li>Relief, fond du lagon et toits : LiDAR Shom-SAU, 2015 (doi 10.17183/LIDAR_POLYNESIE_TAHITI_V20160630), Licence Ouverte 2.0, traité et simplifié.</li>
+<li>Montagnes : MNT 2013 du Pays, corrigé sur les points cotés ; fonds marins : MNT du Shom ; intérieur de Moorea : Copernicus GLO-30 (© DLR, © Airbus, fourni par l'Union européenne et l'ESA).</li>
+<li>Contours et hauteur de gouttière des bâtiments : BD carto de la Polynésie française, CC BY.</li>
+<li>Quelques bâtiments ajoutés : © contributeurs OpenStreetMap, ODbL, via Overture Maps.</li>
+<li>Couleurs : données Copernicus Sentinel modifiées, 20 juillet 2025.</li></ul>
+<p><button id="fermer">Fermer</button></p></dialog>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script>
+{
+const $=i=>document.getElementById(i), sombre=c=>new THREE.Color(c);
+const PROV={lidar_2015:['#12907f','Toit mesuré au laser (2015)'],contour_bdcarto:['#efa31b','Gouttière mesurée sur photo aérienne, toit plat supposé'],estimee:['#d3246c','Hauteur supposée : 3 m par étage, rien de mesuré'],osm_hauteur:['#5b57c9','Hauteur saisie dans OpenStreetMap']};
+const CODE=['lidar_2015','contour_bdcarto','estimee','osm_hauteur'];
+const SOL=[null,['#d8d3c6','Sol mesuré au laser (2015)'],['#c4ad78','Sol déduit entre points laser'],['#9db58d','Relief de 2013, corrigé'],['#86a9bd','Fond marin, carte côtière'],['#6685a0','Fond marin, carte du large'],['#b7a7cb','Moorea, relief satellite']];
+const VUES=[['Front de mer',226750,8059500,260,227450,8058750,0],['Centre-ville',227080,8059130,95,227480,8058980,5],['Papeete et les montagnes',225650,8061300,900,229500,8055500,500],['Le port',227300,8060900,330,227900,8059700,0],['Vallée de la Fautaua',227700,8059700,420,231500,8055200,600],['Vers Moorea',229300,8057500,700,214000,8059500,150],['Toute l’île',212000,8071000,16000,234000,8051000,0]];
+const n1=v=>v.toLocaleString('fr-FR',{minimumFractionDigits:1,maximumFractionDigits:1});
+let S,rendu,scene,cam,ctl,sol,loin,bati=[],table=[],case_=new Map,grille,marche=false,sale=true,lacet=0,tangage=0,choisi=null,vers=null;
+
+// ---------- chargement, avec progression en octets reçus
+const attendu=/*OCTETS*/1;let recu=0;
+async function lire(nom){
+  const r=await fetch(nom);if(!r.ok)throw Error(nom+' : '+r.status);
+  const l=r.body.getReader(),m=[];for(;;){const {done,value}=await l.read();if(done)break;m.push(value);recu+=value.length;$('barre').value=Math.min(1,recu/attendu)}
+  return new Blob(m)}
+const json=async n=>JSON.parse(await (await lire(n)).text());
+async function maillage(nom,x0,y0,pxy,pz){
+  const b=await lire(nom),a=await new Response(b.stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+  const [n,t]=new Uint32Array(a,0,3),p=new Float32Array(3*n),D=new Int16Array(a,12,3*n);
+  let x=0,y=0,z=0;for(let i=0;i<n;i++){x=(x+D[i])&65535;y=(y+D[n+i])&65535;z=((z+D[2*n+i])<<16)>>16;p[3*i]=x0+x*pxy-S.origine[0];p[3*i+1]=z*pz;p[3*i+2]=S.origine[1]-y0-y*pxy}
+  const o=12+6*n,I=new Int32Array(a.slice(o,o+12*t)),T=new Uint32Array(3*t);let v=0;for(let i=0;i<T.length;i++)T[i]=v+=I[i];
+  const g=new THREE.BufferGeometry;g.setAttribute('position',new THREE.BufferAttribute(p,3));g.setIndex(new THREE.BufferAttribute(T,1));
+  return {g,code:new Uint8Array(a,o+12*t,n)}}
+const image=async n=>{const u=URL.createObjectURL(await lire(n)),t=await new THREE.TextureLoader().loadAsync(u);t.anisotropy=8;t.encoding=THREE.sRGBEncoding;return t};
+function teinter(g,code,pal){const c=new Uint8Array(3*code.length),q=pal.map(x=>x&&new THREE.Color(x[0]).convertSRGBToLinear());for(let i=0;i<code.length;i++){const k=q[code[i]]||q[1];c[3*i]=255*k.r;c[3*i+1]=255*k.g;c[3*i+2]=255*k.b}g.setAttribute('color',new THREE.BufferAttribute(c,3,true))}
+
+// ---------- matières : la photo satellite est projetée à la verticale, les murs restent neutres
+const prov={value:0};
+function matiere(tex,cadre,plat){
+  const m=new THREE.MeshPhongMaterial({vertexColors:true,shininess:0,specular:0,flatShading:plat});
+  m.onBeforeCompile=s=>{s.uniforms.uT={value:tex};s.uniforms.uC={value:new THREE.Vector4(cadre[0]-S.origine[0],S.origine[1]-cadre[1]-cadre[3],cadre[2],cadre[3])};s.uniforms.uP=prov;
+    s.vertexShader=s.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 vM;').replace('#include <begin_vertex>','#include <begin_vertex>\nvM=position;');
+    s.fragmentShader=s.fragmentShader.replace('#include <common>','#include <common>\nvarying vec3 vM;uniform sampler2D uT;uniform vec4 uC;uniform float uP;')
+     .replace('#include <color_fragment>',`vec3 c=pow(texture2D(uT,vec2((vM.x-uC.x)/uC.z,1.-(vM.z-uC.y)/uC.w)).rgb,vec3(2.2));
+      ${plat?'vec3 g=normalize(cross(dFdx(vM),dFdy(vM)));float l=dot(c,vec3(.3,.6,.1));c=mix(vec3(.5,.48,.43),mix(c,vec3(l),.35)*.95+.06,step(.35,abs(g.y)));':''}
+      diffuseColor.rgb=mix(c,vColor,uP);`)};
+  return m}
+
+// ---------- recherche rapide : triangle du sol, puis bâtiment, sous un point
+function indexer(g){
+  const P=g.attributes.position.array,T=g.index.array,N=128,L=S.carre[2]/N,x0=S.carre[0]-S.origine[0],z0=S.origine[1]-S.carre[1]-S.carre[2];
+  const nb=new Uint32Array(N*N+1),boucle=f=>{for(let t=0;t<T.length;t+=3){const a=3*T[t],b=3*T[t+1],c=3*T[t+2],k=v=>Math.max(0,Math.min(N-1,v|0));
+    const i0=k((Math.min(P[a],P[b],P[c])-x0)/L),i1=k((Math.max(P[a],P[b],P[c])-x0)/L),j0=k((Math.min(P[a+2],P[b+2],P[c+2])-z0)/L),j1=k((Math.max(P[a+2],P[b+2],P[c+2])-z0)/L);
+    for(let j=j0;j<=j1;j++)for(let i=i0;i<=i1;i++)f(j*N+i,t)}};
+  boucle(c=>nb[c+1]++);for(let i=0;i<N*N;i++)nb[i+1]+=nb[i];const w=nb.slice(),l=new Uint32Array(nb[N*N]);boucle((c,t)=>l[w[c]++]=t);
+  return (x,z)=>{const i=Math.floor((x-x0)/L),j=Math.floor((z-z0)/L);if(i<0||j<0||i>=N||j>=N)return null;let h=null;
+    for(let k=nb[j*N+i];k<nb[j*N+i+1];k++){const t=l[k],a=3*T[t],b=3*T[t+1],c=3*T[t+2],ax=P[a],az=P[a+2],bx=P[b],bz=P[b+2],cx=P[c],cz=P[c+2],d=(bz-cz)*(ax-cx)+(cx-bx)*(az-cz);if(Math.abs(d)<1e-9)continue;
+      const u=((bz-cz)*(x-cx)+(cx-bx)*(z-cz))/d,v=((cz-az)*(x-cx)+(ax-cx)*(z-cz))/d;if(u>=-1e-4&&v>=-1e-4&&u+v<=1.0001){const y=u*P[a+1]+v*P[b+1]+(1-u-v)*P[c+1];if(h===null||y>h)h=y}}
+    return h}}
+const CL=5000;                                            // cases de 50 m, en cm comme la table
+function ranger(){table.forEach((b,n)=>{let x0=1e9,x1=-1e9,y0=1e9,y1=-1e9;for(let i=0;i<b.p.length;i+=2){x0=Math.min(x0,b.p[i]);x1=Math.max(x1,b.p[i]);y0=Math.min(y0,b.p[i+1]);y1=Math.max(y1,b.p[i+1])}
+  b.c=[(x0+x1)/200,(y0+y1)/200];b.r=Math.hypot(x1-x0,y1-y0)/200;for(let i=Math.floor(x0/CL);i<=Math.floor(x1/CL);i++)for(let j=Math.floor(y0/CL);j<=Math.floor(y1/CL);j++){const k=i+','+j;case_.has(k)?case_.get(k).push(n):case_.set(k,[n])}})}
+function dedans(p,x,y){let d=false;for(let i=0,j=p.length-2;i<p.length;j=i,i+=2)if((p[i+1]>y)!==(p[j+1]>y)&&x<(p[j]-p[i])*(y-p[i+1])/(p[j+1]-p[i+1])+p[i])d=!d;return d}
+function batiment(x,z){x*=100;z*=100;for(const n of case_.get(Math.floor(x/CL)+','+Math.floor(z/CL))||[])if(dedans(table[n].p,x,z))return table[n];return null}
+
+// ---------- clic
+const rayon=new THREE.Raycaster,trait=new THREE.LineSegments(new THREE.BufferGeometry,new THREE.LineBasicMaterial({color:'#ff5a1f'}));
+function cliquer(e){
+  const r=$('vue').getBoundingClientRect();rayon.setFromCamera({x:(e.clientX-r.left)/r.width*2-1,y:1-(e.clientY-r.top)/r.height*2},cam);
+  const h=rayon.intersectObjects([...bati,sol,loin])[0];if(!h)return fermer();
+  let b=null;if(bati.includes(h.object)){const d=rayon.ray.direction,l=Math.hypot(d.x,d.z)||1;for(const k of [.15,0,.6,-.3,1.5]){b=batiment(h.point.x+d.x/l*k,h.point.z+d.z/l*k);if(b)break}}
+  fiche(b,h.point)}
+function fiche(b,p){
+  const f=$('fiche'),[a,c,s,d]=[...f.querySelectorAll('h2'),...f.querySelectorAll('b')].concat([f.querySelector('p'),f.querySelector('p:last-child')]),src=f.querySelector('.src');f.hidden=false;src.hidden=!b;
+  const E=p.x+S.origine[0],N=S.origine[1]-p.z,lieu=`Est ${Math.round(E).toLocaleString('fr-FR')}, nord ${Math.round(N).toLocaleString('fr-FR')}`;
+  if(b){a.textContent=b.nom||'Bâtiment sans nom';c.textContent=n1(b.h)+' m';s.textContent=`Hauteur du toit. Sol à ${n1(b.sol)} m d’altitude.`+(b.hmax-b.h>1?` Point le plus haut : ${n1(b.hmax)} m, pente, clocher ou antenne compris.`:'');
+    const q=PROV[b.src];src.querySelector('i').style.background=q[0];src.querySelector('span').textContent=q[1]+(b.err!=null?`, écart moyen au laser ${b.err.toLocaleString('fr-FR')} m`:'');
+    d.textContent=`Point cliqué : ${n1(p.y)} m. ${lieu}. Identifiant ${b.id}`}
+  else{a.textContent=p.y<0?'Fond marin':'Sol';c.textContent=n1(p.y)+' m';s.textContent=p.y<0?'Sous le niveau zéro':'Altitude du point cliqué';d.textContent=lieu}
+  const q=[];if(b)for(let i=0,j=b.p.length-2;i<b.p.length;j=i,i+=2){const x=b.p[i]/100,z=b.p[i+1]/100,u=b.p[j]/100,v=b.p[j+1]/100,t=b.toit+.3;q.push(u,t,v,x,t,z,x,b.sol,z,x,t,z)}
+  trait.geometry.dispose();trait.geometry=new THREE.BufferGeometry().setAttribute('position',new THREE.Float32BufferAttribute(q,3));trait.visible=!!b;choisi=b;sale=true}
+function fermer(){$('fiche').hidden=true;trait.visible=false;sale=true}
+
+// ---------- déplacements
+const D=(E,N,h)=>new THREE.Vector3(E-S.origine[0],h,S.origine[1]-N);
+function aller(o,c){if(marche)pieton(false);const lent=matchMedia('(prefers-reduced-motion:reduce)').matches;vers={t:lent?1:0,o0:cam.position.clone(),c0:ctl.target.clone(),o,c}}
+function pieton(v){marche=v;$('pied').setAttribute('aria-pressed',v);$('pied').textContent=v?'Voler':'Marcher';$('marche').hidden=!v||!matchMedia('(pointer:coarse)').matches;ctl.enabled=!v;vers=null;fermer();
+  $('aide').textContent=v?'Flèches ou ZQSD pour avancer, Maj pour courir. Glisse pour regarder autour de toi.':'Glisse pour te déplacer, clic droit pour tourner, molette pour descendre. Clique un bâtiment ou le sol.';
+  const d=new THREE.Vector3;cam.getWorldDirection(d);
+  if(v){let p=ctl.target.clone();const L=S.carre[2]/2,cx=S.carre[0]-S.origine[0]+L,cz=S.origine[1]-S.carre[1]-L;p.x=Math.max(cx-L+5,Math.min(cx+L-5,p.x));p.z=Math.max(cz-L+5,Math.min(cz+L-5,p.z));
+    for(let k=0;k<900&&(batiment(p.x,p.z)||grille(p.x,p.z)<.3);k++){const a=k*.7,r=.25*k;p.x=ctl.target.x+r*Math.cos(a);p.z=ctl.target.z+r*Math.sin(a)}
+    lacet=Math.atan2(-d.x,-d.z);tangage=0;cam.position.set(p.x,Math.max(grille(p.x,p.z)||0,0)+1.65,p.z);cam.fov=70}
+  else{const p=cam.position;ctl.target.copy(p);cam.position.set(p.x-d.x*110,p.y+80,p.z-d.z*110);cam.fov=55}
+  cam.updateProjectionMatrix();sale=true;$('vue').focus()}
+const touches={};let pousse=0;
+function pas(dt){
+  const t=touches,av=(t.ArrowUp||t.KeyW?1:0)-(t.ArrowDown||t.KeyS?1:0)+pousse,co=(t.KeyD?1:0)-(t.KeyA?1:0),ro=(t.ArrowLeft?1:0)-(t.ArrowRight?1:0);
+  if(ro){lacet+=ro*1.6*dt;sale=true}
+  if(av||co){const v=(t.ShiftLeft||t.ShiftRight?9:pousse?4:2.6)*dt,p=cam.position,s=Math.sin(lacet),c=Math.cos(lacet),dx=(-s*av+c*co)*v,dz=(-c*av-s*co)*v,ici=batiment(p.x,p.z);
+    for(const [x,z] of [[p.x+dx,p.z+dz],[p.x+dx,p.z],[p.x,p.z+dz]]){const h=grille(x,z),k=.35/Math.max(v,.01);if(h===null||(!ici&&batiment(x+(x-p.x)*k,z+(z-p.z)*k)))continue;const y=Math.max(h,0)+1.65;if(y-p.y>1.6)continue;p.set(x,p.y+(y-p.y)*Math.min(1,dt*12),z);break}sale=true}
+  else{const p=cam.position,y=Math.max(grille(p.x,p.z)||0,0)+1.65;if(Math.abs(y-p.y)>.01){p.y+=(y-p.y)*Math.min(1,dt*12);sale=true}}
+  cam.rotation.set(tangage,lacet,0,'YXZ')}
+
+function commandes(){
+  const v=$('vue');let bas=null;
+  v.addEventListener('pointerdown',e=>{bas={x:e.clientX,y:e.clientY,u:e.clientX,w:e.clientY,b:e.button};if(marche)v.setPointerCapture(e.pointerId);vers=null});
+  v.addEventListener('pointermove',e=>{if(!bas||!marche)return;lacet+=(e.clientX-bas.u)*.0035;tangage=Math.max(-1.4,Math.min(1.4,tangage+(e.clientY-bas.w)*.0035));bas.u=e.clientX;bas.w=e.clientY;sale=true});
+  addEventListener('pointerup',e=>{if(bas&&e.target===v&&bas.b===0&&Math.hypot(e.clientX-bas.x,e.clientY-bas.y)<5)cliquer(e);bas=null});
+  addEventListener('keydown',e=>{if(/INPUT|SELECT/.test(e.target.tagName))return;if(e.key==='Escape')fermer();touches[e.code]=true;if(marche&&/^Arrow/.test(e.code))e.preventDefault()});
+  addEventListener('keyup',e=>touches[e.code]=false);addEventListener('blur',()=>{for(const k in touches)touches[k]=false;pousse=0});
+  $('pied').onclick=()=>pieton(!marche);
+  $('prov').onclick=()=>{const q=1-prov.value;prov.value=q;$('prov').setAttribute('aria-pressed',!!q);$('cle').hidden=!q;sale=true};
+  $('cle').innerHTML=[...CODE.slice(0,3).map(k=>PROV[k]),...SOL.slice(1)].map(q=>`<span><i style="background:${q[0]}"></i>${q[1]}</span>`).join('');
+  VUES.forEach((q,i)=>$('lieu').add(new Option(q[0],i)));
+  $('lieu').onchange=e=>{const q=VUES[e.target.value];if(q)aller(D(q[1],q[2],q[3]),D(q[4],q[5],q[6]));e.target.value='';e.target.blur()};
+  const noms=new Map;table.forEach(b=>b.nom&&!noms.has(b.nom)&&noms.set(b.nom,b));$('noms').append(...[...noms.keys()].sort((a,b)=>a.localeCompare(b,'fr')).map(x=>new Option(x)));
+  $('cherche').onchange=e=>{const q=e.target.value.trim().toLowerCase();if(!q)return;const k=noms.get(e.target.value)||[...noms].find(([x])=>x.toLowerCase().includes(q))?.[1];
+    if(!k){e.target.setCustomValidity('Aucun bâtiment de ce nom');e.target.reportValidity();e.target.setCustomValidity('');return}
+    if(marche)pieton(false);const c=new THREE.Vector3(k.c[0],k.toit,k.c[1]),d=Math.max(90,k.r*3.2);aller(new THREE.Vector3(c.x-d*.6,c.y+d*.65,c.z-d*.6),c);fiche(k,c);e.target.value='';e.target.blur()};
+  document.querySelectorAll('#marche button').forEach(b=>{b.onpointerdown=e=>{pousse=+b.dataset.v;b.setPointerCapture(e.pointerId)};b.onpointerup=b.onpointercancel=()=>pousse=0;b.oncontextmenu=e=>e.preventDefault()});
+  $('fiche').querySelector('button').onclick=fermer;$('infos').onclick=()=>$('credits').showModal();$('fermer').onclick=()=>$('credits').close()}
+
+async function demarrer(){
+  try{rendu=new THREE.WebGLRenderer({canvas:$('vue'),antialias:true,logarithmicDepthBuffer:true,powerPreference:'high-performance'})}catch{$('etat').textContent='Ce navigateur ne peut pas afficher la 3D (WebGL est désactivé).';$('barre').hidden=true;return}
+  S=await json('scene.json');const [x0,y0,L]=S.carre,H=S.horizon;
+  const [t,h,b,o,ta,tb,ts,th]=await Promise.all([maillage('terrain.bin',x0,y0,...S.pas),maillage('horizon.bin',H[0],H[1],...S.pas_horizon),maillage('batiments.bin',x0,y0,...S.pas),maillage('batiments_osm.bin',x0,y0,...S.pas),json('attributs.json'),json('attributs_osm.json'),image('sol_pilote.jpg'),image('sol_horizon.jpg')]);
+  $('etat').textContent='Construction de la scène';await new Promise(r=>setTimeout(r,30));
+  table=[...ta,...tb];ranger();
+  teinter(t.g,t.code,SOL);teinter(h.g,h.code,SOL);const pal=[null,...CODE.map(k=>PROV[k])];teinter(b.g,b.code,pal);teinter(o.g,o.code,pal);t.g.computeVertexNormals();h.g.computeVertexNormals();
+  scene=new THREE.Scene;const ciel=new THREE.Color('#b9d5e6').convertSRGBToLinear();scene.background=new THREE.Color('#b9d5e6');scene.fog=new THREE.Fog(ciel,6000,95000);rendu.outputEncoding=THREE.sRGBEncoding;
+  const cp=[x0,y0,L,L];sol=new THREE.Mesh(t.g,matiere(ts,cp,false));loin=new THREE.Mesh(h.g,matiere(th,H,false));bati=[b,o].map(q=>new THREE.Mesh(q.g,matiere(ts,cp,true)));
+  const eau=()=>{const g=new THREE.PlaneGeometry(2,2,90,90).rotateX(-Math.PI/2),p=g.attributes.position;for(let i=0;i<p.count;i++)p.setXYZ(i,200000*p.getX(i)**3,0,200000*p.getZ(i)**3);return g}; // mailles fines près de la ville : un grand triangle fausserait la profondeur
+  const mer=new THREE.Mesh(eau(),new THREE.MeshPhongMaterial({color:new THREE.Color('#0d5570').convertSRGBToLinear(),transparent:true,opacity:.5,depthWrite:false,shininess:60,specular:0x223a44}));
+  const large=new THREE.Mesh(eau(),new THREE.MeshBasicMaterial({color:new THREE.Color('#0a2c48').convertSRGBToLinear()}));large.position.y=-101;
+  scene.add(sol,loin,...bati,large,mer,trait);trait.visible=false;
+  const soleil=new THREE.DirectionalLight('#fff1dc',1.25),mil=D(x0+L/2,y0+L/2,0);soleil.position.copy(mil).add(new THREE.Vector3(-2600,3000,-1900));soleil.target.position.copy(mil);scene.add(soleil,soleil.target,new THREE.HemisphereLight('#cfe4f2','#8d8674',.62));
+  const petit=matchMedia('(pointer:coarse)').matches,ombre=Math.min(petit?2048:8192,rendu.capabilities.maxTextureSize);
+  rendu.shadowMap.enabled=true;rendu.shadowMap.type=THREE.PCFSoftShadowMap;rendu.shadowMap.autoUpdate=false;rendu.shadowMap.needsUpdate=true;soleil.castShadow=true;soleil.shadow.mapSize.set(ombre,ombre);Object.assign(soleil.shadow.camera,{left:-2700,right:2700,top:2400,bottom:-2400,near:500,far:8500});soleil.shadow.normalBias=petit?1.6:.6;soleil.shadow.bias=-.0002;
+  [sol,...bati].forEach(q=>{q.castShadow=q.receiveShadow=true});
+  grille=indexer(t.g);
+  cam=new THREE.PerspectiveCamera(55,1,.3,200000);ctl=new THREE.MapControls(cam,$('vue'));Object.assign(ctl,{enableDamping:true,dampingFactor:.12,maxPolarAngle:1.52,minDistance:8,maxDistance:60000});ctl.addEventListener('change',()=>sale=true);
+  const q=VUES[0];cam.position.copy(D(q[1],q[2],q[3]));ctl.target.copy(D(q[4],q[5],q[6]));
+  const taille=()=>{const w=innerWidth,k=innerHeight;rendu.setPixelRatio(Math.min(devicePixelRatio,petit?1.5:2));rendu.setSize(w,k,false);cam.aspect=w/k;cam.updateProjectionMatrix();sale=true};addEventListener('resize',taille);taille();commandes();
+  let avant=performance.now();const tour=t=>{requestAnimationFrame(tour);const dt=Math.min(.1,(t-avant)/1000);avant=t;
+    if(vers){vers.t=Math.min(1,vers.t+dt/1.8);const k=vers.t*vers.t*(3-2*vers.t);cam.position.lerpVectors(vers.o0,vers.o,k);ctl.target.lerpVectors(vers.c0,vers.c,k);if(vers.t>=1)vers=null;sale=true}
+    if(marche)pas(dt);else{ctl.update();const g=grille(cam.position.x,cam.position.z);if(g!==null&&cam.position.y<g+2){cam.position.y=g+2;sale=true}}
+    if(sale){sale=false;rendu.render(scene,cam)}};requestAnimationFrame(tour);
+  $('attente').hidden=true;window.pret=true}
+demarrer().catch(e=>{$('etat').textContent='La maquette n’a pas pu se charger. Recharge la page.';console.error(e)});
+}
+</script></body></html>
