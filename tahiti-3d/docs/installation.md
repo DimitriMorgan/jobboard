@@ -93,7 +93,8 @@ G:\Tahiti3D\venv\Scripts\python scripts\tout.py
 La dernière commande fait tout : téléchargement (environ 7 Go), relief, bâtiments, mesure de la précision, aperçu. Tout s'écrit dans
 `G:\Tahiti3D\data`. Si une étape échoue, elle affiche l'erreur et la commande pour reprendre. Ni Docker ni GDAL ne sont nécessaires.
 
-Durée : pas encore mesurée sur Windows.
+Essai complet du 23/12/2026 dans un dossier neuf, sous Linux avec Python 3.12 : 19 minutes, plus le téléchargement des 7 Go de fichiers bruts,
+qui étaient déjà là. 10 Go de mémoire et 15 Go de disque au plus fort. Jamais essayé sous Windows.
 
 ### 5. Vérifier la chaîne avec un projet vide
 
