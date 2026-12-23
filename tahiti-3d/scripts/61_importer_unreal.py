@@ -1,6 +1,7 @@
 """Construit la carte Unreal à partir des tuiles glTF. S'exécute DANS l'éditeur (Python d'Unreal, sans fenêtre).
 
 Lancé par 63_construire.py importer. Tout /Game/Tahiti est refait : ne rien y modifier à la main.
+Variable TAHITI_DECOR=1 : garde les tuiles et refait seulement la mer et la lumière, en une minute.
 Variable TAHITI_ESSAI=1 : seulement 1 km² autour du port et du front de mer, pour le test du terrain.
 """
 import json
@@ -17,6 +18,7 @@ from commun import CARRE, CARRE_X0, CARRE_Y0, HORIZON_NX, HORIZON_NY, HORIZON_X0
 
 DOSSIER = "/Game/Tahiti"
 ESSAI = os.environ.get("TAHITI_ESSAI") == "1"
+DECOR = os.environ.get("TAHITI_DECOR") == "1"
 ESSAI_BOITE = (226600, 8058900, 227700, 8060000)     # est, nord : front de mer et port
 LOT = 12                                    # tuiles construites en même temps, puis enregistrées
 PRECISION_NANITE = 4                        # pas de 1/16 cm
@@ -162,15 +164,22 @@ def variante(nom, parent, photo, cadre):
 
 def eau():
     """Eau provisoire : absorption générique, à remplacer en phase 2 par les propriétés mesurées du lagon."""
-    m = outils.create_asset("M_Mer", DOSSIER, unreal.Material, unreal.MaterialFactoryNew())
-    m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_SINGLE_LAYER_WATER)
+    if eal.does_asset_exist(f"{DOSSIER}/M_Mer"):
+        m = unreal.load_asset(f"{DOSSIER}/M_Mer")
+        m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_DEFAULT_LIT)
+        mel.delete_all_material_expressions(m)
+    else:
+        m = outils.create_asset("M_Mer", DOSSIER, unreal.Material, unreal.MaterialFactoryNew())
+    # Les constantes d'abord : Unreal recompile à chaque réglage, et refuse la sortie d'eau tant qu'elle n'a pas ses entrées.
+    entrees = {broche: noeud(m, unreal.MaterialExpressionConstant3Vector, -600, y, constant=unreal.LinearColor(*v, 0))
+               for v, broche, y in (((.0004, .0011, .0014), "ScatteringCoefficients", 300), ((.0045, .0009, .0005), "AbsorptionCoefficients", 450))}
     s = noeud(m, unreal.MaterialExpressionSingleLayerWaterMaterialOutput, -200, 400)
-    for v, broche, y in (((.0004, .0011, .0014), "Scattering Coefficients", 300), ((.0045, .0009, .0005), "Absorption Coefficients", 450)):
-        c = noeud(m, unreal.MaterialExpressionConstant3Vector, -600, y, constant=unreal.LinearColor(*v, 0))
+    for broche, c in entrees.items():
         if not mel.connect_material_expressions(c, "", s, broche):
             raise RuntimeError(f"eau : broche {broche}, parmi {mel.get_material_expression_input_names(s)}")
     for v, p, y in ((.12, unreal.MaterialProperty.MP_ROUGHNESS, 0), (.5, unreal.MaterialProperty.MP_SPECULAR, 100)):
         mel.connect_material_property(noeud(m, unreal.MaterialExpressionConstant, -400, y, r=v), "", p)
+    m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_SINGLE_LAYER_WATER)
     mel.recompile_material(m)
     eal.save_loaded_asset(m)
     return m
@@ -235,6 +244,38 @@ def tuiles():
     return r
 
 
+def decor(acteurs, pipe):
+    """Mer, lumière et point de départ."""
+    if not ESSAI:
+        importer(PRODUITS / "unreal" / "SM_Mer.glb", DOSSIER, pipe)
+        mer = unreal.load_asset(f"{DOSSIER}/SM_Mer")
+        mer.set_material(0, eau())
+        eal.save_loaded_asset(mer)
+        a = poser(acteurs, mer, "Mer", unreal.Vector(), "Mer")
+        a.static_mesh_component.set_collision_enabled(unreal.CollisionEnabled.NO_COLLISION)
+        a.static_mesh_component.set_cast_shadow(False)
+    ambiance(acteurs)
+    acteurs.spawn_actor_from_class(unreal.PlayerStart, unreal.Vector(0, 0, 30000))
+
+
+def refaire_decor():
+    debut = time.time()
+    niveau = unreal.get_editor_subsystem(unreal.LevelEditorSubsystem)
+    acteurs = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
+    assert niveau.load_level(f"{DOSSIER}/Papeete"), "carte absente : lancer l'import complet"
+    tous = acteurs.get_all_level_actors()
+    tuile = [a for a in tous if a.actor_has_tag("Sol") or a.actor_has_tag("Bati")]
+    for a in tous:
+        if a not in tuile:
+            acteurs.destroy_actor(a)
+    dire(f"{len(tuile)} tuiles gardées sur {len(tuiles())}")
+    assert len(tuile) == len(tuiles()), "carte incomplète : lancer l'import complet"
+    decor(acteurs, pipeline_maillage())
+    niveau.save_current_level()
+    eal.save_directory(DOSSIER)
+    dire(f"TERMINE en {time.time() - debut:.0f} s")
+
+
 def main():
     debut = time.time()
     if eal.does_directory_exist(DOSSIER):
@@ -260,6 +301,7 @@ def main():
     assert niveau.new_level(f"{DOSSIER}/Papeete"), "carte non créée"
 
     pipe = pipeline_maillage()
+    decor(acteurs, pipe)            # avant les tuiles : une erreur se voit tout de suite
     liste = tuiles()
     dire(len(liste), "tuiles")
     for k in range(0, len(liste), LOT):
@@ -278,17 +320,6 @@ def main():
         del lot, maillage
         unreal.SystemLibrary.collect_garbage()
         dire(f"{min(k + LOT, len(liste))}/{len(liste)}, {time.time() - debut:.0f} s")
-    if not ESSAI:
-        importer(PRODUITS / "unreal" / "SM_Mer.glb", DOSSIER, pipe)
-        mer = unreal.load_asset(f"{DOSSIER}/SM_Mer")
-        mer.set_material(0, eau())
-        eal.save_loaded_asset(mer)
-        a = poser(acteurs, mer, "Mer", unreal.Vector(), "Mer")
-        a.static_mesh_component.set_collision_enabled(unreal.CollisionEnabled.NO_COLLISION)
-        a.static_mesh_component.set_cast_shadow(False)
-    ambiance(acteurs)
-    acteurs.spawn_actor_from_class(unreal.PlayerStart, unreal.Vector(0, 0, 30000))
-    niveau.save_current_level()
     eal.save_directory(DOSSIER)
     dire(f"TERMINE en {time.time() - debut:.0f} s")
 
@@ -301,4 +332,4 @@ def poser(acteurs, maillage, nom, position, etiquette):
     return a
 
 
-main()
+refaire_decor() if DECOR else main()

@@ -2,8 +2,8 @@
 
 ## État du PC, relevé le 23/12/2026
 
-Windows 10 Famille 22H2, i7-7700, 32 Go de RAM, RTX 4080 Super. `G:` est un SSD NVMe local en NTFS. Étapes 1, 2 et 4 faites, Unreal 5.9
-installé. Le rapport détaillé (`docs/rapports/pc.md`) reste hors du dépôt, qui est public.
+Windows 10 Famille 22H2, i7-7700, 32 Go de RAM, RTX 4080 Super. `G:` est un SSD NVMe local en NTFS. Étapes 1 à 4 faites.
+Le rapport détaillé (`docs/rapports/pc.md`) reste hors du dépôt, qui est public.
 
 ## Tout sur `G:`
 
@@ -119,6 +119,12 @@ G:\Tahiti3D\venv\Scripts\python scripts\63_construire.py importer
 ```powershell
 G:\Tahiti3D\venv\Scripts\python scripts\63_construire.py exe
 ```
+
+Durées sur le PC, le 23/12/2026 : 2 minutes pour compiler, 26 pour importer les 529 tuiles, 40 pour le premier .exe, dont l'essentiel à préparer
+les shaders, gardés ensuite dans le cache. Pour ne refaire que la mer et la lumière, en moins d'une minute : `63_construire.py importer --decor`.
+
+**Avant chaque publication**, vérifier que `unreal/Config/DefaultEngine.ini` ne contient pas de ligne `SecurityToken` : le module Android d'Unreal
+en écrit une tout seul. Il est désactivé dans le projet.
 
 Le .exe sort dans `G:\Tahiti3D\ue\phase1`, les journaux dans `G:\Tahiti3D\ue\journaux`.
 

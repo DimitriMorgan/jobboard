@@ -1,7 +1,7 @@
 """Compile l'application Unreal, importe les données et produit le .exe. À lancer hors d'Unreal.
 
 Usage : python scripts/63_construire.py compiler            le code C++
-        python scripts/63_construire.py importer [--essai]  les tuiles (--essai : 1 km² seulement)
+        python scripts/63_construire.py importer [--essai | --decor]  les tuiles (--essai : 1 km² ; --decor : seulement mer et lumière)
         python scripts/63_construire.py exe [dossier]       le .exe, dans G:\\Tahiti3D\\ue par défaut
 Le détail s'enregistre dans G:\\Tahiti3D\\ue\\journaux.
 """
@@ -61,17 +61,18 @@ def compiler():
     return code
 
 
-def importer(essai):
+def importer(essai, decor):
     # Effacé avant de lancer Unreal, qui sinon recharge et recompile tout l'ancien contenu pour le supprimer.
-    shutil.rmtree(RACINE / "unreal" / "Content" / "Tahiti", ignore_errors=True)
+    if not decor:
+        shutil.rmtree(RACINE / "unreal" / "Content" / "Tahiti", ignore_errors=True)
     _, l = lancer("importer", [moteur() / "Binaries" / "Win64" / "UnrealEditor-Cmd.exe", PROJET, "-run=pythonscript",
                                f"-script={(RACINE / 'scripts' / '61_importer_unreal.py').as_posix()}", "-unattended", "-nosplash", "-stdout",
-                               "-FullStdOutLogOutput", "-AllowCommandletRendering"], {"TAHITI_ESSAI": "1" if essai else "0", "PYTHONUTF8": "1"})
+                               "-FullStdOutLogOutput", "-AllowCommandletRendering"], {"TAHITI_ESSAI": str(int(essai)), "TAHITI_DECOR": str(int(decor)), "PYTHONUTF8": "1"})
     # Le code de retour d'Unreal n'est pas fiable : seule la ligne finale du script fait foi.
     print("\n".join(x[x.index("TAHITI "):] for x in l if "TAHITI " in x))
-    if any("TAHITI TERMINE" in x for x in l):
+    if any("TAHITI TERMINE" in x for x in l) and not any("Failed to compile Material" in x for x in l):
         return 0
-    erreurs(l, ("LogPython: Error", "Error:", "Fatal"))
+    erreurs(l, ("LogPython: Error", "Error:", "Fatal", "Failed to compile Material"))
     return 1
 
 
@@ -92,4 +93,4 @@ if __name__ == "__main__":
     a = [x for x in sys.argv[1:] if not x.startswith("--")]
     if not a or a[0] not in ("compiler", "importer", "exe"):
         sys.exit(__doc__)
-    sys.exit(compiler() if a[0] == "compiler" else importer("--essai" in sys.argv) if a[0] == "importer" else exe(a[1] if len(a) > 1 else UE / "phase1"))
+    sys.exit(compiler() if a[0] == "compiler" else importer("--essai" in sys.argv, "--decor" in sys.argv) if a[0] == "importer" else exe(a[1] if len(a) > 1 else UE / "phase1"))
