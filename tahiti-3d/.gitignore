@@ -7,3 +7,5 @@ __pycache__/
 *.laz
 *.las
 *.gpkg
+# Diagnostic du PC : personnel, le dépôt est public
+docs/rapports/pc.md

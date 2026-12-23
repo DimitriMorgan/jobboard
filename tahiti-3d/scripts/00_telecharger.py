@@ -9,7 +9,9 @@ import datetime
 import hashlib
 import json
 import sys
+import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 
 import geopandas as gpd
 import rasterio
@@ -24,14 +26,16 @@ from commun import (AUTRES, BATI, BRUT, CARRE_LONLAT, COUCHES, CRS_BATI, MNT_201
                     SHOM_GROUPES, SHOM_PILOTE, TAHITI_MOOREA, TRAVAIL, URLS)
 
 MANIFESTE = BRUT / "manifeste.json"
+VERROU = threading.Lock()       # le manifeste est relu puis réécrit : un seul fil à la fois
 TOUT = ["mnt2013", "mnt2015", "moorea", "shom", "autres", "sentinel", "bati", "couches"]
 
 
 def noter(cle, infos):
     """Trace la provenance : sans elle, l'audit n'est pas rejouable."""
-    m = json.loads(MANIFESTE.read_text(encoding="utf-8")) if MANIFESTE.exists() else {}
-    m[cle] = infos | {"recupere_le": datetime.datetime.now(datetime.UTC).isoformat()}
-    MANIFESTE.write_text(json.dumps(m, indent=2, ensure_ascii=False), encoding="utf-8")
+    with VERROU:
+        m = json.loads(MANIFESTE.read_text(encoding="utf-8")) if MANIFESTE.exists() else {}
+        m[cle] = infos | {"recupere_le": datetime.datetime.now(datetime.UTC).isoformat()}
+        MANIFESTE.write_text(json.dumps(m, indent=2, ensure_ascii=False), encoding="utf-8")
 
 
 def telecharger(url, dest, md5=None):
@@ -210,22 +214,21 @@ if __name__ == "__main__":
     inconnus = set(quoi) - set(TOUT) - set(SERVICES)
     if inconnus:
         sys.exit(f"inconnu : {', '.join(inconnus)}. Couches possibles : {', '.join(SERVICES)}")
-    if "mnt2013" in quoi:
-        telecharger(URLS[MNT_2013], MNT_2013)
-    if "mnt2015" in quoi:
-        telecharger(URLS[MNT_2015], MNT_2015)
-    if "moorea" in quoi:
-        telecharger(URLS[MNT_MOOREA], MNT_MOOREA)
+    taches = [(telecharger, URLS[f], f) for cle, f in
+              (("mnt2015", MNT_2015), ("moorea", MNT_MOOREA), ("mnt2013", MNT_2013)) if cle in quoi]
     if "shom" in quoi:
-        shom("--pilote" not in sys.argv)
+        taches.append((shom, "--pilote" not in sys.argv))
     if "autres" in quoi:
         (BRUT / "autres").mkdir(exist_ok=True)
-        for nom, url in AUTRES.items():
-            telecharger(url, BRUT / "autres" / nom)
+        taches += [(telecharger, url, BRUT / "autres" / nom) for nom, url in AUTRES.items()]
     if "sentinel" in quoi:
-        sentinel()
+        taches.append((sentinel,))
     if "bati" in quoi:
-        couche("bati", SERVICE_BATI, BATI, CARRE_LONLAT if "--pilote" in sys.argv else None)
-    for nom, service in SERVICES.items():
-        if nom in quoi or "couches" in quoi:
-            couche(nom, service, COUCHES, TAHITI_MOOREA)
+        taches.append((couche, "bati", SERVICE_BATI, BATI, CARRE_LONLAT if "--pilote" in sys.argv else None))
+    noms = [n for n in SERVICES if n in quoi or "couches" in quoi]
+    if noms:                    # un seul fil : elles s'écrivent dans le même fichier
+        taches.append((lambda: [couche(n, SERVICES[n], COUCHES, TAHITI_MOOREA) for n in noms],))
+    with ThreadPoolExecutor(6) as ex:
+        faits = [ex.submit(*t) for t in taches]
+    for f in faits:
+        f.result()              # une erreur ne coupe pas les autres téléchargements, mais arrête la chaîne
