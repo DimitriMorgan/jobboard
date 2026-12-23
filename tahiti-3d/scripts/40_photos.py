@@ -44,8 +44,9 @@ REPERES = {
     "Gare maritime": r"^Gare Maritime$",
     "Centre Vaima": r"^Centre Vaima$",
     "Présidence": r"^Présidence de la Polyn",
-    # Même emprise : « Assemblée » dans la BD carto, « Tetuna'e » dans OSM. À trancher sur place.
-    "Assemblée / Tetuna'e": r"^Bâtiment Tetuna",
+    # OSM nomme « Tetuna'e » l'hémicycle de l'Assemblée ; voir docs/audit.md, section 3.
+    "Assemblée (hémicycle)": r"^Bâtiment Tetuna",
+    "Immeuble Tetuna'e (probable)": (227351, 8058613),
     "Haut-commissariat": r"^Haut-Commissariat$",
     "Temple de Paofai (Siloama)": r"^Temple Siloama",
     "Maison de la culture": r"^Te Fare Tauhiti Nui",

@@ -34,6 +34,7 @@ Sous Windows, remplacer `.venv/bin/` par `.venv\Scripts\`.
 | 2 | `python scripts/02_openstreetmap.py` | `overture.gpkg` (OpenStreetMap, ODbL, à garder à part) |
 | 3 | `python scripts/05_shom_vers_laz.py` | Points LiDAR en LAZ, triés en sol et sursol |
 | 4 | `python scripts/10_audit_relief.py` puis `11_audit_relief_complement.py` | `docs/rapports/relief*` |
+| 4 bis | `python scripts/12_audit_fond_marin.py` | `docs/rapports/fond_marin.json` |
 | 5 | `python scripts/20_audit_batiments.py` | `docs/rapports/batiments*`, `echantillon_100.csv` (3 minutes, 4 Go de mémoire) |
 | 6 | `python scripts/40_photos.py` | `refs/index.csv`, images de référence, `docs/couverture-photo.md` |
 

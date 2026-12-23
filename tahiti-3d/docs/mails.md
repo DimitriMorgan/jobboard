@@ -130,4 +130,7 @@ Photos protégées repérées (lien et auteur seulement, rien n'a été téléch
 
 - **DINAMIS** (images Pléiades) : seulement si la DAF renvoie vers eux. Texte dans [`recherche/imagerie.md`](recherche/imagerie.md), section 6.
 - **ISPF** : matériaux des murs et des toits par quartier. Voir [`recherche/bati.md`](recherche/bati.md).
+- **SHOM** : question technique, sans urgence. « Dans le MNT topo-bathymétrique côtier de Tahiti à 20 m (versions NM et PBMA), les fonds
+  ressortent environ 1 m plus haut que les points du LiDAR Tahiti SAU 2015, de 0 à −40 m, alors que la partie terrestre coïncide. Quelle
+  conversion verticale a été appliquée aux sondes et au LiDAR ? »
 - **DIREN** : carte de végétation. Voir [`recherche/vegetation.md`](recherche/vegetation.md).

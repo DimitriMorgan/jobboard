@@ -1,0 +1,74 @@
+{
+ "sol émergé": {
+  "relief_du_pays_moins_points": {
+   "n": 2126818,
+   "mediane": 0.01,
+   "nmad": 0.06
+  },
+  "mnt_cotier_moins_points": {
+   "n": 2126821,
+   "mediane": -0.06,
+   "nmad": 0.76
+  }
+ },
+ "fond de -0.5 à -2 m": {
+  "relief_du_pays_moins_points": {
+   "n": 487955,
+   "mediane": 0.03,
+   "nmad": 0.12
+  },
+  "mnt_cotier_moins_points": {
+   "n": 496312,
+   "mediane": 1.16,
+   "nmad": 0.34
+  }
+ },
+ "fond de -2 à -5 m": {
+  "relief_du_pays_moins_points": {
+   "n": 253635,
+   "mediane": 0.0,
+   "nmad": 0.13
+  },
+  "mnt_cotier_moins_points": {
+   "n": 253645,
+   "mediane": 1.07,
+   "nmad": 0.66
+  }
+ },
+ "fond de -5 à -10 m": {
+  "relief_du_pays_moins_points": {
+   "n": 123125,
+   "mediane": 0.02,
+   "nmad": 0.15
+  },
+  "mnt_cotier_moins_points": {
+   "n": 123125,
+   "mediane": 1.22,
+   "nmad": 1.08
+  }
+ },
+ "fond de -10 à -20 m": {
+  "relief_du_pays_moins_points": {
+   "n": 8700,
+   "mediane": 0.03,
+   "nmad": 0.15
+  },
+  "mnt_cotier_moins_points": {
+   "n": 8700,
+   "mediane": 1.19,
+   "nmad": 1.64
+  }
+ },
+ "fond de -20 à -40 m": {
+  "relief_du_pays_moins_points": {
+   "n": 7976,
+   "mediane": 0.01,
+   "nmad": 0.07
+  },
+  "mnt_cotier_moins_points": {
+   "n": 7976,
+   "mediane": 1.05,
+   "nmad": 0.59
+  }
+ }
+}

@@ -84,7 +84,11 @@ J'ai testé une reconstruction par les courbes de niveau, talus et points cotés
 - Dans le pilote, le LiDAR couvre 79 % de la mer vue par le MNT côtier, qui comble le reste.
 - **Piège trouvé :** le MNT côtier (version « niveau moyen ») est aligné sur le LiDAR à terre (écart médian 0,01 m), mais ses
   fonds sont **1,02 m trop hauts**, de façon très régulière de 0 à −40 m (NMAD 0,12 à 0,24 m). Il faut lui retirer 1,02 m
-  sous l'eau, sinon une marche apparaît au raccord. La cause n'est pas documentée.
+  sous l'eau, sinon une marche apparaît au raccord.
+- **L'erreur est bien dans le MNT côtier.** Face aux points LiDAR bruts du SHOM, le relief du Pays tombe juste sous l'eau
+  (écart médian de 0,00 à 0,03 m), alors que le MNT côtier est trop haut de 1,05 à 1,22 m selon la profondeur, dans le pilote
+  ([`fond_marin.json`](rapports/fond_marin.json)). Ce n'est pas une confusion entre les deux versions du produit : celle calée sur les
+  plus basses mers ne diffère que de 0,2 m. L'origine exacte n'est pas documentée ; la question est à poser au SHOM.
 - **Niveau de l'eau :** dans le LiDAR, le sol émergé commence vers +0,1 à +0,4 m et les petits fonds s'arrêtent vers
   −0,1 à −0,3 m. Le plan d'eau est donc proche de **0 m NGPF, à 0,2 m près** (déduit). La marée ne dépasse pas une
   trentaine de centimètres.
@@ -175,7 +179,13 @@ Au-dessus du sol, en mètres. « Point haut » : 99,8ᵉ centile, à confirmer s
 - 75 bâtiments de la BD carto n'existaient pas encore au LiDAR de juin 2015.
 - OpenStreetMap ajoute **85 bâtiments de plus de 50 m²** absents de la BD carto (résidences Ateatea et Villa Stencer, New Mahana…).
 - À l'inverse, 197 bâtiments de plus de 50 m² de la BD carto manquent dans OSM : démolis, ou simplement pas saisis. À vérifier.
-- **Contradiction :** le grand bâtiment au toit conique du parc est « Assemblée » dans la BD carto et « Tetuna'e » dans OSM.
+- **« Assemblée » ou « Tetuna'e » : presque tranché.** Le grand bâtiment au toit conique du parc est « Assemblée » dans la BD carto et
+  « Tetuna'e » dans OSM. Tout indique que le nom d'OSM est mal placé, et que l'immeuble Tetuna'e est **celui d'en face**, « CCISM/Assemblée PF » :
+  - des extraits de moteur de recherche 📄 décrivent un immeuble de bureaux de six étages, rue du Docteur-Cassiau, en face de l'ancien site ;
+  - cette rue passe entre les deux bâtiments, et le point « Assemblée PF » de la BD carto, relevé sur le terrain, tombe dans celui d'en face ;
+  - au LiDAR, celui d'en face monte à 20 à 23 m, soit environ six niveaux, contre 8,5 à 10,6 m pour le toit conique.
+
+  Reste **probable** tant qu'aucune photo ne le confirme : les pages complètes ne sont pas accessibles d'ici.
 - **Le terminal de croisière Te Anuanua n'est dans aucune base.** Il faudra des plans ou des photos mesurées.
 
 ## 4. Imagerie

@@ -1,5 +1,14 @@
 # Journal
 
+## 2026-12-23 : phase 0, deux points ouverts refermés
+
+Feu vert pour la phase 1 : **« pas encore »** (réponse de l'utilisateur). Travail limité à ce qui restait ouvert dans l'audit.
+- **Fond marin :** le décalage de 1,02 m vient du MNT côtier, pas du relief du Pays. Vérifié sur les points LiDAR bruts
+  (`scripts/12_audit_fond_marin.py`). La correction prévue est donc la bonne.
+- **Tetuna'e :** OSM semble avoir placé ce nom sur l'hémicycle. L'immeuble serait celui d'en face, « CCISM/Assemblée PF ».
+- **Images Commons :** toujours refusées depuis le cloud (attente de 600 s demandée). À faire depuis le PC.
+- **PC :** aucun ordinateur connecté à la session, diagnostic toujours attendu.
+
 ## 2026-12-22 : phase 0 terminée, en attente du feu vert
 
 **Contexte réel.** La session tourne dans un conteneur Linux dans le cloud, sans accès au PC Windows ni à Unreal, et sur le dépôt
@@ -36,8 +45,8 @@
 - Couleurs de la ville : dépend de la réponse de la DAF.
 - Intérieur de la ville : 96 % des bâtiments sans photo libre.
 - Terminal Te Anuanua et quai au long cours : absents de toutes les bases.
-- « Assemblée » ou « Tetuna'e » : les deux bases se contredisent.
-- Origine du décalage de 1,02 m du MNT côtier SHOM : inconnue.
+- Immeuble Tetuna'e : très probablement en face de l'hémicycle, à confirmer par une photo (voir ci-dessus).
+- Origine du décalage du MNT côtier SHOM : erreur localisée et corrigeable, cause à demander au SHOM (message 7 de `mails.md`).
 - `roofer` (reconstruction des toits) : pas encore testé.
 
 **Prochaine étape.** Attendre le feu vert, le diagnostic du PC et le choix du dépôt. Puis phase 1, dans l'ordre : test du terrain sur 1 km²,

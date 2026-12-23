@@ -37,7 +37,8 @@ Coin sud-ouest du carré en EPSG:3297. Lecture : photos trouvées, puis bâtimen
 | Gare maritime | 0 | – | – | 3 | – |
 | Centre Vaima | 25 | 34 | N O | 15 | 2019 |
 | Présidence | 0 | – | – | 0 | – |
-| Assemblée / Tetuna'e | 0 | – | – | 1 | – |
+| Assemblée (hémicycle) | 0 | – | – | 1 | – |
+| Immeuble Tetuna'e (probable) | 0 | – | – | 0 | – |
 | Haut-commissariat | 0 | – | – | 0 | – |
 | Temple de Paofai (Siloama) | 31 | 29 | N O | 0 | 2019 |
 | Maison de la culture | 12 | 11 | E S | 2 | 2019 |
@@ -98,7 +99,7 @@ Deux heures couvrent une dizaine de kilomètres, soit plus que toutes les photos
 | Centre Vaima | Côtés sud et est, patios | 4 façades ; 4 angles ; plaza ; chaque patio et escalier | 60 |
 | **Terminal de croisière Te Anuanua** | **Tout : absent de la BD carto, d'OSM et du LiDAR** | 4 façades ; toit depuis un navire ou un point haut ; longueur et hauteur mesurées | 30 |
 | Présidence, Haut-commissariat | Façades | Depuis la voie publique seulement, sans filmer les accès gardés | 12 chacun |
-| Assemblée et immeuble Tetuna'e | Limite entre les deux (les deux bases se contredisent) | Façades publiques ; 4 angles ; toit conique de l'hémicycle | 25 |
+| Assemblée (hémicycle), et immeuble Tetuna'e | Confirmer que Tetuna'e est l'immeuble d'en face, rue du Docteur-Cassiau : photographier l'enseigne | Façades publiques ; 4 angles de chacun ; toit conique de l'hémicycle | 25 |
 | Temple de Paofai | Côtés est et sud | Le nord-ouest est déjà bien couvert | 15 |
 | Maison de la culture, Grand Théâtre | Façade côté lagon | 4 côtés | 20 |
 | Front de mer | Vue d'ensemble | Panorama continu depuis un bateau ou une digue, à trois heures différentes | 3 panoramas |
