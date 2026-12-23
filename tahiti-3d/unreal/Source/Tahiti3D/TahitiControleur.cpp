@@ -371,6 +371,12 @@ void ATahitiControleur::Clavier(float Duree)
 	}
 }
 
+bool ATahitiControleur::AuSec(const FVector& Sens) const
+{
+	double Altitude;
+	return Sol(GetPawn()->GetActorLocation() + Sens.GetSafeNormal() * 60, Altitude) && Altitude > GueMax;
+}
+
 void ATahitiControleur::Marcher(double Avant, double Cote, bool bCourir)
 {
 	ATahitiPersonnage* C = Corps();
@@ -382,11 +388,9 @@ void ATahitiControleur::Marcher(double Avant, double Cote, bool bCourir)
 		return;
 	}
 	// Arrêt au bord des quais et avant l'eau profonde, en longeant si possible.
-	const FVector P = C->GetActorLocation();
 	for (const FVector& S : {Sens, FVector(Sens.X, 0, 0), FVector(0, Sens.Y, 0)})
 	{
-		double Altitude;
-		if (!S.IsNearlyZero() && Sol(P + S.GetSafeNormal() * 60, Altitude) && Altitude > GueMax)
+		if (!S.IsNearlyZero() && AuSec(S))
 		{
 			C->AddMovementInput(S);
 			return;

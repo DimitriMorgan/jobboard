@@ -1,5 +1,44 @@
 # Journal
 
+## Phase 1, seconde moitié : l'application, sur le PC (23/12/2026)
+
+**Fait.**
+- PC vérifié, Unreal 5.9 et outils C++ installés sur `G:`, données recalculées : résultats identiques à ceux du cloud.
+- Projet Unreal (`unreal/`) et ses scripts (60 à 63). Le code compile.
+- Test du terrain sur 1 km², dans l'éditeur, 10 000 rayons verticaux : Unreal n'ajoute aucune erreur mesurable (moins de 0,001 cm).
+  Écart total au relief d'origine : 2,8 cm de RMSE hors parois, soit la simplification du maillage déjà publiée. Aucun trou, coutures comprises.
+  Axes est et nord dans le bon sens.
+- Premier .exe, 1 km² : 1 000 altitudes sur 1 000 conformes, 573 toits sur 575 retrouvés, 39 marches sans une chute. Les deux toits manqués : un toit
+  défectueux (BD98265) et deux bâtiments que la BD carto dessine l'un sur l'autre (BD42582, BD109486).
+
+**Consigne de l'utilisateur.** Le clic ne sert que si l'on sait ce qu'est le bâtiment, ou à quoi il sert. Il remplace la fiche prévue par le brief
+(altitude, hauteur, source).
+
+**Décisions.**
+| Sujet | Choix | Pourquoi |
+|---|---|---|
+| Moteur | Unreal 5.9, au lieu de la 5.8 | C'est elle qui a été installée. DLSS et Cesium, raisons d'attendre, ne servent pas en phase 1 |
+| Terrain | Tuiles de maillage Nanite, retenues | Exactes. Le Landscape n'a pas été essayé en comparaison |
+| World Partition | Pas utilisé | 4 km de côté tiennent en mémoire. À revoir pour l'île entière |
+| Nom et usage | BD carto seule : 1 068 bâtiments sur 9 131, plus 16 d'OpenStreetMap | Source officielle, rattachée au bâtiment |
+| Commerces d'Overture (2 253) | Écartés | 43 % à moins de 15 m du bon endroit, 70 % pour les plus sûrs |
+| Eau et couleur des murs | Provisoires, génériques | Rien de mesuré n'est encore branché. Dit dans le panneau « Sources » pour les murs |
+
+**Essais ratés, et ce qu'ils ont appris.**
+- Réglages posés un par un à l'import : Unreal reconstruisait chaque tuile plusieurs fois, champ de distance compris (10 à 20 s). Tout se pose
+  maintenant d'un coup.
+- Vider `/Game/Tahiti` depuis l'éditeur : il recharge et recompile tout avant de supprimer. Le dossier est effacé avant de le lancer.
+- Rayons tirés juste après l'ouverture de la carte : aucun ne touche, les maillages se préparent en arrière-plan.
+- Premier contrôle dans l'éditeur arrêté au bout de 15 minutes : il compilait encore ses shaders. Il se fait désormais sur le .exe.
+- Sol presque blanc dans le premier .exe : sa texture était l'aperçu web, éclairci pour l'écran, alors qu'Unreal ajoute son propre soleil. Elle vient
+  maintenant de la lumière réfléchie mesurée par Sentinel-2, sans retouche.
+- Marches de quelques mètres sans bâtiment devant : le départ tiré au hasard tombait dans le port, le marcheur partait du quai et s'arrêtait au bord.
+  Le contrôle note désormais ce qui arrête chaque marche.
+- Rejeter tout toit dont un pan touche le sol : la règle aurait effacé celui de la Présidence et du Haut-Commissariat. Abandonnée.
+
+**Défaut connu.** Six petits bâtiments sans nom ont un toit reconstruit qui plonge dans le sol sur plus d'un quart de leur surface (BD56818, BD73262,
+BD98265, BD81289, BD123268, BD73415).
+
 ## Phase 1, première moitié : les données (23/12/2026)
 
 **Feu vert** donné par l'utilisateur le 23/12/2026. Portée de cette session : tout ce qui se fait sans le PC.

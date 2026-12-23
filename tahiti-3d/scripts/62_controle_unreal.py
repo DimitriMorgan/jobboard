@@ -3,7 +3,7 @@
 - Altitude : un rayon vertical, comme au clic, comparé à la tuile importée (ce qu'Unreal ajoute comme erreur)
   et au relief d'origine (erreur totale, simplification du maillage comprise : 3 cm, voir docs/precision.md).
 - Clic : un rayon au milieu de chaque toit doit retrouver le bon bâtiment.
-- Marche : 40 départs, 12 s de course tout droit ; ni chute sous le terrain, ni blocage.
+- Marche : 40 départs, jusqu'à 12 s de course tout droit ; ni chute sous le terrain, ni arrêt sans obstacle.
 Usage : python scripts/62_controle_unreal.py <Tahiti3D.exe | projet> [--essai] [--images]
   --essai  : seulement le km² du test de terrain
   --images : mesure les images par seconde et photographie chaque vue, au lieu de contrôler la géométrie
@@ -12,6 +12,7 @@ Sorties : docs/rapports/controle_unreal.json ou images_seconde.json ; images dan
 import json
 import subprocess
 import sys
+from collections import Counter
 
 import geopandas as gpd
 import numpy as np
@@ -33,7 +34,7 @@ def lancer(cible, option, delai):
     from importlib import import_module
     base = [str(import_module("63_construire").moteur() / "Binaries" / "Win64" / "UnrealEditor.exe"), str(PROJET), "-game"] if cible == "projet" else [cible]
     subprocess.run([*base, f"-{option}={SORTIE.as_posix()}", "-windowed", "-ResX=2560", "-ResY=1440", "-ForceRes", "-nosplash", "-unattended"],
-                   timeout=delai, check=False)
+                   timeout=3600 if cible == "projet" else delai, check=False)      # la première fois, l'éditeur compile tous ses shaders
 
 
 def lire(nom):
@@ -90,6 +91,7 @@ def geometrie(cible, essai):
     bilan["clic"] = {"batiments": len(toits), "retrouves": len(toits) - len(faux), "autres": faux[:40]}
     w = [x for x in r["marches"] if x]
     bilan["marche"] = {"departs": len(w), "sans_place_libre": DEPARTS - len(w), "chutes": int(sum(x[2] for x in w)),
+                       "arrets": dict(Counter(x[3] for x in w)), "arrets_inconnus": [x for x in w if x[3] == "inconnu"],
                        "plus_bas_sous_le_sol_m": round(min((x[1] for x in w), default=0), 2),
                        "distance_m_centiles_10_50_90": [round(float(q), 1) for q in np.percentile([x[0] for x in w], [10, 50, 90])] if w else None}
     (RAPPORTS / "controle_unreal.json").write_text(json.dumps(bilan, indent=1, ensure_ascii=False), encoding="utf-8")

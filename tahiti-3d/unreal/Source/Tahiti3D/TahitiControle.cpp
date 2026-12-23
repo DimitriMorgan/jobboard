@@ -1,5 +1,6 @@
 #include "TahitiControle.h"
 
+#include "Components/CapsuleComponent.h"
 #include "DynamicRHI.h"
 #include "Engine/World.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -19,6 +20,7 @@ namespace
 {
 	constexpr double Chauffe = 6, Releve = 8;	// s par vue : le temps que les textures et l'éclairage se posent, puis la mesure
 	constexpr double Promenade = 12;			// s par départ de marche
+	constexpr double Arret = 1.5;				// s sans avancer : la marche est finie
 
 	TSharedPtr<FJsonValue> Nombre(double V)
 	{
@@ -133,7 +135,27 @@ void ATahitiControle::Geometrie()
 	}
 }
 
-/** Pour chaque départ [est, nord, cap] : se poser, marcher tout droit en courant, noter la distance et le pire écart au sol. */
+/** Ce qui arrête le marcheur devant lui. « inconnu » serait un défaut du terrain ou de la collision. */
+FString ATahitiControle::Obstacle() const
+{
+	const ATahitiPersonnage* C = Controleur->GetPawn<ATahitiPersonnage>();
+	const FVector Sens = FRotator(0, Controleur->GetControlRotation().Yaw, 0).Vector();
+	if (!Controleur->AuSec(Sens))
+	{
+		return TEXT("eau");
+	}
+	// Au-dessus de ce qui s'enjambe
+	const FVector P = C->GetActorLocation() + FVector(0, 0, C->GetCharacterMovement()->MaxStepHeight);
+	FCollisionQueryParams Reglages(SCENE_QUERY_STAT(TahitiObstacle), false, C);
+	FHitResult Impact;
+	if (GetWorld()->SweepSingleByChannel(Impact, P, P + Sens * 60, FQuat::Identity, ECC_Pawn, C->GetCapsuleComponent()->GetCollisionShape(), Reglages) && Impact.GetActor())
+	{
+		return Impact.GetActor()->ActorHasTag(TEXT("Bati")) ? TEXT("batiment") : TEXT("pente");
+	}
+	return TEXT("inconnu");
+}
+
+/** Pour chaque départ [est, nord, cap] : se poser, courir tout droit, noter [distance, pire écart au sol, chutes, fin, est, nord]. */
 void ATahitiControle::Marche(float Duree)
 {
 	const TArray<TSharedPtr<FJsonValue>>* Departs;
@@ -160,7 +182,7 @@ void ATahitiControle::Marche(float Duree)
 		C->GetCharacterMovement()->SetMovementMode(MOVE_Walking);
 		Controleur->SetControlRotation(FRotator(0, D[2]->AsNumber(), 0));
 		Depart = Oeil;
-		PlusBas = 0;
+		PlusBas = Immobile = 0;
 		ChutesAvant = Controleur->Chutes;
 		bPlace = true;
 	}
@@ -178,10 +200,13 @@ void ATahitiControle::Marche(float Duree)
 		++Controleur->Chutes;
 	}
 	Controleur->Marcher(1, 0, true);
-	if (Temps >= Promenade || Controleur->Chutes > ChutesAvant)
+	Immobile = C->GetVelocity().Size2D() < 5 ? Immobile + Duree : 0;
+	if (Temps >= Promenade || Immobile >= Arret || Controleur->Chutes > ChutesAvant)
 	{
+		const FVector P = C->Oeil() / 100;
 		Lignes.Add(MakeShared<FJsonValueArray>(TArray<TSharedPtr<FJsonValue>>{
-			Nombre(FVector::Dist2D(Depart, C->Oeil()) / 100), Nombre(PlusBas / 100), Nombre(Controleur->Chutes - ChutesAvant)}));
+			Nombre(FVector::Dist2D(Depart, C->Oeil()) / 100), Nombre(PlusBas / 100), Nombre(Controleur->Chutes - ChutesAvant),
+			MakeShared<FJsonValueString>(Immobile >= Arret ? Obstacle() : TEXT("libre")), Nombre(Tahiti::OrigineEst + P.X), Nombre(Tahiti::OrigineNord - P.Y)}));
 		++Etape;
 		Temps = 0;
 		bPlace = false;

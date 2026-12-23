@@ -87,16 +87,26 @@ def batiments(prefixe, sortie, attributs):
     shutil.copy(PRODUITS / "unreal" / f"{prefixe}.json", SORTIE / attributs)
 
 
-def sol(nom, x0, y1, largeur, hauteur, pas):
-    """Sentinel-2 du 20/07/2025, couleurs naturelles éclaircies pour l'écran."""
+PHOTO_PILOTE = (CARRE_X0, CARRE_Y0 + CARRE, 1024, 1024, CARRE / 1024)
+PHOTO_HORIZON = (HORIZON_X0, HORIZON_Y0 + HORIZON_NY * PAS_H, 4096, 2048, HORIZON_NX * PAS_H / 4096)
+
+
+def photo(x0, y1, largeur, hauteur, pas):
+    """Rouge, vert, bleu de Sentinel-2 (20/07/2025), en dix-millièmes de lumière réfléchie par le sol."""
     r = []
-    for b, noir in (("B04", 0), ("B03", 30), ("B02", 120)):
+    for b in ("B04", "B03", "B02"):
         with rasterio.open(BRUT / "sentinel2_20250720" / f"{b}.tif") as s:
             a = np.zeros((hauteur, largeur), "f4")
             reproject(rasterio.band(s, 1), a, dst_transform=from_origin(x0, y1, pas, pas), dst_crs=CRS_TRAVAIL,
                       resampling=Resampling.cubic if pas <= 10 else Resampling.average)
-        r.append(np.sqrt(np.clip((a - noir) / 2300, 0, 1)))
-    Image.fromarray((np.stack(r, -1) * 255).astype("u1")).save(SORTIE / nom, quality=86)
+        r.append(a)
+    return np.stack(r, -1)
+
+
+def sol(nom, cadre):
+    """Couleurs naturelles éclaircies pour l'écran."""
+    r = np.sqrt(np.clip((photo(*cadre) - (0, 30, 120)) / 2300, 0, 1))
+    Image.fromarray((r * 255).astype("u1")).save(SORTIE / nom, quality=86)
 
 
 if __name__ == "__main__":
@@ -104,8 +114,8 @@ if __name__ == "__main__":
     batiments("batiments", "batiments.bin", "attributs.json")
     batiments("batiments_osm", "batiments_osm.bin", "attributs_osm.json")
     terrain()
-    sol("sol_pilote.jpg", CARRE_X0, CARRE_Y0 + CARRE, 1024, 1024, CARRE / 1024)
-    sol("sol_horizon.jpg", HORIZON_X0, HORIZON_Y0 + HORIZON_NY * PAS_H, 4096, 2048, HORIZON_NX * PAS_H / 4096)
+    sol("sol_pilote.jpg", PHOTO_PILOTE)
+    sol("sol_horizon.jpg", PHOTO_HORIZON)
     (SORTIE / "scene.json").write_text(json.dumps({"origine": ORIGINE, "carre": [CARRE_X0, CARRE_Y0, CARRE], "pas": [PAS_XY, PAS_Z],
         "horizon": [HORIZON_X0, HORIZON_Y0, HORIZON_NX * PAS_H, HORIZON_NY * PAS_H], "pas_horizon": [PAS_XY_H, PAS_Z_H]}), encoding="utf-8")
     octets = sum(f.stat().st_size for f in SORTIE.iterdir() if f.name != "index.html")

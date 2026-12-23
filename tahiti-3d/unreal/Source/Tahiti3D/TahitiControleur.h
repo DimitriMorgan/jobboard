@@ -54,6 +54,8 @@ public:
 	bool Trottoir(const FVector& P, FVector& Oeil) const;
 	/** Avance du piéton, de -1 à 1 sur chaque axe. */
 	void Marcher(double Avant, double Cote, bool bCourir);
+	/** Faux si un pas dans ce sens mène au bas d'un quai ou en eau profonde. */
+	bool AuSec(const FVector& Sens) const;
 
 	/** Chutes sous le terrain rattrapées depuis le départ. Doit rester à zéro. */
 	int32 Chutes = 0;

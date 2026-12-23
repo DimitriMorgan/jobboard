@@ -5,6 +5,7 @@
 Usage : python scripts/60_preparer_unreal.py
 """
 import shutil
+from importlib import import_module
 
 import numpy as np
 from PIL import Image
@@ -32,13 +33,21 @@ def mer():
         "uv": p[:, :2] / 1000}])
 
 
+def photo_du_sol(nom, cadre):
+    """Lumière réellement réfléchie par le sol, sans retouche : c'est Unreal qui éclaire."""
+    r = np.clip(import_module("50_apercu_web").photo(*cadre) / 10000, 0, 1)
+    s = np.where(r <= .0031308, r * 12.92, 1.055 * r ** (1 / 2.4) - .055)       # codage sRGB du PNG
+    Image.fromarray((s * 255).round().astype("u1")).save(TRAVAIL_UE / nom)
+
+
 def main():
     shutil.rmtree(DONNEES_UE, ignore_errors=True)
     DONNEES_UE.mkdir(parents=True)
     for f in ("usages.json", "usages_osm.json"):
         shutil.copy(TRAVAIL_UE / f, DONNEES_UE / f)
-    for nom in ("sol_pilote", "sol_horizon"):
-        Image.open(PRODUITS / "apercu" / f"{nom}.jpg").save(TRAVAIL_UE / f"{nom}.png")
+    apercu = import_module("50_apercu_web")
+    photo_du_sol("sol_pilote.png", apercu.PHOTO_PILOTE)
+    photo_du_sol("sol_horizon.png", apercu.PHOTO_HORIZON)
     mer()
     print(f"{sum(f.stat().st_size for f in DONNEES_UE.iterdir()) / 1e6:.1f} Mo dans {DONNEES_UE}")
 

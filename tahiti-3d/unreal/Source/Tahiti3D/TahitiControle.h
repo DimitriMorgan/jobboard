@@ -23,6 +23,7 @@ public:
 private:
 	void Geometrie();
 	void Marche(float Duree);
+	FString Obstacle() const;
 	void Images(float Duree);
 	void Finir(const TCHAR* Fichier);
 
@@ -37,6 +38,6 @@ private:
 	TArray<TSharedPtr<class FJsonValue>> Lignes;
 	TArray<float> Total, GPU, Jeu, Rendu;		// ms
 	FVector Depart = FVector::ZeroVector;
-	double PlusBas = 0;
+	double PlusBas = 0, Immobile = 0;
 	int32 ChutesAvant = 0;
 };
