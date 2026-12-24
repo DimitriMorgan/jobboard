@@ -5,11 +5,13 @@
 #include "Rendering/DrawElements.h"
 #include "Styling/CoreStyle.h"
 #include "Styling/SlateTypes.h"
+#include "TahitiCiel.h"
 #include "TahitiControleur.h"
 #include "Widgets/Images/SImage.h"
 #include "Widgets/Input/SButton.h"
 #include "Widgets/Input/SCheckBox.h"
 #include "Widgets/Input/SMenuAnchor.h"
+#include "Widgets/Input/SSlider.h"
 #include "Widgets/Layout/SBorder.h"
 #include "Widgets/Layout/SBox.h"
 #include "Widgets/Layout/SScrollBox.h"
@@ -57,6 +59,15 @@ namespace
 			.SetCheckedPressedImage(FSlateRoundedBoxBrush(Fort, 8.f))
 			.SetForegroundColor(Encre).SetHoveredForegroundColor(Encre).SetPressedForegroundColor(Encre)
 			.SetCheckedForegroundColor(Fond).SetCheckedHoveredForegroundColor(Fond).SetCheckedPressedForegroundColor(Fond);
+		return &S;
+	}
+
+	const FSliderStyle* Glissiere()
+	{
+		static const FSliderStyle S = FSliderStyle()
+			.SetNormalBarImage(FSlateRoundedBoxBrush(Survol, 2.f)).SetHoveredBarImage(FSlateRoundedBoxBrush(Survol, 2.f))
+			.SetNormalThumbImage(FSlateRoundedBoxBrush(Fort, 9.f, FVector2f(18, 18))).SetHoveredThumbImage(FSlateRoundedBoxBrush(Fort, 9.f, FVector2f(18, 18)))
+			.SetBarThickness(4.f);
 		return &S;
 	}
 
@@ -182,6 +193,17 @@ TSharedRef<SWidget> STahitiInterface::Commandes()
 			.IsChecked_Lambda([this] { return Controleur.IsValid() && Controleur->ProvenanceVisible() ? ECheckBoxState::Checked : ECheckBoxState::Unchecked; })
 			.OnCheckStateChanged_Lambda([this](ECheckBoxState E) { if (Controleur.IsValid()) { Controleur->MontrerProvenance(E == ECheckBoxState::Checked); } })
 			[SNew(STextBlock).Font(Police(13)).ColorAndOpacity(FSlateColor::UseForeground()).Text(FText::FromString(TEXT("Provenance")))]]
+		+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(20, 0, 10, 0)
+		[SNew(SBox).WidthOverride(52)[SNew(STextBlock).Font(Police(13)).ColorAndOpacity(Encre).Text_Lambda([this]
+			{
+				const ATahitiCiel* C = Controleur.IsValid() ? Controleur->Ciel() : nullptr;
+				const int32 Minutes = C ? FMath::RoundToInt(C->Heure() * 4) * 15 % 1440 : 0;
+				return FText::FromString(FString::Printf(TEXT("%d h %02d"), Minutes / 60, Minutes % 60));
+			})]]
+		+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0, 0, 16, 0)
+		[SNew(SBox).WidthOverride(180).HeightOverride(36)[SNew(SSlider).Style(Glissiere()).IsFocusable(false)
+			.Value_Lambda([this] { const ATahitiCiel* C = Controleur.IsValid() ? Controleur->Ciel() : nullptr; return C ? C->Heure() / 24 : 0.; })
+			.OnValueChanged_Lambda([this](float V) { if (ATahitiCiel* C = Controleur.IsValid() ? Controleur->Ciel() : nullptr) { C->Regler(V * 24); } })]]
 		+ SHorizontalBox::Slot().AutoWidth().Padding(4, 0, 0, 0)
 		[Commande(FText::FromString(TEXT("Sources")), [this] { bSources = true; })]
 		+ SHorizontalBox::Slot().AutoWidth().Padding(4, 0, 0, 0)
@@ -262,7 +284,9 @@ TSharedRef<SWidget> STahitiInterface::Sources()
 		TEXT("Intérieur de Moorea : Copernicus GLO-30, © DLR 2010-2014 et © Airbus Defence and Space GmbH 2014-2018, fourni par l’Union européenne et l’ESA dans le cadre de Copernicus ; tous droits réservés."),
 		TEXT("Contours, hauteur de gouttière, noms et usages des bâtiments : BD carto de la Polynésie française, édition 2020, CC BY. Un commerce a pu changer depuis."),
 		TEXT("Quelques bâtiments ajoutés : © contributeurs OpenStreetMap, ODbL, via Overture Maps."),
-		TEXT("Couleur du sol et des toits : données Copernicus Sentinel modifiées, 20 juillet 2025. Celle des murs est neutre, faute de donnée."),
+		TEXT("Couleur du sol et des toits : données Copernicus Sentinel modifiées, 20 juillet 2025."),
+		TEXT("Façades, arbres, véhicules, bateaux, mobilier et éclairage : modèles faits pour ce projet. Leur place vient du laser de 2015 ou de la BD carto quand elle est connue, le reste est déduit. La vue Provenance les retire."),
+		TEXT("Grain du sol et des murs : Poly Haven, CC0."),
 		TEXT("Altitudes en mètres, système NGPF. Plan RGPF / UTM 6 Sud."),
 		TEXT("Unreal® Engine, © 1998-2026 Epic Games, Inc. Tous droits réservés. Unreal est une marque d’Epic Games, Inc."),
 	};

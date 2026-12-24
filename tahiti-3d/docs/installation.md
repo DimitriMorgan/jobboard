@@ -121,17 +121,17 @@ G:\Tahiti3D\venv\Scripts\python scripts\63_construire.py exe
 ```
 
 Durées sur le PC, le 23/12/2026 : 2 minutes pour compiler, 26 pour importer les 529 tuiles, 40 pour le premier .exe, dont l'essentiel à préparer
-les shaders, gardés ensuite dans le cache : 2 à 10 minutes pour les suivants. Pour ne refaire que la photo du sol, la mer et la lumière, en moins d'une minute : `63_construire.py importer --decor`.
+les shaders, gardés ensuite dans le cache : 2 à 10 minutes pour les suivants (3,5 minutes et 1,6 Go pour celui de la phase 2). Pour ne refaire que la photo du sol, la mer et la lumière, en quelques minutes : `63_construire.py importer --etapes=sol,mer,ciel`.
 
 **Avant chaque publication**, vérifier que `unreal/Config/DefaultEngine.ini` ne contient pas de ligne `SecurityToken` : le module Android d'Unreal
 en écrit une tout seul. Il est désactivé dans le projet.
 
-Le .exe sort dans `G:\Tahiti3D\ue\phase1`, les journaux dans `G:\Tahiti3D\ue\journaux`.
+Le .exe sort dans `G:\Tahiti3D\ue\phase2`, les journaux dans `G:\Tahiti3D\ue\journaux`.
 
 ### 6. Continuer avec Claude Code sur le PC
 
-La phase 1 a besoin de l'éditeur Unreal, donc d'une session de Claude Code **sous Windows** : dans l'application Claude pour ordinateur, ouvrir
-le dossier `G:\Tahiti3D\depot\tahiti-3d`, puis demander « Continue la phase 1 ». Elle relira `CLAUDE.md` et le journal, et pourra lancer
+Le projet a besoin de l'éditeur Unreal, donc d'une session de Claude Code **sous Windows** : dans l'application Claude pour ordinateur, ouvrir
+le dossier `G:\Tahiti3D\depot\tahiti-3d`, puis demander « Reprends et continue ». Elle relira `CLAUDE.md` et le journal, et pourra lancer
 elle-même les étapes 2 et 4. Le branchement direct à l'éditeur (serveur MCP d'Epic) est décrit dans [`recherche/unreal.md`](recherche/unreal.md), section 3.3.
 
 ## Clés et comptes

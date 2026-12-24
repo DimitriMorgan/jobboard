@@ -12,6 +12,8 @@ TRAVAIL = DONNEES / "travail"
 RAPPORTS = RACINE / "docs" / "rapports"
 OVERTURE = TRAVAIL / "overture.gpkg"       # OpenStreetMap, licence ODbL : à garder dans une base séparée
 PRODUITS = DONNEES / "produits"             # sorties prêtes pour Unreal ou le web : GeoTIFF, GeoPackage, glTF
+# TAHITI_PROJET : une copie du projet Unreal, quand un programme garde les fichiers de l'original ouverts
+PROJET_UE = Path(os.environ.get("TAHITI_PROJET") or RACINE / "unreal")
 PHOTOS = DONNEES / "refs_auto" if os.name == "nt" else RACINE / "refs" / "auto"
 
 CRS_TRAVAIL = "EPSG:3297"      # RGPF / UTM 6S
@@ -36,6 +38,10 @@ SOURCES_RELIEF = {1: "LiDAR 2015", 2: "interpolé entre points LiDAR (sous un b�
 MNT_2015 = BRUT / "mnt-idv-tht-2015-0.tiff"
 MNT_2013 = BRUT / "mnt-idv-tht-2013-0.tiff"
 BATI = TRAVAIL / "bati.gpkg"
+# Villes voisines, de Faa'a à Mahina : leurs bâtiments ne servent qu'à peindre le sol lointain (42_couronne.py)
+BATI_COURONNE = TRAVAIL / "bati_couronne.gpkg"
+COURONNE = (219000, 8064000, 4096, 3072, 4)            # ouest, nord, colonnes, lignes, maille en m
+COURONNE_LONLAT = (-149.650, -17.612, -149.490, -17.495)
 LIDAR = TRAVAIL / "lidar"  # semis SHOM convertis en .laz : sol/ et sursol/
 SURSOL = LIDAR / "sursol"
 

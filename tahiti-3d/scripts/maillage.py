@@ -5,6 +5,8 @@ import struct
 import numba
 import numpy as np
 
+from commun import CARRE, CARRE_X0, CARRE_Y0, PRODUITS
+
 
 @numba.njit(parallel=True, cache=True)
 def erreurs(z, tol, forcer):
@@ -112,7 +114,7 @@ def vers_gltf(xyz):
 
 def ecrire_glb(chemin, parties, extras=None):
     """parties : liste de dicts nom, sommets (n x 3, repère glTF), triangles (m x 3), et au choix
-    normales, couleurs (n x 4, u1), uv (n x 2), couleur (base, 0 à 1), rugosite."""
+    normales, couleurs (n x 4, u1), uv, uv1, uv2 (n x 2), couleur (base, 0 à 1), rugosite."""
     blocs, vues, acces, prims, matieres = [], [], [], [], []
     taille = 0
 
@@ -142,6 +144,9 @@ def ecrire_glb(chemin, parties, extras=None):
             at["NORMAL"] = ajouter(p["normales"].astype("<f4"), 34962, "VEC3")
         if "uv" in p:
             at["TEXCOORD_0"] = ajouter(p["uv"].astype("<f4"), 34962, "VEC2")
+        for i, cle in enumerate(("uv1", "uv2"), 1):
+            if cle in p:
+                at[f"TEXCOORD_{i}"] = ajouter(p[cle].astype("<f4"), 34962, "VEC2")
         if "couleurs" in p:
             at["COLOR_0"] = ajouter(p["couleurs"].astype("u1"), 34962, "VEC4", normalise=True)
         t = p["triangles"].reshape(-1).astype("<u2" if len(s) < 65535 else "<u4")
@@ -198,3 +203,61 @@ def altitudes(points, t):
                     z = a[2] + u * (b[2] - a[2]) + v * (c[2] - a[2])
                     r[i] = z if np.isnan(r[i]) else max(r[i], z)
     return r
+
+
+@numba.njit(cache=True)                    # un seul coeur : on l'appelle pour des milliers de petites lignes
+def _altitudes_rangees(points, t, debut, rang, x0, y0, pas, nx, ny):
+    r = np.full(len(points), np.nan)
+    for i in range(len(points)):
+        x, y = points[i]
+        u, v = int((x - x0) // pas), int((y - y0) // pas)
+        if u < 0 or v < 0 or u >= nx or v >= ny:
+            continue
+        q = v * nx + u
+        for m in range(debut[q], debut[q + 1]):
+            a, b, c = t[rang[m]]
+            d = (b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1])
+            if abs(d) < 1e-12:
+                continue
+            f = ((x - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (y - a[1])) / d
+            g = ((b[0] - a[0]) * (y - a[1]) - (x - a[0]) * (b[1] - a[1])) / d
+            if f >= -1e-7 and g >= -1e-7 and f + g <= 1 + 1e-7:
+                z = a[2] + f * (b[2] - a[2]) + g * (c[2] - a[2])
+                r[i] = z if np.isnan(r[i]) else max(r[i], z)
+    return r
+
+
+@numba.njit(cache=True)
+def _ranger(bas, haut, nx, ny):
+    compte = np.zeros(nx * ny + 1, np.int64)
+    for k in range(len(bas)):
+        for v in range(bas[k, 1], haut[k, 1] + 1):
+            for u in range(bas[k, 0], haut[k, 0] + 1):
+                compte[v * nx + u + 1] += 1
+    debut = np.cumsum(compte)
+    libre, rang = debut.copy(), np.empty(debut[-1], np.int64)
+    for k in range(len(bas)):
+        for v in range(bas[k, 1], haut[k, 1] + 1):
+            for u in range(bas[k, 0], haut[k, 0] + 1):
+                rang[libre[v * nx + u]] = k
+                libre[v * nx + u] += 1
+    return debut, rang
+
+
+class Sol:
+    """Altitude exacte du terrain affiché, à l'endroit voulu : sol(n x 2, en est et nord) -> n altitudes. NaN hors du pilote."""
+    PAS = 8.
+
+    def __init__(self):
+        g = PRODUITS / "gltf"
+        t = []
+        for x in json.loads((g / "terrain.json").read_text(encoding="utf-8"))["tuiles"]:
+            if not x["fichier"].startswith("horizon"):
+                t.append(lire_glb(g / x["fichier"]) + np.array([x["est"], x["nord"], 0.]))
+        self.t = np.concatenate(t)
+        self.n = int(CARRE // self.PAS) + 1
+        case = lambda a: np.clip((a - (CARRE_X0, CARRE_Y0)) // self.PAS, 0, self.n - 1).astype(np.int64)
+        self.rangees = _ranger(case(self.t[:, :, :2].min(1)), case(self.t[:, :, :2].max(1)), self.n, self.n)
+
+    def __call__(self, p):
+        return _altitudes_rangees(np.asarray(p, "f8"), self.t, *self.rangees, CARRE_X0, CARRE_Y0, self.PAS, self.n, self.n)

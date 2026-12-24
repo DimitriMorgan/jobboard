@@ -6,7 +6,9 @@
 #include "Engine/StaticMeshActor.h"
 #include "EngineUtils.h"
 #include "GameFramework/CharacterMovementComponent.h"
+#include "TahitiCiel.h"
 #include "TahitiControleur.h"
+#include "TahitiHabillage.h"
 
 ATahitiModeJeu::ATahitiModeJeu()
 {
@@ -24,6 +26,8 @@ void ATahitiModeJeu::StartPlay()
 			It->GetStaticMeshComponent()->SetCollisionResponseToChannel(TAHITI_SOL, ECR_Block);
 		}
 	}
+	GetWorld()->SpawnActor<ATahitiHabillage>();
+	GetWorld()->SpawnActor<ATahitiCiel>();
 	Super::StartPlay();
 }
 

@@ -4,9 +4,10 @@
   et au relief d'origine (erreur totale, simplification du maillage comprise : 3 cm, voir docs/precision.md).
 - Clic : un rayon au milieu de chaque toit doit retrouver le bon bâtiment.
 - Marche : 40 départs, jusqu'à 12 s de course tout droit ; ni chute sous le terrain, ni arrêt sans obstacle.
-Usage : python scripts/62_controle_unreal.py <Tahiti3D.exe | projet> [--essai] [--images]
+Usage : python scripts/62_controle_unreal.py <Tahiti3D.exe | projet> [--essai | --images | --vues[=nom,nom]]
   --essai  : seulement le km² du test de terrain
   --images : mesure les images par seconde et photographie chaque vue, au lieu de contrôler la géométrie
+  --vues   : photographie les vues de docs/vues.json (toutes, ou celles nommées), et les réunit dans une planche
 Sorties : docs/rapports/controle_unreal.json ou images_seconde.json ; images dans data/produits/unreal/
 """
 import json
@@ -17,28 +18,29 @@ from collections import Counter
 import geopandas as gpd
 import numpy as np
 import rasterio
+from PIL import Image
 from scipy.ndimage import map_coordinates
 
 import maillage
-from commun import CARRE, CARRE_X0, CARRE_Y0, ORIGINE, PRODUITS, RACINE, RAPPORTS
+from commun import CARRE, CARRE_X0, CARRE_Y0, ORIGINE, PRODUITS, PROJET_UE, RACINE, RAPPORTS
 
 ESSAI_BOITE = (226600, 8058900, 227700, 8060000)     # comme dans 61_importer_unreal.py
 POINTS, DEPARTS = 1000, 40
 SEUIL_RMSE, SEUIL_MAX = .02, .10    # m, erreur admise d'Unreal (docs/recherche/unreal.md, section 4.6)
 SORTIE = PRODUITS / "unreal"
-PROJET = RACINE / "unreal" / "Tahiti3D.uproject"
+PROJET = PROJET_UE / "Tahiti3D.uproject"
 
 
-def lancer(cible, option, delai):
+def lancer(cible, option, delai, *plus, dossier=SORTIE):
     """L'application écrit son résultat puis se ferme seule."""
     from importlib import import_module
     base = [str(import_module("63_construire").moteur() / "Binaries" / "Win64" / "UnrealEditor.exe"), str(PROJET), "-game"] if cible == "projet" else [cible]
-    subprocess.run([*base, f"-{option}={SORTIE.as_posix()}", "-windowed", "-ResX=2560", "-ResY=1440", "-ForceRes", "-nosplash", "-unattended"],
+    subprocess.run([*base, f"-{option}={dossier.as_posix()}", *plus, "-windowed", "-ResX=2560", "-ResY=1440", "-ForceRes", "-nosplash", "-unattended"],
                    timeout=3600 if cible == "projet" else delai, check=False)      # la première fois, l'éditeur compile tous ses shaders
 
 
-def lire(nom):
-    return json.loads((SORTIE / nom).read_text(encoding="utf-8-sig"))
+def lire(nom, dossier=SORTIE):
+    return json.loads((dossier / nom).read_text(encoding="utf-8-sig"))
 
 
 def sol_des_tuiles(p):
@@ -103,13 +105,39 @@ def images(cible):
     lancer(cible, "Mesure", 600)
     r = lire("mesure.json") | {"cible": "projet" if cible == "projet" else "exe"}
     (RAPPORTS / "images_seconde.json").write_text(json.dumps(r, indent=1, ensure_ascii=False), encoding="utf-8")
+    dire_vues(r)
+
+
+def dire_vues(r):
     print(f"{r['largeur']} x {r['hauteur']}, {r['carte']}")
     for v in r["vues"]:
         print(f"{v['vue']:26} {v['ips_moyen']:6.1f} ips  99 % sous {v['ms_p99']:5.1f} ms  carte graphique {v['gpu_ms']:5.1f} ms")
+
+
+def vues(cible, noms):
+    dossier = SORTIE / "vues"
+    dossier.mkdir(exist_ok=True)
+    liste = [v for v in json.loads((RACINE / "docs" / "vues.json").read_text(encoding="utf-8")) if not noms or v["nom"] in noms]
+    (dossier / "vues.json").write_text(json.dumps(liste, ensure_ascii=False), encoding="utf-8")
+    (dossier / "mesure.json").unlink(missing_ok=True)
+    lancer(cible, "Mesure", 600, f"-Vues={(dossier / 'vues.json').as_posix()}", dossier=dossier)
+    dire_vues(lire("mesure.json", dossier))
+    for n in range(0, len(liste), 2):                     # deux images par planche : lisibles d'un coup d'oeil
+        p = Image.new("RGB", (1280, 720 * len(liste[n:n + 2])))
+        for i in range(len(liste[n:n + 2])):
+            p.paste(Image.open(dossier / f"vue_{n + i}.png").convert("RGB").resize((1280, 720), Image.LANCZOS), (0, 720 * i))
+        p.save(dossier / f"planche_{n // 2}.jpg", quality=92)
+        print(dossier / f"planche_{n // 2}.jpg", [v["nom"] for v in liste[n:n + 2]])
 
 
 if __name__ == "__main__":
     a = [x for x in sys.argv[1:] if not x.startswith("--")]
     if not a:
         sys.exit(__doc__)
-    images(a[0]) if "--images" in sys.argv else geometrie(a[0], "--essai" in sys.argv)
+    v = next((x for x in sys.argv if x.startswith("--vues")), None)
+    if v:
+        vues(a[0], [n for n in v.partition("=")[2].split(",") if n])
+    elif "--images" in sys.argv:
+        images(a[0])
+    else:
+        geometrie(a[0], "--essai" in sys.argv)

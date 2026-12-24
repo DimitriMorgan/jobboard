@@ -14,9 +14,13 @@
 #include "Serialization/JsonReader.h"
 #include "Serialization/JsonSerializer.h"
 #include "STahitiInterface.h"
+#include "TahitiCiel.h"
 #include "TahitiControleur.h"
 #include "TahitiModeJeu.h"
 #include "UnrealClient.h"
+#if WITH_EDITOR
+#include "ShaderCompiler.h"
+#endif
 
 namespace
 {
@@ -82,10 +86,7 @@ void ATahitiControle::Tick(float Duree)
 		{
 			return;		// le monde finit de se charger
 		}
-		if (!bImages)
-		{
-			Geometrie();
-		}
+		bImages ? Prises() : Geometrie();
 		Etape = 0;
 		Temps = 0;
 		return;
@@ -228,13 +229,51 @@ void ATahitiControle::Marche(float Duree)
 	}
 }
 
+/** Vues à photographier : celles de l'application, ou celles du fichier donné par -Vues=. */
+void ATahitiControle::Prises()
+{
+	FString Fichier, Texte;
+	if (!FParse::Value(FCommandLine::Get(), TEXT("-Vues="), Fichier))
+	{
+		for (const FTahitiVue& V : ATahitiControleur::Vues())
+		{
+			Vues.Add({V.Nom, V.Depuis(), V.Regard(), ATahitiCiel::HeureInitiale});
+		}
+		return;
+	}
+	bEcrans = false;
+	TArray<TSharedPtr<FJsonValue>> Liste;
+	FFileHelper::LoadFileToString(Texte, *Fichier);
+	FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Texte), Liste);
+	for (const TSharedPtr<FJsonValue>& L : Liste)
+	{
+		const TSharedPtr<FJsonObject>& O = L->AsObject();
+		bool bAuSol = false;
+		O->TryGetBoolField(TEXT("au_sol"), bAuSol);
+		const auto Point = [&](const TCHAR* Champ)
+		{
+			const TArray<TSharedPtr<FJsonValue>>& P = O->GetArrayField(Champ);
+			FVector R = Tahiti::Position(P[0]->AsNumber(), P[1]->AsNumber(), P[2]->AsNumber());
+			double Altitude;
+			if (bAuSol && Controleur->Sol(R, Altitude))
+			{
+				R.Z += Altitude;
+			}
+			return R;
+		};
+		const FVector Oeil = Point(TEXT("oeil"));
+		double Heure = ATahitiCiel::HeureInitiale;
+		O->TryGetNumberField(TEXT("heure"), Heure);
+		Vues.Add({O->GetStringField(TEXT("nom")), Oeil, (Point(TEXT("cible")) - Oeil).Rotation(), Heure});
+	}
+}
+
 void ATahitiControle::Images(float Duree)
 {
 	if (Temps < 0)
 	{
 		return;		// l'image demandée part avant le changement de vue
 	}
-	const TConstArrayView<FTahitiVue> Vues = ATahitiControleur::Vues();
 	if (Etape >= Vues.Num())
 	{
 		Ecrans();
@@ -242,14 +281,26 @@ void ATahitiControle::Images(float Duree)
 	}
 	if (!bPlace)
 	{
-		Controleur->Aller(Vues[Etape], 0);
+		Controleur->Aller(Vues[Etape].Oeil, Vues[Etape].Regard, 0);
+		if (ATahitiCiel* Ciel = Controleur->Ciel())
+		{
+			Ciel->Regler(Vues[Etape].Heure);
+		}
 		bPlace = true;
 	}
-	if (Temps < Chauffe)
+#if WITH_EDITOR
+	// Dans l'éditeur, une matière pas encore compilée s'affiche en gris, et les nuages pas du tout
+	if (Temps > 1 && GShaderCompilingManager && GShaderCompilingManager->IsCompiling())
+	{
+		Temps = 1;
+	}
+#endif
+	const double Debut = bEcrans ? Chauffe : 4, Fin = Debut + (bEcrans ? Releve : 2);
+	if (Temps < Debut)
 	{
 		return;
 	}
-	if (Temps < Chauffe + Releve)
+	if (Temps < Fin)
 	{
 		Total.Add(Duree * 1000);
 		GPU.Add(FPlatformTime::ToMilliseconds(RHIGetGPUFrameCycles()));
@@ -284,8 +335,8 @@ void ATahitiControle::Images(float Duree)
 /** Après les vues : l'interface, la fiche d'un bâtiment survolé, la provenance, puis la vue à pied. */
 void ATahitiControle::Ecrans()
 {
-	const int32 Ecran = Etape - ATahitiControleur::Vues().Num();
-	if (Ecran >= 4)
+	const int32 Ecran = Etape - Vues.Num();
+	if (!bEcrans || Ecran >= 4)
 	{
 		int32 X = 0, Y = 0;
 		Controleur->GetViewportSize(X, Y);

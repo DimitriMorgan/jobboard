@@ -1,12 +1,16 @@
 #include "TahitiControleur.h"
 
 #include "Engine/GameViewportClient.h"
+#include "Engine/StaticMeshActor.h"
 #include "Engine/World.h"
+#include "EngineUtils.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Kismet/KismetMaterialLibrary.h"
 #include "Materials/MaterialParameterCollection.h"
 #include "STahitiInterface.h"
+#include "TahitiCiel.h"
 #include "TahitiControle.h"
+#include "TahitiHabillage.h"
 #include "TahitiModeJeu.h"
 
 namespace
@@ -424,4 +428,21 @@ void ATahitiControleur::MontrerProvenance(bool bMontrer)
 	{
 		UKismetMaterialLibrary::SetScalarParameterValue(this, Reglages, TEXT("Provenance"), bMontrer ? 1 : 0);
 	}
+	for (TActorIterator<ATahitiHabillage> It(GetWorld()); It; ++It)
+	{
+		It->Montrer(!bMontrer);
+	}
+	for (TActorIterator<AStaticMeshActor> It(GetWorld()); It; ++It)
+	{
+		if (It->ActorHasTag(TEXT("Habillage")))
+		{
+			It->SetActorHiddenInGame(bMontrer);
+		}
+	}
+}
+
+ATahitiCiel* ATahitiControleur::Ciel() const
+{
+	TActorIterator<ATahitiCiel> It(GetWorld());
+	return It ? *It : nullptr;
 }

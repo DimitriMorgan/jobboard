@@ -1,11 +1,12 @@
 # Messages prêts à envoyer
 
-Aucun n'a été envoyé. Remplace les crochets. Les adresses sont à relever sur les sites officiels : je n'en ai vérifié aucune.
+Aucun n'a été envoyé. Remplace les crochets. Les adresses sont à relever sur les sites officiels : seules celles du message 1 le sont.
 Dans tous les cas, demande une **réponse écrite** qui précise la licence.
 
 ## 1. DAF, cellule topographie : l'image de la ville (priorité 1)
 
-Site : https://www.service-public.pf/daf/
+Site : https://www.service-public.pf/daf/cadastre/cellule-topo_accueil/. Adresses lues sur ce site le 23/12/2026 : topo.daf@administration.gov.pf,
+direction.daf@administration.gov.pf.
 
 > **Objet : réutilisation de photographies aériennes de Papeete dans une application 3D**
 >
@@ -17,9 +18,10 @@ Site : https://www.service-public.pf/daf/
 > Il me manque une image aérienne pour restituer les couleurs réelles des toits, des rues et de la végétation. Pourriez-vous me dire si je peux obtenir, et sous
 > quelle licence :
 >
-> 1. les photographies aériennes de **2017** qui ont servi à la restitution des bâtiments de la BD carto à Papeete, ou l'orthophotographie qui en est tirée ;
-> 2. la mosaïque aérienne de **2010 à 10 cm** (« Grands Projets de Polynésie ») sur la même zone ;
-> 3. la mosaïque **Pléiades Neo de 2024**, ou à défaut l'autorisation d'en tirer seulement une couleur moyenne par toit et un masque de végétation, sans
+> 1. la mosaïque aérienne de **2004** (`MOS_IDV_THT_2004_0`, 20 cm), qui couvre tout Papeete et que votre page annonce gratuite ;
+> 2. les photographies aériennes de **2017** qui ont servi à la restitution des bâtiments de la BD carto à Papeete, ou l'orthophotographie qui en est tirée ;
+> 3. la mosaïque aérienne de **2010 à 10 cm** (« Grands Projets de Polynésie ») sur la même zone ;
+> 4. la mosaïque **Pléiades Neo de 2024**, ou à défaut l'autorisation d'en tirer seulement une couleur moyenne par toit et un masque de végétation, sans
 >    republier l'image.
 >
 > Usage prévu : application Windows [gratuite / payante], fonctionnant hors ligne. L'image serait découpée et transformée en textures. Le fichier d'origine ne

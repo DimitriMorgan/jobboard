@@ -1,0 +1,25 @@
+{
+ "passages_pietons": 436,
+ "traits_km": 14.1,
+ "bordures_km": 131.8,
+ "triangles_rues": 621434,
+ "km": {
+  "MUR": 72.6,
+  "CLOTURE": 150.3,
+  "HAIE": 50.3,
+  "MUR_SOUTENEMENT": 36.2
+ },
+ "km_hauteur_laser": {
+  "MUR": 56.2,
+  "CLOTURE": 121.1,
+  "HAIE": 37.2
+ },
+ "objets": 168093,
+ "triangles_murs": 1164677,
+ "piscines": 577,
+ "pontons": 41,
+ "pontons_hauteur_laser": 34,
+ "terrains_de_sport": 63,
+ "blocs_d_enrochement": 37402,
+ "quais_km": 8.6
+}

@@ -1,7 +1,7 @@
 """Télécharge les reliefs et les bâtiments. Reprend un téléchargement interrompu.
 
 Usage : python scripts/00_telecharger.py [cible...] [--pilote]
-Cibles : mnt2013 mnt2015 moorea shom autres sentinel bati couches, ou le nom d'une couche de SERVICES.
+Cibles : mnt2013 mnt2015 moorea shom autres sentinel bati couronne couches, ou le nom d'une couche de SERVICES.
 Sans argument : tout. --pilote limite les bâtiments et le LiDAR du SHOM à Papeete.
 Destination : G:\\Tahiti3D\\data sous Windows, sinon data/ (voir DONNEES dans commun.py).
 """
@@ -21,13 +21,13 @@ from shapely import STRtree, make_valid
 from shapely.geometry import (LineString, MultiLineString, MultiPoint, MultiPolygon, Point,
                               Polygon)
 
-from commun import (AUTRES, BATI, BRUT, CARRE_LONLAT, COUCHES, CRS_BATI, MNT_2013, MNT_2015, MNT_MOOREA,
+from commun import (AUTRES, BATI, BATI_COURONNE, BRUT, CARRE_LONLAT, COUCHES, COURONNE_LONLAT, CRS_BATI, MNT_2013, MNT_2015, MNT_MOOREA,
                     SENTINEL, SENTINEL_BANDES, SENTINEL_EMPRISE, SERVICE_BATI, SERVICES, SHOM,
                     SHOM_GROUPES, SHOM_PILOTE, TAHITI_MOOREA, TRAVAIL, URLS)
 
 MANIFESTE = BRUT / "manifeste.json"
 VERROU = threading.Lock()       # le manifeste est relu puis réécrit : un seul fil à la fois
-TOUT = ["mnt2013", "mnt2015", "moorea", "shom", "autres", "sentinel", "bati", "couches"]
+TOUT = ["mnt2013", "mnt2015", "moorea", "shom", "autres", "sentinel", "bati", "couronne", "couches"]
 
 
 def noter(cle, infos):
@@ -92,6 +92,7 @@ def sentinel():
     """Lit seulement la partie utile de l'image, qui est faite pour ça (COG)."""
     d = BRUT / "sentinel2_20250720"
     d.mkdir(exist_ok=True)
+    telecharger(SENTINEL + SENTINEL.rstrip("/").rsplit("/", 1)[1] + ".json", d / "fiche.json")        # position du soleil, pour 41_montagnes.py
     for b in SENTINEL_BANDES:
         dest = d / f"{b}.tif"
         if dest.exists():
@@ -225,6 +226,8 @@ if __name__ == "__main__":
         taches.append((sentinel,))
     if "bati" in quoi:
         taches.append((couche, "bati", SERVICE_BATI, BATI, CARRE_LONLAT if "--pilote" in sys.argv else None))
+    if "couronne" in quoi:
+        taches.append((couche, "bati_couronne", SERVICE_BATI, BATI_COURONNE, COURONNE_LONLAT))
     noms = [n for n in SERVICES if n in quoi or "couches" in quoi]
     if noms:                    # un seul fil : elles s'écrivent dans le même fichier
         taches.append((lambda: [couche(n, SERVICES[n], COUCHES, TAHITI_MOOREA) for n in noms],))

@@ -4,7 +4,7 @@ Jumeau numérique de Tahiti sous Unreal Engine 5 (application Windows).
 
 - Le cap : `docs/brief.md` (brief d'origine, ne pas modifier). À relire en début de session.
 - L'état d'avancement et la prochaine étape : `docs/journal.md`. À tenir à jour.
-- **Phase en cours : 1**, terminée le 23/12/2026 : .exe fait et contrôlé, l'utilisateur doit l'essayer. Ne pas entamer la phase 2 sans accord explicite.
+- **Phase en cours : 2**, le réalisme, sur l'accord de l'utilisateur du 23/12/2026 (« je veux le rendu le plus réaliste »). Phase 1 terminée. Ne pas entamer la phase 3 sans accord explicite.
 - Application : `scripts/60` à `63` (voir `README.md`), rien ne se modifie à la main dans l'éditeur. Après tout changement, refaire `62_controle_unreal.py` sur le .exe et regarder les images.
 - Le clic ne répond que sur les bâtiments dont on connaît le nom ou l'usage : consigne de l'utilisateur, elle remplace celle du brief.
 - Précision mesurée de la maquette : `docs/precision.md`, à refaire (`scripts/34_precision.py`) après tout changement du relief ou des toits.
@@ -33,3 +33,9 @@ Pièges déjà rencontrés (détails dans `docs/audit.md`) :
 - Un nom absent sort de pandas en `NaN`, qui n'est pas du JSON valide.
 - Météo-France, département 987 : heures locales, pas UTC.
 - Conversion vers NGPF avec PROJ : fournir la grille `fr_ign_ggpf10-Tahiti.tif`, sinon aucune correction n'est faite.
+- Unreal : ne jamais couper le script qui pilote l'éditeur (ni délai, ni arrêt). L'éditeur continue sans sortie, se fige et garde les fichiers ouverts. En secours, `TAHITI_PROJET` désigne une copie du projet.
+- Unreal ignore la casse des noms. Son code de retour ne veut rien dire : seule la ligne `TAHITI TERMINE` fait foi.
+- Laser et végétation : un feuillage renvoie plus d'échos qu'un sol nu. Ne pas filtrer sur la densité d'échos, on ne garderait que des arbres.
+- Tracé des quais de la BD carto : jusqu'à 4 m à côté de la marche vue par le laser. `78_rues.py` recale le mur sur la marche.
+- Couleurs Sentinel-2 : bandes étroites, le vert y est plus vert que sur une photo. Corrigé dans les matières, pas dans les données.
+- Rangs de `objets.json` : après tout ajout de modèle dans `77_objets.py`, relancer `79_mobilier.py` puis l'étape `habillage`.

@@ -1,11 +1,90 @@
 # Journal
 
+## Phase 2 : le réalisme (commencée le 23/12/2026)
+
+**Accord.** « je veux le rendu le plus réaliste base toi sur tout ce que tu peux recup pour obtenir le meilleur rendu » (23/12/2026).
+
+**Fait au 24/12/2026.** Un premier .exe de la phase 2 : `G:\Tahiti3D\ue\phase2\Windows\Tahiti3D.exe`, 1,6 Go. Mer et lagon, montagnes, nuages, arbres,
+rues, port, quais, façades, mobilier, cathédrale, villes voisines, heure du jour et nuit éclairée. Ce qui est mesuré et ce qui est déduit :
+[`habillage.md`](habillage.md).
+
+| Contrôle sur ce .exe | Résultat |
+|---|---|
+| Altitude, 1 000 points | Inchangée : RMSE de 2,8 cm hors parois, 10 cm au pire |
+| Clic, 9 181 toits | 9 155 retrouvés, comme en phase 1 |
+| Marche, 36 départs | Aucune chute, aucun arrêt sans obstacle |
+| Fluidité, 2560 × 1440, RTX 4080 Super, 7 vues de l'application | 106 à 129 images par seconde, 99 % des images en moins de 12 à 19 ms |
+| Les 18 vues de `vues.json` | 77 à 178 images par seconde. La nuit dans la rue est la plus lente, avec des à-coups (99 % sous 55 ms) |
+| Mémoire de la carte graphique | 5,8 Go, autres programmes compris |
+
+Détail : [`controle_unreal.json`](rapports/controle_unreal.json), [`images_seconde.json`](rapports/images_seconde.json).
+
+**Ce qui se voit encore, du plus au moins visible.**
+1. Façades tirées au sort : aucune photo libre pour 97 % des bâtiments. Il faut des photos de rue (Mapillary, ou les tiennes dans `refs/`).
+2. Couleur des petits toits trop grise : un pixel du satellite fait 10 m. Il faut la photo aérienne du Pays (message 1 de `mails.md`).
+3. Un seul monument modelé, la cathédrale. Le marché, le temple de Paofai ou la mairie ont leur vrai volume et une façade au hasard.
+4. Ville de 2015 : les bâtiments plus récents manquent.
+5. Feuilles à facettes de tout près, et trop peu d'espèces d'arbres.
+6. Herbe plate, sans brins, et motif visible sur les grands terrains.
+7. Vues à l'ombre un peu trop bleues (`maisons`).
+8. Petites entailles dans la dalle de quelques quais.
+9. Rien ne bouge que la mer, les nuages et les arbres : ni passants, ni circulation.
+10. À-coups : une image sur cent dépasse 10 à 24 ms le jour, 55 ms la nuit dans la rue. Cause non cherchée.
+
+**Pas fait.** La boucle de fidélité du brief se fait par carrés de 500 m. Ici elle a porté sur 18 vues fixes, réparties sur toute la maquette. Les carrés
+restent à passer un par un. Le .exe n'a tourné que sur ce PC.
+
+**Prochaine étape.** Essai du .exe par l'utilisateur, puis la boucle par carrés, en commençant par le centre-ville. Phase 3 sur accord explicite seulement.
+
+**Trouvé en ouvrant la phase.**
+- Les points LiDAR ont gardé leur brillance. Tramée à 50 cm, elle montre marquages, places de parking, toits et arbres : une photo grise du sol, sous
+  licence ouverte. La végétation y est sombre et la tôle claire, comme à l'œil.
+- Photos aériennes du Pays : celle de 2004 (`MOS_IDV_THT_2004_0`, 20 cm) couvre tout le pilote et ne vient pas d'un satellite. La page de la cellule
+  Topographie annonce ses mosaïques aériennes gratuites et ses données en CC BY 4.0, mais aucun téléchargement n'existe, et l'arrêté cité (501 CM de 2018) a été
+  remplacé en 2024 (275 CM, texte non lu). À demander : message 1 de `mails.md`.
+- La couche du WMTS Te Fenua s'intitule « Images satellites » : elle reste exclue.
+
+**Décisions.** (architecture revue avant de commencer)
+| Sujet | Choix | Pourquoi |
+|---|---|---|
+| Géométrie mesurée | Inchangée | Les contrôles de la phase 1 restent valables tels quels |
+| Sol | Trois textures de 8192² : couleur, classes, distance au bord de chaussée, plus des matières de détail de près | 4 096 m à 50 cm tiennent dans une texture ordinaire |
+| Couleur du sol | Sentinel-2 démêlé matière par matière, détail redonné par la brillance laser | Tout est mesuré, rien n'est peint à la main |
+| Arbres | Position, hauteur et couronne au LiDAR ; modèles Poly Haven (CC0) et cocotier fait par script | Aucune espèce n'est relevée : la forme suit une règle, marquée comme telle |
+| Façades | Matière qui dessine baies et étages, pas de géométrie | 97 % des façades sont inconnues : tout doit pouvoir s'effacer en vue Provenance |
+| Mer | Matière d'eau maison sur le vrai fond, pas le plugin Water | Le plugin est expérimental et creuse un Landscape |
+| Import | Étapes indépendantes de quelques minutes | L'import complet dure 26 minutes |
+| Montagnes | Ombres de la photo satellite retirées avec la vraie position du soleil ce jour-là | Sinon elles restent en place quand le soleil tourne |
+| Villes voisines | Décor léger : vrais contours et vraies gouttières (BD carto), toits à pans déduits, arbres semés selon la verdure du satellite | Une photo plate au bord de la maquette cassait toutes les vues larges. Ce n'est pas la phase 3 : ni contrôle de précision, ni rues, ni clic |
+| Quais et enrochements | Murs et blocs posés sur les tracés de la BD carto | Le relief seul donnait des berges en bosses |
+| Rendu | Contraste, saturation et balance des blancs d'un appareil photo, selon l'heure | Les couleurs mesurées paraissaient ternes à côté des photos |
+| Port | Conteneurs, grues et mâts posés là où le laser les a vus en 2015 | Le relevé les montre un par un |
+| Cathédrale | Modelée à la main sur les points laser | La reconstruction automatique perd le clocher |
+| Nuit | Éclairement calculé d'avance, une valeur par mètre, lu par toutes les matières | 3 700 vraies lampes coûteraient trop cher |
+
+**Essais ratés, et ce qu'ils ont appris.**
+- Vues grises, sans nuages : prises avant que l'éditeur ait compilé ses matières. Il attend maintenant.
+- Murs rouges au crépuscule : le soleil couché les éclairait par en dessous. Il ne touche plus la scène sous l'horizon.
+- Nuages : premiers réglages trop denses, donc granuleux, et leur ombre éteignait toute la ville. Puis en boîtes, parce que leur coupe était la même du
+  bas en haut : le cœur de chaque bulle monte maintenant plus haut que ses bords. Mis au point hors d'Unreal, en quelques secondes par essai.
+- Verdure et arbres : première courbe fausse (64 % d'arbres sur du sol nu). Un feuillage renvoie plus d'échos laser qu'un sol nu, et exiger une couverture
+  serrée ne gardait que des arbres.
+- Forêt émeraude : 0,44 à 0,52 de rouge pour 1 de vert dans nos images, 0,67 à 0,83 sur trois photos libres. Les réflectances du satellite et des modèles
+  d'arbres étaient justes, mais un appareil photo a des bandes larges. Corrigé dans les matières, sans toucher aux gris ni aux terres : 0,65 à 0,74 après correction.
+- Crépuscule violet : corriger la couleur de toute l'image verdissait les fenêtres. La correction porte maintenant sur l'atmosphère seule.
+- Quais en dents de scie : le tracé de la BD carto passe jusqu'à 4 m à côté du vrai bord. Le mur suit maintenant la marche vue par le laser.
+- Pelouses quadrillées : les matières de détail gardaient de grandes taches qui se répétaient. Elles sont filtrées.
+- Conteneurs classés en arbres : même hauteur, même brouillage du laser. Une hauteur multiple de 2,59 ou 2,90 m et un dessus plat les distinguent.
+- Couper le script qui pilote l'éditeur laisse celui-ci tourner sans sortie. Il s'est figé et a gardé les fichiers du projet ouverts, même arrêté de
+  force. D'où `TAHITI_PROJET`, qui permet de travailler sur une copie. Débloqué le lendemain, le travail est revenu dans `unreal/`. Ne plus mettre de délai
+  autour de ces commandes.
+
 ## Phase 1, seconde moitié : l'application, sur le PC (23/12/2026)
 
 **Fait.**
 - PC vérifié, Unreal 5.9 et outils C++ installés sur `G:`, données recalculées : résultats identiques à ceux du cloud.
 - Projet Unreal (`unreal/`), ses scripts (60 à 63) et le .exe de la phase 1 : `G:\Tahiti3D\ue\phase1\Windows\Tahiti3D.exe`, 1,3 Go.
-- Contrôles sur ce .exe, tout Papeete ([`controle_unreal.json`](rapports/controle_unreal.json), [`images_seconde.json`](rapports/images_seconde.json)) :
+- Contrôles sur ce .exe, tout Papeete (les rapports liés ont depuis été remplacés par ceux de la phase 2) :
 
 | Contrôle | Résultat |
 |---|---|

@@ -1,0 +1,25 @@
+{
+ "soleil_de_la_photo": [
+  44.2,
+  34.0
+ ],
+ "terre_km2": 1176,
+ "part_a_l_ombre": 0.109,
+ "foret_au_soleil": [
+  0.020099999383091927,
+  0.04500000178813934,
+  0.020600000396370888
+ ],
+ "clarte_ombre_contre_soleil_face_au_soleil": {
+  "avant": [
+   0.15,
+   0.82,
+   1.07
+  ],
+  "apres": [
+   1.04,
+   1.13,
+   1.03
+  ]
+ }
+}

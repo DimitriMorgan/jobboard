@@ -1,0 +1,39 @@
+{
+ "sous_bois": {
+  "mesures_au_laser": 51609,
+  "semes_hors_laser": 91587,
+  "part_des_trous_couverte_au_laser": 0.92
+ },
+ "ecartes_port_et_mer": 36,
+ "arbres": 67093,
+ "par_modele": {
+  "manguier_a": 9629,
+  "manguier_b": 2604,
+  "manguier_c": 4092,
+  "uru_a": 5033,
+  "uru_b": 1045,
+  "badamier_a": 1404,
+  "badamier_b": 523,
+  "marumaru_a": 1109,
+  "marumaru_b": 676,
+  "flamboyant_fleuri": 527,
+  "flamboyant_vert": 3668,
+  "bananier_a": 2332,
+  "bananier_b": 2704,
+  "foret_a": 12574,
+  "foret_b": 4483,
+  "foret_c": 9404,
+  "haie_rouge": 29,
+  "haie_rose": 1478,
+  "haie_verte": 89,
+  "fourre_a": 0,
+  "fourre_b": 0,
+  "fourre_c": 0,
+  "cocotier_8": 2068,
+  "cocotier_11": 1013,
+  "cocotier_14": 368,
+  "cocotier_18": 241
+ },
+ "sur_un_versant": 32872,
+ "triangles_milliards": 7.8
+}

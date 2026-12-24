@@ -28,7 +28,7 @@ from rasterio.transform import from_origin
 from shapely.geometry import box
 
 import maillage as m
-from commun import BATI, CARRE, CARRE_X0, CARRE_Y0, CRS_TRAVAIL, ORIGINE, PILOTE, PRODUITS, RAPPORTS, TRAVAIL
+from commun import BATI, CARRE, CARRE_X0, CARRE_Y0, COUCHES, CRS_TRAVAIL, ORIGINE, PILOTE, PRODUITS, RAPPORTS, TRAVAIL
 
 COTE = 200                  # m : tuile de bâtiments
 RMSE_SUR, RMSE_MAX = 1.0, 3.0   # m : au-delà de la première, le contour doit confirmer le LiDAR
@@ -145,8 +145,40 @@ def choisir(b, a, geos):
     return "estimee", b["z_sol"] + ETAGE * (n if n and np.isfinite(n) else 1)
 
 
+def genre(b, surface, etages):
+    """Type de façade, faute de photo : 0 maison, 1 immeuble, 2 atelier ou entrepôt, 3 abri. Déduit, jamais mesuré."""
+    zone = b.get("zone") if isinstance(b.get("zone"), str) else ""
+    if surface < 25:
+        return 3
+    if zone.startswith("US") and surface > 120 and etages <= 3:
+        return 2
+    if etages >= 3 or (zone.startswith("UA") and surface > 150) or (zone.startswith("UE") and surface > 300):
+        return 1
+    return 2 if surface > 900 and etages <= 2 else 0
+
+
+def zoner(g):
+    """Zone du plan d'aménagement (PGA) sous chaque bâtiment."""
+    z = gpd.read_file(COUCHES, layer="pga_zonage", columns=["libelle"]).to_crs(CRS_TRAVAIL)
+    p = gpd.GeoDataFrame(geometry=g.geometry.representative_point(), crs=g.crs)
+    s = gpd.sjoin(p, z, how="left", predicate="within")
+    return s.libelle[~s.index.duplicated()].reindex(g.index)
+
+
+def mur(pts, uv, z_sol):
+    """Repères de la façade, en mètres : le long du mur et depuis le sol ; longueur et hauteur de la rive ; pied du mur.
+    La rive est le plus bas des sommets hauts : rien ne sera dessiné dans un pignon."""
+    z = pts[:, 2]
+    bas = z.min()
+    hauts = z[z > (bas + z.max()) / 2]
+    n = len(pts)
+    x = uv[:, 0] - uv[:, 0].min()
+    return (np.c_[x, z - z_sol], np.tile([x.max(), (hauts.min() if len(hauts) else z.max()) - z_sol], (n, 1)), np.tile([bas + FONDATION - z_sol, 0], (n, 1)))
+
+
 def produire(couche, dossier):
     g = gpd.read_file(TRAVAIL / "emprises.gpkg", layer=couche)
+    g["zone"] = zoner(g)
     toits, sommets = lire_roofer(couche), plus_hauts_points(g)
     paquets, lignes = defaultdict(lambda: {True: [], False: []}), []
     for b in g.to_dict("records"):
@@ -159,7 +191,7 @@ def produire(couche, dossier):
         else:
             faces = list(faces_plates(b["geometry"], z_plat, b["z_bas"]))
         contour, rive = b["geometry"].exterior, []
-        parts = []
+        parts, du_batiment = [], []
         teinte, haut, n_tri = zlib.crc32(b["id_bati"].encode()) % 256, -np.inf, 0
         for toit, anneaux in faces:
             t = trianguler(anneaux)
@@ -172,14 +204,20 @@ def produire(couche, dossier):
                 aire = np.abs(np.cross(v[:, 1] - v[:, 0], v[:, 2] - v[:, 0])[:, 2]) / 2
                 parts += zip(v[:, :, 2].max(1), aire + 1e-6)
                 rive.append(pts[shapely.distance(shapely.points(pts[:, :2]), contour) < 0.3, 2])
-            paquets[i, j][toit].append((pts, tri, nor, uv, SOURCES[source] * 60, teinte))
+            murs = (uv - uv.min(0), None, None) if toit else mur(pts, uv, b["z_sol"])
+            du_batiment.append((toit, [pts, tri, nor, *murs]))
             n_tri += len(tri)
+        z_rive = float(np.median(np.concatenate(rive))) if any(map(len, rive)) else haut
+        etages = int(np.clip(round((z_rive - b["z_sol"]) / ETAGE), 1, 30))
+        nature = genre(b, b["geometry"].area, etages)
+        for toit, f in du_batiment:
+            paquets[i, j][toit].append((*f, [SOURCES[source] * 60, teinte, 0, 255] if toit else [SOURCES[source] * 60, teinte, etages, nature * 60]))
         principal = toit_principal(parts)
         nom = b.get("nom") or (json.loads(b["names"]).get("primary") if isinstance(b.get("names"), str) else None)
         lignes.append({
             "id_bati": b["id_bati"], "id_source": b["id_source"], "nom": nom, "hauteur": round(haut - b["z_sol"], 2),
             "hauteur_toit": round(principal - b["z_sol"], 2), "source_hauteur": source, "z_sol": b["z_sol"],
-            "z_toit": round(haut, 2), "z_rive": round(float(np.median(np.concatenate(rive))), 2) if any(map(len, rive)) else None,
+            "z_toit": round(haut, 2), "z_rive": round(z_rive, 2) if any(map(len, rive)) else None, "etages_deduits": etages, "facade": ("maison", "immeuble", "atelier", "abri")[nature],
             "z_contour": b.get("z_contour") if not b.get("contour_sans_z", True) else None, "erreur_toit_m": round(a["rf_rmse_lod22"], 2) if source == "lidar_2015" else None,
             "point_haut_lidar": round(sommets[b["id_bati"]] - b["z_sol"], 2) if np.isfinite(sommets[b["id_bati"]]) else None,
             "pans_de_toit": a.get("rf_roof_planes") if source == "lidar_2015" else None,
@@ -197,8 +235,9 @@ def produire(couche, dossier):
                 "sommets": m.vers_gltf(np.concatenate([x[0] for x in q[toit]]) - [*c, 0]),
                 "triangles": np.concatenate([x[1] + d for x, d in zip(q[toit], base)]),
                 "normales": m.vers_gltf(np.concatenate([x[2] for x in q[toit]])),
-                "uv": np.concatenate([x[3] - x[3].min(0) for x in q[toit]]),
-                "couleurs": np.concatenate([np.tile([x[4], x[5], 0, 255], (len(x[0]), 1)) for x in q[toit]])})
+                "uv": np.concatenate([x[3] for x in q[toit]]),
+                "couleurs": np.concatenate([np.tile(x[6], (len(x[0]), 1)) for x in q[toit]]),
+                **({} if toit else {"uv1": np.concatenate([x[4] for x in q[toit]]), "uv2": np.concatenate([x[5] for x in q[toit]])})})
         nom = f"SM_{'Bati' if couche == 'bdcarto' else 'BatiOSM'}_{i}_{j}"
         m.ecrire_glb(PRODUITS / "gltf" / dossier / f"{nom}.glb", parties, {"est": c[0], "nord": c[1]})
         tuiles.append({"fichier": f"{dossier}/{nom}.glb", "est": c[0], "nord": c[1],

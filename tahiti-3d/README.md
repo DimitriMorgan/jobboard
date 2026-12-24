@@ -9,6 +9,7 @@ Jumeau numérique de Tahiti sous Unreal Engine 5. Le but, les règles et les pha
 | [`docs/audit.md`](docs/audit.md) | Précision mesurée des données |
 | [`docs/precision.md`](docs/precision.md) | Précision mesurée de la maquette de la phase 1 |
 | [`docs/sources.md`](docs/sources.md) | Chaque source, sa licence, retenue ou non |
+| [`docs/habillage.md`](docs/habillage.md) | Ce qui est mesuré, déduit ou décor |
 | [`docs/details.md`](docs/details.md) | Ce qu'il faut reproduire, et avec quelle preuve |
 | [`docs/couverture-photo.md`](docs/couverture-photo.md) | Photos disponibles, photos à prendre |
 | [`docs/mails.md`](docs/mails.md) | Demandes prêtes à envoyer |
@@ -52,6 +53,16 @@ Tout d'un coup, sans les audits :
 | 10 | `python scripts/34_precision.py` | `docs/rapports/precision.json`, `pires_ecarts.csv` |
 | 11 | `python scripts/35_usages.py` | Nom et usage des bâtiments, `produits/unreal/usages*.json`, `docs/rapports/usages.json` |
 | 12 | `python scripts/50_apercu_web.py` | Aperçu pour navigateur, `produits/apercu/`. À servir par `python -m http.server`, pas en double-cliquant |
+| 13 | `python scripts/36_sol.py` puis `37_couleurs.py` | Rues, hauteurs et brillance laser à 50 cm, couleur du sol et des toits |
+| 14 | `python scripts/73_arbres.py` | Chaque arbre : place, hauteur, largeur, `docs/rapports/arbres.json` |
+| 15 | `python scripts/39_lagon.py` puis `41_montagnes.py` | Fond et couleur du lagon, houle ; montagnes sans les ombres de la photo |
+| 16 | `python scripts/70_sol_textures.py`, `38_matieres.py`, `71_vagues.py`, `72_nuages.py` | Images pour Unreal. `38` télécharge 9 matières Poly Haven (CC0) |
+| 16 bis | `python scripts/42_couronne.py` puis `43_port.py` | Image à 4 m des villes voisines ; conteneurs, grues et ouvrages du port |
+| 17 | `python scripts/75_arbres_tahiti.py` puis `76_planter.py` | 26 modèles d'arbres et de haies, plantation |
+| 17 bis | `python scripts/44_voisins.py` | Villes voisines en volumes légers, arbres jusqu'à 2,5 km autour |
+| 18 | `python scripts/78_rues.py` | Marquages, trottoirs, murs, clôtures, piscines, pontons |
+| 18 bis | `python scripts/80_monuments.py`, `81_auvents.py` | Cathédrale et ouvrages d'amarrage, d'après le laser ; auvents du centre-ville |
+| 19 | `python scripts/77_objets.py` puis `79_mobilier.py` | 42 modèles de véhicules, bateaux et mobilier, et leur pose |
 | – | `python scripts/40_photos.py` | `refs/index.csv`, images de référence, `docs/couverture-photo.md` |
 
 Chaque téléchargement reprend là où il s'est arrêté et note son URL, sa date et son empreinte dans `manifeste.json`.
@@ -66,9 +77,11 @@ se refait par script, rien ne se modifie à la main dans l'éditeur.
 |---|---|---|
 | 1 | `python scripts/60_preparer_unreal.py` | Table des bâtiments, textures, surface de la mer |
 | 2 | `python scripts/63_construire.py compiler` | Code C++ |
-| 3 | `python scripts/63_construire.py importer` | Carte `/Game/Tahiti/Papeete`, par `61_importer_unreal.py`. Avec `--essai` : 1 km². Avec `--decor` : seulement photo du sol, mer et lumière |
-| 4 | `python scripts/63_construire.py exe` | `G:\Tahiti3D\ue\phase1` |
-| 5 | `python scripts/62_controle_unreal.py <Tahiti3D.exe>` | `docs/rapports/controle_unreal.json`. Avec `--images` : fluidité, une image par vue et par écran |
+| 3 | `python scripts/63_construire.py importer` | Carte `/Game/Tahiti/Papeete`, par `61_importer_unreal.py`. Avec `--essai` : 1 km². Avec `--etapes=sol,mer,ciel,vegetation,bati,habillage` : seulement ces étapes, et seulement ce qui a changé |
+| 4 | `python scripts/63_construire.py exe` | `G:\Tahiti3D\ue\phase2` |
+| 5 | `python scripts/62_controle_unreal.py <Tahiti3D.exe>` | `docs/rapports/controle_unreal.json`. Avec `--images` : fluidité, une image par vue et par écran. `62_controle_unreal.py projet --vues` : photographie les vues de `docs/vues.json` sans refaire le .exe |
+
+Si un programme garde les fichiers du projet ouverts, `TAHITI_PROJET` désigne une copie de `unreal/` où importer et construire.
 
 Diagnostic du PC : `powershell -ExecutionPolicy Bypass -File scripts\verifier-pc.ps1`.
 

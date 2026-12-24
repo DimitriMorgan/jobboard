@@ -1,7 +1,8 @@
 """Compile l'application Unreal, importe les données et produit le .exe. À lancer hors d'Unreal.
 
 Usage : python scripts/63_construire.py compiler            le code C++
-        python scripts/63_construire.py importer [--essai | --decor]  les tuiles (--essai : 1 km² ; --decor : seulement mer et lumière)
+        python scripts/63_construire.py importer [--essai]  tout (--essai : 1 km²), une demi-heure
+        python scripts/63_construire.py importer --etapes=sol,mer,ciel    seulement ces étapes, sans toucher aux tuiles
         python scripts/63_construire.py exe [dossier]       le .exe, dans G:\\Tahiti3D\\ue par défaut
 Le détail s'enregistre dans G:\\Tahiti3D\\ue\\journaux.
 """
@@ -14,9 +15,9 @@ import time
 import winreg
 from pathlib import Path
 
-from commun import RACINE
+from commun import PROJET_UE, RACINE
 
-PROJET = RACINE / "unreal" / "Tahiti3D.uproject"
+PROJET = PROJET_UE / "Tahiti3D.uproject"
 UE = Path(os.environ.get("TAHITI_UE") or r"G:\Tahiti3D\ue")
 VERSION = "5.9"
 # Sinon Unreal et son compilateur (jusqu'à 40 Go) remplissent C:
@@ -44,7 +45,7 @@ def lancer(nom, commande, env=None):
     t = time.time()
     with open(journal, "w", encoding="utf-8") as j:
         code = subprocess.run([str(c) for c in commande], stdout=j, stderr=subprocess.STDOUT, env=os.environ | CACHE | (env or {})).returncode
-    print(f"{nom} : {'fait' if code == 0 else f'ÉCHEC (code {code})'} en {(time.time() - t) / 60:.1f} min. Détail : {journal}", flush=True)
+    print(f"{nom} : {'fait' if code == 0 else f'code {code}'} en {(time.time() - t) / 60:.1f} min. Détail : {journal}", flush=True)
     return code, journal.read_text(encoding="utf-8", errors="replace").splitlines()
 
 
@@ -61,13 +62,13 @@ def compiler():
     return code
 
 
-def importer(essai, decor):
+def importer(essai, etapes):
     # Effacé avant de lancer Unreal, qui sinon recharge et recompile tout l'ancien contenu pour le supprimer.
-    if not decor:
-        shutil.rmtree(RACINE / "unreal" / "Content" / "Tahiti", ignore_errors=True)
+    if not etapes:
+        shutil.rmtree(PROJET_UE / "Content" / "Tahiti", ignore_errors=True)
     _, l = lancer("importer", [moteur() / "Binaries" / "Win64" / "UnrealEditor-Cmd.exe", PROJET, "-run=pythonscript",
                                f"-script={(RACINE / 'scripts' / '61_importer_unreal.py').as_posix()}", "-unattended", "-nosplash", "-stdout",
-                               "-FullStdOutLogOutput", "-AllowCommandletRendering"], {"TAHITI_ESSAI": str(int(essai)), "TAHITI_DECOR": str(int(decor)), "PYTHONUTF8": "1"})
+                               "-FullStdOutLogOutput", "-AllowCommandletRendering"], {"TAHITI_ESSAI": str(int(essai)), "TAHITI_ETAPES": etapes, "PYTHONUTF8": "1"})
     # Le code de retour d'Unreal n'est pas fiable : seule la ligne finale du script fait foi.
     print("\n".join(x[x.index("TAHITI "):] for x in l if "TAHITI " in x))
     if any("TAHITI TERMINE" in x for x in l) and not any("Failed to compile Material" in x for x in l):
@@ -93,4 +94,4 @@ if __name__ == "__main__":
     a = [x for x in sys.argv[1:] if not x.startswith("--")]
     if not a or a[0] not in ("compiler", "importer", "exe"):
         sys.exit(__doc__)
-    sys.exit(compiler() if a[0] == "compiler" else importer("--essai" in sys.argv, "--decor" in sys.argv) if a[0] == "importer" else exe(a[1] if len(a) > 1 else UE / "phase1"))
+    sys.exit(compiler() if a[0] == "compiler" else importer("--essai" in sys.argv, next((x[9:] for x in sys.argv if x.startswith("--etapes=")), "")) if a[0] == "importer" else exe(a[1] if len(a) > 1 else UE / "phase2"))

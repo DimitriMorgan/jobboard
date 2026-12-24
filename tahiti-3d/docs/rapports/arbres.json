@@ -1,0 +1,117 @@
+{
+ "arbres": 67129,
+ "par_source": {
+  "lidar": 49181,
+  "bd_carto_hauteur_estimee": 1037,
+  "semis_generique": 16911
+ },
+ "par_forme": {
+  "palmier": {
+   "lidar": 3413,
+   "bd_carto_hauteur_estimee": 35,
+   "semis_generique": 242
+  },
+  "grand_parasol": {
+   "lidar": 3512,
+   "bd_carto_hauteur_estimee": 157,
+   "semis_generique": 4219
+  },
+  "rond_moyen": {
+   "lidar": 11482,
+   "bd_carto_hauteur_estimee": 313,
+   "semis_generique": 4156
+  },
+  "dense_sombre": {
+   "lidar": 11882,
+   "bd_carto_hauteur_estimee": 319,
+   "semis_generique": 5723
+  },
+  "petit": {
+   "lidar": 16550,
+   "bd_carto_hauteur_estimee": 200,
+   "semis_generique": 2422
+  },
+  "arbuste": {
+   "lidar": 2342,
+   "bd_carto_hauteur_estimee": 13,
+   "semis_generique": 149
+  }
+ },
+ "hauteur_m_lidar": {
+  "p5": 3.03,
+  "p25": 4.85,
+  "p50": 7.09,
+  "p75": 10.29,
+  "p95": 18.05,
+  "p99": 24.82,
+  "max": 34.88
+ },
+ "rayon_m_lidar": {
+  "p5": 0.94,
+  "p25": 1.85,
+  "p50": 2.78,
+  "p75": 4.12,
+  "p95": 7.12,
+  "p99": 9.77,
+  "max": 21.27
+ },
+ "hauteur_m_estimes": {
+  "p5": 4.08,
+  "p25": 7.82,
+  "p50": 12.38,
+  "p75": 17.32,
+  "p95": 24.73,
+  "p99": 29.22,
+  "max": 34.88
+ },
+ "rayon_m_estimes": {
+  "p5": 1.2,
+  "p25": 2.62,
+  "p50": 4.32,
+  "p75": 6.42,
+  "p95": 9.54,
+  "p99": 11.04,
+  "max": 21.27
+ },
+ "bd_carto": {
+  "points_dans_le_carre": 8623,
+  "points_la_ou_le_laser_couvre": 7516,
+  "part_retrouvee_a_moins_de_4_m": 0.68,
+  "arbres_laser_rattaches": 5034
+ },
+ "part_du_couvert_expliquee_par_les_couronnes": 0.832,
+ "rejets_lidar": {
+  "trop_bas": 2,
+  "hors_gabarit": 62,
+  "trop_petit": 11953,
+  "dans_l_eau": 587,
+  "dessus_plat": 12817,
+  "dessus_lisse": 8925,
+  "trop_clair": 910,
+  "bord_de_toit": 8818,
+  "mat_ou_grue": 764,
+  "lame_mince": 907
+ },
+ "part_de_la_terre_sans_laser": 0.247,
+ "troncs_lidar_sur_une_rue": 1590,
+ "semis": {
+  "vegetation_haute": {
+   "arbres_de_reference": 4850,
+   "hectares_de_reference": 54.0,
+   "arbres_par_ha": 89.8,
+   "seme": 13887
+  },
+  "naturel_vegetalise": {
+   "arbres_de_reference": 1887,
+   "hectares_de_reference": 15.8,
+   "arbres_par_ha": 119.7,
+   "seme": 1840
+  },
+  "naturel_en_vegetation_basse": {
+   "arbres_de_reference": 199,
+   "hectares_de_reference": 1.8,
+   "arbres_par_ha": 109.9,
+   "seme": 1184
+  }
+ }
+}

@@ -39,6 +39,7 @@ public:
 
 	void MontrerProvenance(bool bMontrer);
 	bool ProvenanceVisible() const { return bProvenance; }
+	class ATahitiCiel* Ciel() const;
 
 	/** Bâtiment dont la fiche est ouverte, ou nul. */
 	const FTahitiBatiment* Choisi() const { return BatimentChoisi; }
