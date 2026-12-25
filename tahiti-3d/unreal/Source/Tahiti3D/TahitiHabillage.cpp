@@ -5,6 +5,7 @@
 #include "HAL/FileManager.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
+#include "TahitiVie.h"
 
 namespace
 {
@@ -34,7 +35,11 @@ void ATahitiHabillage::BeginPlay()
 	IFileManager::Get().FindFiles(Fichiers, *(Dossier / TEXT("instances_*.bin")), true, false);
 	for (const FString& Fichier : Fichiers)
 	{
-		Lire(Dossier / Fichier);
+		// Les voitures relevées au milieu des rues : TahitiVie les fait rouler
+		if (Fichier != TEXT("instances_circulation.bin") || !ATahitiVie::EnMarche())
+		{
+			Lire(Dossier / Fichier);
+		}
 	}
 }
 

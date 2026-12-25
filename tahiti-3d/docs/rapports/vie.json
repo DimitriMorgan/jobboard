@@ -1,0 +1,159 @@
+{
+ "rues": {
+  "contredits": 15,
+  "cote_a_cote": 179,
+  "ilots": 15,
+  "ronds": 90,
+  "voies_fermees": 777,
+  "raccords_fermes": 8,
+  "vehicules_releves": 16991,
+  "sur_une_voie": 6508,
+  "qui_roulent": 2267,
+  "rues": 2860,
+  "voies": 5784,
+  "raccords": 6272,
+  "conflits": 17283,
+  "octets": 7497180
+ },
+ "controler": {
+  "trajectoires": 7476,
+  "points_controles": 487885,
+  "hors_chaussee": 333,
+  "hors_chaussee_de_plus_de_50_cm": 0,
+  "hors_chaussee_max_m": 0.3,
+  "dans_un_batiment": 0,
+  "dans_l_eau": 0,
+  "altitude_ecart_p99_cm": 5.1,
+  "altitude_plus_de_10_cm": 560,
+  "altitude_plus_de_30_cm": 0,
+  "altitude_max_m": 0.28
+ },
+ "modeles": {
+  "citadine": {
+   "triangles_retires": 9072,
+   "triangles_roue": 2268,
+   "roue_m": [
+    0.63,
+    0.63,
+    0.2
+   ],
+   "milieu_m": [
+    0.0,
+    -0.0,
+    -0.003
+   ]
+  },
+  "berline": {
+   "triangles_retires": 10592,
+   "triangles_roue": 2648,
+   "roue_m": [
+    0.66,
+    0.66,
+    0.215
+   ],
+   "milieu_m": [
+    0.0,
+    0.0,
+    -0.0
+   ]
+  },
+  "suv": {
+   "triangles_retires": 9696,
+   "triangles_roue": 2424,
+   "roue_m": [
+    0.72,
+    0.72,
+    0.235
+   ],
+   "milieu_m": [
+    0.0,
+    0.0,
+    0.005
+   ]
+  },
+  "pickup": {
+   "triangles_retires": 9920,
+   "triangles_roue": 2480,
+   "roue_m": [
+    0.78,
+    0.78,
+    0.255
+   ],
+   "milieu_m": [
+    -0.0,
+    -0.0,
+    0.005
+   ]
+  },
+  "fourgon": {
+   "triangles_retires": 10112,
+   "triangles_roue": 2528,
+   "roue_m": [
+    0.69,
+    0.69,
+    0.215
+   ],
+   "milieu_m": [
+    0.0,
+    -0.0,
+    -0.0
+   ]
+  },
+  "camion": {
+   "triangles_retires": 10400,
+   "triangles_roue": 2528,
+   "roue_m": [
+    0.86,
+    0.86,
+    0.27
+   ],
+   "milieu_m": [
+    0.0,
+    0.0,
+    0.0
+   ]
+  },
+  "suv_petit": {
+   "triangles_retires": 10336,
+   "triangles_roue": 2584,
+   "roue_m": [
+    0.69,
+    0.69,
+    0.225
+   ],
+   "milieu_m": [
+    0.0,
+    -0.0,
+    0.004
+   ]
+  },
+  "pickup_recent": {
+   "triangles_retires": 9696,
+   "triangles_roue": 2424,
+   "roue_m": [
+    0.8,
+    0.8,
+    0.265
+   ],
+   "milieu_m": [
+    0.0,
+    0.0,
+    0.004
+   ]
+  },
+  "fourgonnette": {
+   "triangles_retires": 9072,
+   "triangles_roue": 2268,
+   "roue_m": [
+    0.65,
+    0.65,
+    0.205
+   ],
+   "milieu_m": [
+    0.0,
+    -0.0,
+    -0.001
+   ]
+  }
+ }
+}

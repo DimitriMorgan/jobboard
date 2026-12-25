@@ -209,8 +209,29 @@
    "au_dessus_du_relief_m": 1.3,
    "part_vue_au_laser": 0.48,
    "ecart_au_laser_m": 0.26
+  },
+  {
+   "pont": "Fautaua, embouchure, rive ouest",
+   "est": 3325,
+   "nord": 3059,
+   "longueur_m": 15.0,
+   "largeur_m": 12.6,
+   "au_dessus_du_relief_m": 5.2,
+   "part_vue_au_laser": 0.0,
+   "ecart_au_laser_m": 0.22
+  },
+  {
+   "pont": "viaduc de l'ouest, entrée",
+   "est": 293,
+   "nord": 1146,
+   "longueur_m": 9.0,
+   "largeur_m": 7.0,
+   "au_dessus_du_relief_m": 1.8,
+   "part_vue_au_laser": 0.92,
+   "ecart_au_laser_m": 0.01
   }
  ],
- "mailles_de_peinture": 739,
- "triangles": 23132
+ "endroits_recouverts": 35,
+ "mailles_de_peinture": 747,
+ "triangles": 25038
 }

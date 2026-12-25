@@ -50,6 +50,9 @@ ETAPES = [
     ("Modèles de véhicules, bateaux et mobilier", "77_objets.py"),
     ("Pose des véhicules, bateaux et mobilier", "79_mobilier.py"),
     ("Mobilier relevé par OpenStreetMap", "83_mobilier_osm.py"),
+    ("Circulation", "88_vie.py"),
+    ("Personnages", "90_personnages.py"),
+    ("Trottoirs et passants", "91_trottoirs.py"),
     ("Tables pour Unreal", "60_preparer_unreal.py"),
 ]
 PLACE = 25      # Go libres demandés au départ

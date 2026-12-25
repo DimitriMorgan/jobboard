@@ -1,0 +1,19 @@
+{
+ "trottoirs_km": 91.6,
+ "au_centre_km": 6.5,
+ "traversees": 239,
+ "passages_vus": 433,
+ "gens_arretes": 381,
+ "passants_si_tous_a_la_fois": 1945,
+ "octets": 2209148,
+ "controle": {
+  "points_controles": 934089,
+  "sur_la_chaussee": 0,
+  "dans_un_batiment": 58,
+  "dans_l_eau": 0,
+  "altitude_ecart_p99_cm": 1.4,
+  "altitude_plus_de_10_cm": 9,
+  "altitude_max_cm": 72.4,
+  "arretes_sur_la_chaussee": 0
+ }
+}

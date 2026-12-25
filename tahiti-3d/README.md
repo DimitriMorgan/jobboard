@@ -67,6 +67,7 @@ Tout d'un coup, sans les audits :
 | 18 bis | `python scripts/87_volumes.py` puis `89_enseignes.py` | Avancées de toit, balcons, gouttières, appuis, climatiseurs ; enseignes à la place des commerces d'OpenStreetMap (ODbL, fichier à part). À refaire après `33` ou `81` |
 | 19 | `python scripts/77_objets.py` puis `79_mobilier.py` | 44 modèles de véhicules, bateaux et mobilier, et leur pose |
 | 19 bis | `python scripts/83_mobilier_osm.py` | Feux, bancs, bornes et lampadaires d'OpenStreetMap, dans un fichier séparé (ODbL) |
+| 19 ter | `python scripts/88_vie.py`, `90_personnages.py`, `91_trottoirs.py` | Voies et voitures qui roulent ; 16 personnages de Microsoft Rocketbox (MIT, 1 Go téléchargé), sans visage ; trottoirs et passants. À refaire après `79`. L'application lancée avec `-SansVie` s'en passe, les contrôles aussi |
 | – | `python scripts/40_photos.py` | `refs/index.csv`, images de référence, `docs/couverture-photo.md` |
 
 Chaque téléchargement reprend là où il s'est arrêté et note son URL, sa date et son empreinte dans `manifeste.json`.
@@ -81,7 +82,7 @@ se refait par script, rien ne se modifie à la main dans l'éditeur.
 |---|---|---|
 | 1 | `python scripts/60_preparer_unreal.py` | Table des bâtiments, textures, surface de la mer |
 | 2 | `python scripts/63_construire.py compiler` | Code C++ |
-| 3 | `python scripts/63_construire.py importer` | Carte `/Game/Tahiti/Papeete`, par `61_importer_unreal.py`. Avec `--essai` : 1 km². Avec `--etapes=sol,terrain,mer,ciel,vegetation,bati,habillage,herbe` : seulement ces étapes, et seulement ce qui a changé |
+| 3 | `python scripts/63_construire.py importer` | Carte `/Game/Tahiti/Papeete`, par `61_importer_unreal.py`. Avec `--essai` : 1 km². Avec `--etapes=sol,terrain,mer,ciel,vegetation,bati,habillage,herbe,vie` : seulement ces étapes, et seulement ce qui a changé |
 | 4 | `python scripts/63_construire.py exe` | `G:\Tahiti3D\ue\phase2` |
 | 5 | `python scripts/62_controle_unreal.py <Tahiti3D.exe>` | `docs/rapports/controle_unreal.json`. Avec `--images` : fluidité, une image par vue et par écran. `62_controle_unreal.py projet --vues` : photographie les vues de `docs/vues.json` sans refaire le .exe |
 

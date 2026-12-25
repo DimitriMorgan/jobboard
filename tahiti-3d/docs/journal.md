@@ -4,37 +4,35 @@
 
 **Accord.** « je veux le rendu le plus réaliste base toi sur tout ce que tu peux recup pour obtenir le meilleur rendu » (23/12/2026).
 
-**Fait au 24/12/2026.** Un premier .exe de la phase 2 : `G:\Tahiti3D\ue\phase2\Windows\Tahiti3D.exe`, 1,6 Go. Mer et lagon, montagnes, nuages, arbres,
-rues, port, quais, façades, mobilier, cathédrale, villes voisines, heure du jour et nuit éclairée. Ce qui est mesuré et ce qui est déduit :
+**Fait au 25/12/2026.** `G:\Tahiti3D\ue\phase2\Windows\Tahiti3D.exe`, 2,42 Go. Mer et lagon, montagnes, nuages, arbres, rues, port, quais, façades en
+relief, enseignes, herbe, monuments, ponts, villes voisines, passants, circulation, heure du jour et nuit éclairée. Ce qui est mesuré et ce qui est déduit :
 [`habillage.md`](habillage.md).
 
-| Contrôle sur ce .exe | Résultat |
+| Contrôle sur ce .exe (25/12/2026) | Résultat |
 |---|---|
-| Altitude, 1 000 points | Inchangée : RMSE de 2,8 cm hors parois, 10 cm au pire |
-| Clic, 9 181 toits | 9 155 retrouvés, comme en phase 1 |
-| Marche, 36 départs | Aucune chute, aucun arrêt sans obstacle |
-| Fluidité, 2560 × 1440, RTX 4080 Super, 7 vues de l'application | 106 à 129 images par seconde, 99 % des images en moins de 12 à 19 ms |
-| Les 18 vues de `vues.json` | 77 à 178 images par seconde. La nuit dans la rue est la plus lente, avec des à-coups (99 % sous 55 ms) |
-| Mémoire de la carte graphique | 5,8 Go, autres programmes compris |
+| Altitude, 1 000 points | Inchangée : RMSE de 2,8 cm hors parois, 17 cm au pire ; Unreal n'ajoute rien de mesurable |
+| Clic, 9 177 toits | 9 153 retrouvés. Pour 23 des 24 autres, un autre bâtiment répond ; pour le dernier, aucun |
+| Marche, 36 départs | Aucune chute, aucun arrêt sans obstacle. 4 départs sur 40 sans place libre |
+| Fluidité, 2560 × 1440, RTX 4080 Super, 7 vues de l'application, 8 s chacune | 118 à 136 images par seconde, 99 % des images en moins de 9 à 14 ms |
+| Les 47 vues de `vues.json`, passants et voitures compris | 100 à 184 images par seconde, 99 % sous 24 ms au pire (`photo_paofai`) |
+| Clarté, 5 vues comparées aux photos de rue hors contre-jour | Médiane de 105 sur la maquette, 111 sur les photos |
 
 Détail : [`controle_unreal.json`](rapports/controle_unreal.json), [`images_seconde.json`](rapports/images_seconde.json).
 
 **Ce qui se voit encore, du plus au moins visible.**
-1. Façades tirées au sort : aucune photo libre pour 97 % des bâtiments. Il faut des photos de rue (Mapillary, ou les tiennes dans `refs/`).
+1. Façades déduites pour presque tous les bâtiments : aucune photo libre pour eux. Il faut des photos de rue (Mapillary, ou les tiennes dans `refs/`).
 2. Couleur des petits toits trop grise : un pixel du satellite fait 10 m. Il faut la photo aérienne du Pays (message 1 de `mails.md`).
-3. Un seul monument modelé, la cathédrale. Le marché, le temple de Paofai ou la mairie ont leur vrai volume et une façade au hasard.
-4. Ville de 2015 : les bâtiments plus récents manquent.
-5. Feuilles à facettes de tout près, et trop peu d'espèces d'arbres.
-6. Herbe plate, sans brins, et motif visible sur les grands terrains.
-7. Vues à l'ombre un peu trop bleues (`maisons`).
-8. Petites entailles dans la dalle de quelques quais.
-9. Rien ne bouge que la mer, les nuages et les arbres : ni passants, ni circulation.
-10. À-coups : une image sur cent dépasse 10 à 24 ms le jour, 55 ms la nuit dans la rue. Cause non cherchée.
+3. Ville de 2015 : les bâtiments plus récents manquent.
+4. Entrée ouest du pont de la Fautaua : joint sombre et petit vide en coin entre la rue et le tablier.
+5. Voitures : elles ignorent les feux, et quelques-unes se chevauchent ou restent bloquées aux mêmes carrefours. Passants : 16 modèles, des sosies se croisent.
+6. Pontons nus et bateaux réduits à des boîtes blanches dans le port.
+7. Cocotiers tout contre un mur : un tronc peut traverser un balcon ou un auvent.
+8. Bordures ondulées par endroits, tuyau de descente devant un volet, feuilles posées sur des voitures.
 
-**Pas fait.** La boucle de fidélité du brief se fait par carrés de 500 m. Ici elle a porté sur 18 vues fixes, réparties sur toute la maquette. Les carrés
-restent à passer un par un. Le .exe n'a tourné que sur ce PC.
+**Pas fait.** Le .exe n'a tourné que sur ce PC. Les carrés de 512 m n'ont pas été rephotographiés un par un depuis l'arrivée des façades en relief, des passants
+et des voitures : seules les 47 vues fixes l'ont été.
 
-**Prochaine étape.** Essai du .exe par l'utilisateur, puis la boucle par carrés, en commençant par le centre-ville. Phase 3 sur accord explicite seulement.
+**Prochaine étape.** Essai de ce .exe par l'utilisateur, puis ses remarques. Phase 3 sur accord explicite seulement.
 
 **Trouvé en ouvrant la phase.**
 - Les points LiDAR ont gardé leur brillance. Tramée à 50 cm, elle montre marquages, places de parking, toits et arbres : une photo grise du sol, sous
@@ -177,6 +175,9 @@ réaliste ». Arrêt des petites retouches. Les trois manques les plus visibles 
 | Peinture au sol trop neuve | Usée par plaques, comme sur les vues de rue (`ue/habillage.py`) |
 | Lignes blanches doublées ou croisées | Une seule garde sa place (`78`) |
 | Nuit : une place brûlée, la rue d'à côté noire | Lumière des lampadaires plafonnée, faible lueur de ville partout (`ue/base.py`) |
+| Personne dans les rues, voitures posées au milieu des voies | 2 267 voitures relevées en 2015 quittent leur place et roulent ; passants sur les trottoirs et les passages piétons. Trajets et nombre déduits (`88`, `90`, `91`, `TahitiVie`) |
+| Moitié de pont absente à la Fautaua et à l'entrée du viaduc | La rue y change de tronçon au milieu du pont : seconde moitié du tablier posée (`84`) |
+| Terrain qui affleure ou perce les tabliers à 35 endroits, 21 cm au pire | La chaussée passe par-dessus en pente douce ; le relief ne change pas (`84`) |
 | Rue noire et immeubles blancs juste après un passage du jour à la nuit | Le ciel se recalcule en entier au changement d'heure, puis de nouveau par morceaux (`TahitiCiel.cpp`) |
 
 Essayé puis écarté : rustines et plaques d'égout. Les vues de rue montrent une chaussée plutôt unie.
@@ -204,6 +205,9 @@ Essayé puis écarté : rustines et plaques d'égout. Les vues de rue montrent u
 - Retirer de la photo l'ombre des immeubles : 4 800 véhicules disparaissaient du relevé, sans gain à l'image. Abandonné.
 - Premier relevé des toits : 5 375 blocs, dont trois sur quatre étaient des bords de toit ou des branches. Il faut un toit net tout autour.
 - Traverses des poteaux parallèles à la rue : personne ne l'avait vu tant qu'ils ne portaient aucun câble.
+- Passants : seize modèles sous licence MIT, mais aux visages photographiés. Le brief interdit les visages : ils sont effacés avant l'import, relief compris.
+- Première foule : la teinte tirée au sort pour les habits colorait aussi la peau, au loin. Vu en agrandissant les photos, pas à l'œil nu.
+- Trop peu de monde sur les premières photos : densité à peu près doublée, 180 passants au plus au lieu de 90.
 - Ciel par morceaux (`r.SkyLight.RealTimeReflectionCapture.TimeSlice`) : après un saut du jour à la nuit, la clarté du jour restait encore 6 s plus tard. Forcer
   Lumen à tout recalculer n'y change rien.
 - Première photo de nuit noire : l'exposition mettait plus de 10 s à s'adapter au saut de jour à nuit. Elle s'adapte d'un coup quand on change l'heure.

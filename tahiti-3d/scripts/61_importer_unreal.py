@@ -14,7 +14,7 @@ import unreal
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from commun import PRODUITS  # noqa: E402
-from ue import bati, ciel, habillage, herbe, mer, sol, vegetation  # noqa: E402
+from ue import bati, ciel, habillage, herbe, mer, sol, vegetation, vie  # noqa: E402
 from ue.base import DOSSIER, collection, dire, eal, enregistrer, importer, mel, poser  # noqa: E402
 
 ESSAI = os.environ.get("TAHITI_ESSAI") == "1"
@@ -86,7 +86,7 @@ def tuiles():
 
 CIEL = (unreal.DirectionalLight, unreal.SkyAtmosphere, unreal.SkyLight, unreal.PostProcessVolume, unreal.VolumetricCloud, unreal.ExponentialHeightFog)
 FAIRE = {"sol": lambda acteurs, pipe: sol.faire(), "mer": mer.faire, "ciel": ciel.faire, "vegetation": vegetation.faire, "habillage": habillage.faire,
-         "herbe": herbe.faire,
+         "herbe": herbe.faire, "vie": vie.faire,
          "terrain": lambda acteurs, pipe: [bati.refaire(g, {"Terrain": unreal.load_asset(f"{DOSSIER}/{m}")}, champ, pipe, tuiles(), regler)
                                            for g, m, champ in (("terrain", "MI_Sol_Pilote", 1), ("horizon", "MI_Sol_Horizon", 0))],
          "bati": lambda acteurs, pipe: bati.refaire("bati", bati.matieres(), 1, pipe, tuiles(), regler)}
@@ -144,7 +144,7 @@ def main():
     assert niveau.new_level(f"{DOSSIER}/Papeete"), "carte non créée"
 
     pipe = pipeline_maillage()
-    for e in ("mer", "ciel", "vegetation", "habillage", "herbe"):       # avant les tuiles : une erreur se voit tout de suite
+    for e in ("mer", "ciel", "vegetation", "habillage", "herbe", "vie"):       # avant les tuiles : une erreur se voit tout de suite
         FAIRE[e](acteurs, pipe)
     acteurs.spawn_actor_from_class(unreal.PlayerStart, unreal.Vector(0, 0, 30000))
     liste = tuiles()

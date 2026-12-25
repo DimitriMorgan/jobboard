@@ -26,8 +26,10 @@ PONTS = [("Motu Uta", 1143, 3047, 115), ("viaduc de l'ouest", 306, 1160, 64), ("
          ("rue Paul Maz", 2828, 1098, 5), ("impasse Papeava", 2752, 1406, 8), ("servitude Temaeo", 1999, 2403, 11), ("Vaininiore", 1936, 2593, 11),
          ("Vaininiore nord", 1972, 2454, 14), ("servitude Tauraa", 4004, 493, 25), ("Tipaerui haut", 2173, 728, 12), ("Mission", 3156, 449, 12), ("Sainte-Amélie", 2427, 524, 6),
          ("Papeava, embouchure", 1789, 3160, 18), ("Fautaua haut", 4060, 378, 10), ("Papeava haut", 2842, 1037, 6), ("ruisseau ouest", 300, 241, 10)]
+# La rue change de tronçon au milieu du pont : l'autre moitié du tablier, cherchée sur les seuls axes qui n'en ont pas encore
+SUITES = [("Fautaua, embouchure, rive ouest", 3325, 3059, 18), ("viaduc de l'ouest, entrée", 293, 1146, 8)]
 CODE_LASER, BETON, BLANC, BLEU = (CODE_RELIEF, 255, 0, 255), (66, 61, 54, 255), (176, 178, 178, 255), (9, 42, 96, 255)      # vert à 255 : la matière du sol y met la chaussée, pas la rivière du dessous
-EPAIS = .9
+EPAIS, PENTE_BOSSE = .9, .12
 
 
 def rasters():
@@ -116,6 +118,54 @@ def bande(tas, p, n, g, d, z, sol, autres):
             l = (g[i] + d[i]) * .36
             c = M.carre(0, 0, .45, l)
             r.fut(c, c, sol[i] - 1.2, z[i] - e + .02, BETON, False)
+
+
+def raccord(u, faits, rel):
+    """Prolonge ce tablier jusqu'au bout du plus proche : la BD carto laisse quelques mètres entre deux tronçons."""
+    p, n, g, d, z, sol = u
+    bouts = [(np.hypot(*(f[0][k] - p[j])), j, k, f) for f in faits for k in (0, -1) for j in (0, -1)]
+    if not bouts or min(b[0] for b in bouts) > 6:
+        return u
+    ecart, j, k, f = min(bouts, key=lambda b: b[0])
+    q, m, a, b, h = f[0][k], f[1][k], f[2][k], f[3][k], f[4][k]
+    if m @ n[j] < 0:                                                               # tracé dans l'autre sens : la gauche de l'un est la droite de l'autre
+        m, a, b = -m, b, a
+    t = np.linspace(0, 1, max(int(np.ceil(ecart / R.PAS)), 1) + 1)[:-1]             # du voisin (0) à ce tablier (1), exclu
+    lie = [np.array([v0 + (v1 - v0) * x for x in t]) for v0, v1 in ((q, p[j]), (m, n[j]), (a, g[j]), (b, d[j]), (h, z[j]))]
+    lie[1] /= np.hypot(*lie[1].T)[:, None]
+    lie.append(np.minimum(lire(rel, lie[0]), lie[4]))
+    return tuple(np.concatenate([x, y] if j == 0 else [y, x[::-1]]) for x, y in zip(lie, u))
+
+
+def recouvrir(tas, maille, z, pente):
+    """Où le terrain perce un tablier, la chaussée monte en pente douce et passe par-dessus. Rend les altitudes et les pentes corrigées, et le compte des endroits."""
+    sol = importlib.import_module("maillage").Sol()
+    sol.ponts = None                                                               # le terrain seul
+    i, j = np.divmod(maille, S.N)
+    c = np.c_[CARRE_X0 + (j + .5) / 2, CARRE_Y0 + CARRE - (i + .5) / 2]
+    e = np.max([np.nan_to_num(sol(c + d) - z - pente @ d, nan=-9.) for d in np.array([(0, 0), (.25, .25), (.25, -.25), (-.25, .25), (-.25, -.25)])], 0)
+    perce = np.where(e > -.01, e + .03, 0)
+    L = np.zeros((S.N, S.N), "f4")
+    dessus = np.zeros((S.N, S.N), bool)
+    L[i, j], dessus[i, j] = perce, True
+    for _ in range(12):
+        L = np.maximum(L, ndi.maximum_filter(L, 3) - PENTE_BOSSE / 2) * dessus
+    L = np.maximum(L, ndi.gaussian_filter(L, 1.)) * dessus
+    fy, fx = np.gradient(L, .5)
+    h = np.zeros((S.N, S.N), "f4")
+    h[i, j] = z + L[i, j]
+    carreau = np.logical_and.reduce([dessus[:-1, :-1], dessus[1:, :-1], dessus[:-1, 1:], dessus[1:, 1:]]) & (ndi.maximum_filter(L, 2, origin=-1)[:-1, :-1] > .003)
+    lab, n = ndi.label(carreau, np.ones((3, 3)))
+    for k, w in enumerate(ndi.find_objects(lab), 1):
+        a, b = np.nonzero(lab[w] == k)
+        a, b = a + w[0].start, b + w[1].start
+        coins = np.stack([a * S.N + b, (a + 1) * S.N + b, (a + 1) * S.N + b + 1, a * S.N + b + 1], 1)
+        qui, rang = np.unique(coins, return_inverse=True)
+        rang, (p, q) = rang.reshape(-1, 4), np.divmod(qui, S.N)
+        xy = np.c_[CARRE_X0 + (q + .5) / 2, CARRE_Y0 + CARRE - (p + .5) / 2]
+        nor = np.c_[-fx[p, q], fy[p, q], np.ones(len(qui))]
+        tas.ajouter("Sol", np.c_[xy, h[p, q] + .01], np.concatenate([rang[:, [0, 1, 2]], rang[:, [0, 2, 3]]]), nor / np.linalg.norm(nor, axis=1)[:, None], xy - COIN, CODE_LASER)
+    return z + L[i, j], pente + np.c_[fx[i, j], -fy[i, j]], n
 
 
 def peinture(rel, faits, formes):
@@ -217,14 +267,19 @@ def passerelle(tas):
 def main():
     rel, dsm = rasters()
     liste = [(p, n, g, d) for _, p, n, g, d, *_ in R.troncons()]
-    tas, faits, bilan = R.Tas("ponts"), [], []
-    for nom, e, no, L in PONTS:
-        for p, n, g, d in liste:
+    tas, faits, bilan, pris = R.Tas("ponts"), [], [], set()
+    for nom, e, no, L in PONTS + SUITES:
+        suite = (nom, e, no, L) in SUITES
+        for rang, (p, n, g, d) in enumerate(liste):
+            if suite and rang in pris:
+                continue
             t = tablier(p, n, g, d, COIN + (e, no), L, rel, dsm)
             if t is None or len(t[0]) < 6:
                 continue
             u, z, sol, part, ecart = t
-            faits.append((p[u], n[u], g[u], d[u], z, sol))
+            pris.add(rang)
+            morceau = (p[u], n[u], g[u], d[u], z, sol)
+            faits.append(raccord(morceau, faits, rel) if suite else morceau)
             bilan.append({"pont": nom, "est": e, "nord": no, "longueur_m": round(len(u) * R.PAS, 1), "largeur_m": round(float(np.median(g[u] + d[u])), 1),
                           "au_dessus_du_relief_m": round(float((z - sol).max()), 1), "part_vue_au_laser": round(min(part, 1.), 2), "ecart_au_laser_m": ecart and round(ecart, 2)})
     formes = [shapely.make_valid(shapely.Polygon(np.r_[p + n * (g + .6)[:, None], (p - n * (d + .6)[:, None])[::-1]])) for p, n, g, d, *_ in faits]
@@ -242,12 +297,13 @@ def main():
     ou, haut, pente = np.concatenate(ou), np.concatenate(haut), np.concatenate(pente)
     ordre = np.lexsort((-haut, ou))                          # deux tabliers au même endroit : le plus haut l'emporte
     garde = ordre[np.r_[True, np.diff(ou[ordre]) > 0]]
-    np.savez_compressed(PRODUITS / "unreal" / "ponts.npz", maille=ou[garde], z=haut[garde].astype("f4"), pente=pente[garde].astype("f4"))
+    ou, (haut, pente, perces) = ou[garde], recouvrir(tas, ou[garde], haut[garde], pente[garde])
+    np.savez_compressed(PRODUITS / "unreal" / "ponts.npz", maille=ou, z=haut.astype("f4"), pente=pente.astype("f4"))
     blanc = peinture(rel, faits, formes)
     goudron(formes)
     passerelle(tas)
     n = tas.ecrire()
-    (RAPPORTS / "ponts.json").write_text(json.dumps({"tabliers": bilan, "mailles_de_peinture": blanc, "triangles": n}, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
+    (RAPPORTS / "ponts.json").write_text(json.dumps({"tabliers": bilan, "endroits_recouverts": perces, "mailles_de_peinture": blanc, "triangles": n}, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
     for b in bilan:
         print(*b.values())
     print("triangles", n, ", mailles de peinture", blanc)

@@ -1,20 +1,20 @@
 {
  "branches_au_dessus_des_rues": {
-  "changes_d_espece": 4633,
-  "tailles": 1313,
-  "restent_bas": 25
+  "changes_d_espece": 4634,
+  "tailles": 1318,
+  "restent_bas": 26
  },
  "sous_bois": {
-  "mesures_au_laser": 25353,
+  "mesures_au_laser": 25356,
   "sous_etage_des_trouees_deduit": 1624,
-  "sous_les_couronnes": 201999,
-  "semes_hors_laser": 43905,
+  "sous_les_couronnes": 201997,
+  "semes_hors_laser": 43904,
   "part_des_trous_couverte_au_laser": {
    "couvert_ouvert": 0.76,
    "couvert_ferme": 0.94
   }
  },
- "arbustes_des_terre_pleins": 1191,
+ "arbustes_des_terre_pleins": 1206,
  "ecartes_port_et_mer": 327,
  "otes_des_terrains_de_sport": {
   "vus_au_laser": 27,
@@ -32,10 +32,10 @@
   "marumaru_a": 1127,
   "marumaru_b": 857,
   "flamboyant_fleuri": 426,
-  "flamboyant_vert": 5100,
+  "flamboyant_vert": 5099,
   "bananier_a": 2049,
   "bananier_b": 2165,
-  "foret_a": 13108,
+  "foret_a": 13109,
   "foret_b": 3134,
   "foret_c": 3503,
   "foret_d": 2537,

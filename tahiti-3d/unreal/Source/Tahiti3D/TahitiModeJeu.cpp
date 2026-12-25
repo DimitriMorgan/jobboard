@@ -10,6 +10,7 @@
 #include "TahitiControleur.h"
 #include "TahitiHabillage.h"
 #include "TahitiHerbe.h"
+#include "TahitiVie.h"
 
 ATahitiModeJeu::ATahitiModeJeu()
 {
@@ -30,6 +31,10 @@ void ATahitiModeJeu::StartPlay()
 	GetWorld()->SpawnActor<ATahitiHabillage>();
 	GetWorld()->SpawnActor<ATahitiHerbe>();
 	GetWorld()->SpawnActor<ATahitiCiel>();
+	if (ATahitiVie::EnMarche())
+	{
+		GetWorld()->SpawnActor<ATahitiVie>();
+	}
 	Super::StartPlay();
 }
 

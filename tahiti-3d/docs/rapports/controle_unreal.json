@@ -3,29 +3,29 @@
  "terrain": {
   "points": 1000,
   "sans_reponse": 0,
-  "pres_d_une_paroi": 282,
+  "pres_d_une_paroi": 280,
   "ajoute_par_unreal": {
    "rmse_m": 0.0,
    "max_m": 1e-05
   },
   "conforme": true,
   "hors_paroi": {
-   "biais_m": -0.0003,
-   "rmse_m": 0.0279,
+   "biais_m": -0.0006,
+   "rmse_m": 0.0281,
    "p99_m": 0.086,
-   "max_m": 0.103
+   "max_m": 0.168
   },
   "paroi": {
-   "biais_m": 0.0036,
-   "rmse_m": 0.0369,
+   "biais_m": 0.0039,
+   "rmse_m": 0.0367,
    "p99_m": 0.104,
    "max_m": 0.175
   }
  },
  "clic": {
-  "batiments": 9181,
-  "retrouves": 9155,
-  "terrain_au_dessus_du_toit": 144,
+  "batiments": 9177,
+  "retrouves": 9153,
+  "terrain_au_dessus_du_toit": 0,
   "autres": [
    {
     "attendu": "BD31888",
@@ -48,20 +48,12 @@
     "obtenu": "BD109486"
    },
    {
-    "attendu": "BD51022",
-    "obtenu": "BD60085"
-   },
-   {
     "attendu": "BD52284",
     "obtenu": "BD98305"
    },
    {
     "attendu": "BD54633",
     "obtenu": "BD108716"
-   },
-   {
-    "attendu": "BD57579",
-    "obtenu": "BD60085"
    },
    {
     "attendu": "BD59054",
@@ -145,8 +137,8 @@
   "arrets_inconnus": [],
   "plus_bas_sous_le_sol_m": 0,
   "distance_m_centiles_10_50_90": [
-   17.4,
-   76.7,
+   9.4,
+   70.5,
    82.8
   ]
  }

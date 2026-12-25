@@ -62,6 +62,7 @@ Messages prêts dans [`mails.md`](mails.md).
 | [Poly Haven](https://polyhaven.com/license) | CC0 | Goudron, béton, herbe, terre, sable, tôle, enduit, roche, écorce ✅ 10 matières, utilisées en phase 2 (`38_matieres.py`) |
 | [ambientCG](https://docs.ambientcg.com/license/) | CC0 | En réserve |
 | Modèles du projet : arbres, véhicules, bateaux, mobilier | au projet | Fabriqués par `75_arbres_tahiti.py` et `77_objets.py`, sans modèle ni image de tiers ✅ |
+| [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox) | MIT, © 2020 Microsoft | 16 passants et leurs mouvements (`90_personnages.py`), visages effacés, marques et dessins retirés. Le texte de la licence accompagne l'application ✅ |
 | [roofer](https://github.com/3DBAG/roofer) | GPLv3, hors ligne seulement | Reconstruction des toits depuis le LiDAR ✅ utilisé en phase 1, version 1.1.0-beta.2 |
 | [Allen Coral Atlas](https://allencoralatlas.org/resources/) | CC BY 4.0, à confirmer | Sable, corail et roche du lagon |
 | [GTFS Tahiti](https://www.data.gouv.fr/datasets/gtfs-tahiti) | Licence Ouverte 2.0 | Arrêts de bus |

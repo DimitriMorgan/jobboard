@@ -197,7 +197,7 @@ def pencher(a, centre, large, chaussee, rng):
     ecart = np.full(len(q), 3.)
     ecart[i[0]] = loin
     ecart = np.where(shapely.contains(chaussee, q), -1, ecart).reshape(len(a), 12)
-    k = np.where(ecart.max(1) > 1.2, (ecart > 1.2).argmax(1), ecart.argmax(1))
+    k = np.where(ecart.max(1) > 1.8, (ecart > 1.8).argmax(1), ecart.argmax(1))              # un balcon avance de 1,15 m
     r = np.arange(len(a))
     return pied[r, k], lacet[r, k]
 

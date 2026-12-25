@@ -1,0 +1,296 @@
+{
+ "bibliotheque": "https://github.com/microsoft/Microsoft-Rocketbox",
+ "licence": "MIT, Copyright (c) 2020 Microsoft",
+ "poses_mo": 5.8,
+ "images_mo": 64,
+ "personnages": {
+  "f01": {
+   "source": "Adults/Female_Adult_01",
+   "triangles": 8536,
+   "taille_m": 1.74,
+   "vitesse_marche_m_s": 1.21,
+   "marche": {
+    "glissement_median_cm_s": 5.2,
+    "sous_le_sol_max_cm": 0.25
+   },
+   "attente": {
+    "glissement_median_cm_s": 0.0,
+    "sous_le_sol_max_cm": 0.0
+   },
+   "parle": {
+    "glissement_median_cm_s": 0.0,
+    "sous_le_sol_max_cm": 0.0
+   }
+  },
+  "f03": {
+   "source": "Adults/Female_Adult_03",
+   "triangles": 9104,
+   "taille_m": 1.74,
+   "vitesse_marche_m_s": 1.21,
+   "marche": {
+    "glissement_median_cm_s": 5.3,
+    "sous_le_sol_max_cm": 0.24
+   },
+   "attente": {
+    "glissement_median_cm_s": 0.0,
+    "sous_le_sol_max_cm": 0.0
+   },
+   "parle": {
+    "glissement_median_cm_s": 0.0,
+    "sous_le_sol_max_cm": 0.0
+   }
+  },
+  "f08": {
+   "source": "Adults/Female_Adult_08",
+   "triangles": 8068,
+   "taille_m": 1.73,
+   "vitesse_marche_m_s": 1.21,
+   "marche": {
+    "glissement_median_cm_s": 5.5,
+    "sous_le_sol_max_cm": 0.3
+   },
+   "attente": {
+    "glissement_median_cm_s": 0.0,
+    "sous_le_sol_max_cm": 0.0
+   },
+   "parle": {
+    "glissement_median_cm_s": 0.0,
+    "sous_le_sol_max_cm": 0.0
+   }
+  },
+  "f13": {
+   "source": "Adults/Female_Adult_13",
+   "triangles": 8508,
+   "taille_m": 1.75,
+   "vitesse_marche_m_s": 1.21,
+   "marche": {
+    "glissement_median_cm_s": 7.0,
+    "sous_le_sol_max_cm": 0.26
+   },
+   "attente": {
+    "glissement_median_cm_s": 0.0,
+    "sous_le_sol_max_cm": 0.0
+   },
+   "parle": {
+    "glissement_median_cm_s": 0.0,
+    "sous_le_sol_max_cm": 0.0
+   }
+  },
+  "f17": {
+   "source": "Adults/Female_Adult_17",
+   "triangles": 8316,
+   "taille_m": 1.75,
+   "vitesse_marche_m_s": 1.21,
+   "marche": {
+    "glissement_median_cm_s": 5.3,
+    "sous_le_sol_max_cm": 0.24
+   },
+   "attente": {
+    "glissement_median_cm_s": 0.0,
+    "sous_le_sol_max_cm": 0.0
+   },
+   "parle": {
+    "glissement_median_cm_s": 0.0,
+    "sous_le_sol_max_cm": 0.0
+   }
+  },
+  "ff2": {
+   "source": "Adults/Female_Party_02",
+   "triangles": 9758,
+   "taille_m": 1.79,
+   "vitesse_marche_m_s": 1.21,
+   "marche": {
+    "glissement_median_cm_s": 5.3,
+    "sous_le_sol_max_cm": 0.29
+   },
+   "attente": {
+    "glissement_median_cm_s": 0.0,
+    "sous_le_sol_max_cm": 0.0
+   },
+   "parle": {
+    "glissement_median_cm_s": 0.0,
+    "sous_le_sol_max_cm": 0.0
+   }
+  },
+  "m01": {
+   "source": "Adults/Male_Adult_01",
+   "triangles": 7440,
+   "taille_m": 1.82,
+   "vitesse_marche_m_s": 1.01,
+   "marche": {
+    "glissement_median_cm_s": 0.2,
+    "sous_le_sol_max_cm": 0.17
+   },
+   "attente": {
+    "glissement_median_cm_s": 0.0,
+    "sous_le_sol_max_cm": 0.02
+   },
+   "parle": {
+    "glissement_median_cm_s": 0.0,
+    "sous_le_sol_max_cm": 0.0
+   }
+  },
+  "m08": {
+   "source": "Adults/Male_Adult_08",
+   "triangles": 7364,
+   "taille_m": 1.83,
+   "vitesse_marche_m_s": 1.01,
+   "marche": {
+    "glissement_median_cm_s": 0.3,
+    "sous_le_sol_max_cm": 0.27
+   },
+   "attente": {
+    "glissement_median_cm_s": 0.0,
+    "sous_le_sol_max_cm": 0.02
+   },
+   "parle": {
+    "glissement_median_cm_s": 0.0,
+    "sous_le_sol_max_cm": 0.0
+   }
+  },
+  "m09": {
+   "source": "Adults/Male_Adult_09",
+   "triangles": 7428,
+   "taille_m": 1.82,
+   "vitesse_marche_m_s": 1.01,
+   "marche": {
+    "glissement_median_cm_s": 0.2,
+    "sous_le_sol_max_cm": 0.26
+   },
+   "attente": {
+    "glissement_median_cm_s": 0.0,
+    "sous_le_sol_max_cm": 0.02
+   },
+   "parle": {
+    "glissement_median_cm_s": 0.0,
+    "sous_le_sol_max_cm": 0.0
+   }
+  },
+  "m11": {
+   "source": "Adults/Male_Adult_11",
+   "triangles": 6740,
+   "taille_m": 1.8,
+   "vitesse_marche_m_s": 1.01,
+   "marche": {
+    "glissement_median_cm_s": 0.2,
+    "sous_le_sol_max_cm": 0.16
+   },
+   "attente": {
+    "glissement_median_cm_s": 0.0,
+    "sous_le_sol_max_cm": 0.02
+   },
+   "parle": {
+    "glissement_median_cm_s": 0.0,
+    "sous_le_sol_max_cm": 0.0
+   }
+  },
+  "m12": {
+   "source": "Adults/Male_Adult_12",
+   "triangles": 6722,
+   "taille_m": 1.81,
+   "vitesse_marche_m_s": 1.01,
+   "marche": {
+    "glissement_median_cm_s": 0.2,
+    "sous_le_sol_max_cm": 0.08
+   },
+   "attente": {
+    "glissement_median_cm_s": 0.0,
+    "sous_le_sol_max_cm": 0.02
+   },
+   "parle": {
+    "glissement_median_cm_s": 0.0,
+    "sous_le_sol_max_cm": 0.0
+   }
+  },
+  "m14": {
+   "source": "Adults/Male_Adult_14",
+   "triangles": 6842,
+   "taille_m": 1.8,
+   "vitesse_marche_m_s": 1.01,
+   "marche": {
+    "glissement_median_cm_s": 0.2,
+    "sous_le_sol_max_cm": 0.06
+   },
+   "attente": {
+    "glissement_median_cm_s": 0.0,
+    "sous_le_sol_max_cm": 0.02
+   },
+   "parle": {
+    "glissement_median_cm_s": 0.0,
+    "sous_le_sol_max_cm": 0.0
+   }
+  },
+  "m16": {
+   "source": "Adults/Male_Adult_16",
+   "triangles": 7064,
+   "taille_m": 1.81,
+   "vitesse_marche_m_s": 1.01,
+   "marche": {
+    "glissement_median_cm_s": 0.2,
+    "sous_le_sol_max_cm": 0.15
+   },
+   "attente": {
+    "glissement_median_cm_s": 0.0,
+    "sous_le_sol_max_cm": 0.02
+   },
+   "parle": {
+    "glissement_median_cm_s": 0.0,
+    "sous_le_sol_max_cm": 0.0
+   }
+  },
+  "fs2": {
+   "source": "Professions/Sports_Female_02",
+   "triangles": 8384,
+   "taille_m": 1.74,
+   "vitesse_marche_m_s": 1.21,
+   "marche": {
+    "glissement_median_cm_s": 5.3,
+    "sous_le_sol_max_cm": 0.24
+   },
+   "attente": {
+    "glissement_median_cm_s": 0.0,
+    "sous_le_sol_max_cm": 0.0
+   },
+   "parle": {
+    "glissement_median_cm_s": 0.0,
+    "sous_le_sol_max_cm": 0.0
+   }
+  },
+  "ms4": {
+   "source": "Professions/Sports_Male_04",
+   "triangles": 7520,
+   "taille_m": 1.8,
+   "vitesse_marche_m_s": 1.01,
+   "marche": {
+    "glissement_median_cm_s": 0.3,
+    "sous_le_sol_max_cm": 0.23
+   },
+   "attente": {
+    "glissement_median_cm_s": 0.0,
+    "sous_le_sol_max_cm": 0.02
+   },
+   "parle": {
+    "glissement_median_cm_s": 0.0,
+    "sous_le_sol_max_cm": 0.0
+   }
+  },
+  "mw1": {
+   "source": "Professions/Wood_Male_01",
+   "triangles": 7108,
+   "taille_m": 1.81,
+   "vitesse_marche_m_s": 1.01,
+   "marche": {
+    "glissement_median_cm_s": 0.3,
+    "sous_le_sol_max_cm": 0.06
+   },
+   "attente": {
+    "glissement_median_cm_s": 0.0,
+    "sous_le_sol_max_cm": 0.02
+   },
+   "parle": {
+    "glissement_median_cm_s": 0.0,
+    "sous_le_sol_max_cm": 0.0
+   }
+  }
+ }
+}
