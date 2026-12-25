@@ -120,8 +120,9 @@ def dalle(p, z):
 
 
 def batiments(alt, rng):
-    g = gpd.read_file(BATI_COURONNE).to_crs(CRS_TRAVAIL).explode(ignore_index=True)
-    g = g[~g.representative_point().within(CARRE_BOITE) & (g.area > 8)].reset_index(drop=True)
+    g = gpd.read_file(BATI_COURONNE).to_crs(CRS_TRAVAIL)
+    g = g[~g.intersects(CARRE_BOITE)].explode(ignore_index=True)                 # à cheval sur le bord : 33_batiments.py, d'après le laser
+    g = g[g.area > 8].reset_index(drop=True)
     couleur = K.srgb(K.teintes(rng, len(g))).round().astype(int)
     tas, bilan = {}, {"batiments": 0, "gouttiere_mesuree": 0, "toits_a_pans": 0, "toits_plats": 0}
     for k, f in enumerate(g.geometry.values):
@@ -243,7 +244,8 @@ def arbres(alt, rng):
         p = rayon[q] * np.where(fleuri[q], .3, 1)              # vus de loin, trop de flamboyants en fleurs sautent aux yeux
         t[k] = a[rng.choice(q, len(k), p=p / p.sum())]
     t["x"], t["y"], t["z"] = 100 * (e - ORIGINE[0]), 100 * (ORIGINE[1] - n), 100 * z - 60          # le relief de l'horizon est simplifié à 1 m près
-    t["lacet"], t["teinte"] = rng.uniform(0, 360, len(t)), rng.uniform(0, .999, len(t))
+    genre = np.array([next(g for g in P.FAMILLES if x["nom"].startswith(g)) for x in m])
+    t["lacet"], t["teinte"] = rng.uniform(0, 360, len(t)), P.familles(np.c_[e, n], genre[t["modele"]], rng)
     P.ecrire_instances("voisins", noms, t)
     return {"arbres": len(t), "couvert_selon_indice_de_verdure": table}
 

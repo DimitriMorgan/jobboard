@@ -4,32 +4,46 @@
   "mediane": 1.1,
   "nmad": 1.65
  },
+ "axe_des_routes_moins_laser": {
+  "n": 90571,
+  "biais": -0.14,
+  "rmse": 1.22,
+  "a_moins_50cm": 0.85,
+  "a_moins_1m": 0.95
+ },
+ "bosses_de_chaussee_retirees": {
+  "nombre": 860,
+  "noeuds": 14129
+ },
  "pilote": {
   "noeuds": 16785409,
+  "noeuds_d_ouvrages_en_mer_retires": 1203,
   "noeuds_lidar_aberrants_retires": 74781,
-  "terre": 11402751,
+  "terre": 11402713,
   "sans_valeur": 0,
   "bornes": [
    -651.23,
    252.23
   ],
   "part_par_source": {
-   "1": 0.6492,
-   "2": 0.0497,
-   "3": 0.1935,
+   "1": 0.6472,
+   "2": 0.0512,
+   "3": 0.1816,
    "4": 0.0372,
-   "5": 0.0703
+   "5": 0.0703,
+   "7": 0.0125
   },
   "part_par_source_a_terre": {
-   "1": 0.6462,
-   "2": 0.0689,
-   "3": 0.2848,
+   "1": 0.6433,
+   "2": 0.071,
+   "3": 0.2673,
    "4": 0.0,
-   "5": 0.0
+   "5": 0.0,
+   "7": 0.0183
   },
   "corriges_au_rivage": {
-   "terre_relevee": 11,
-   "mer_abaissee": 0
+   "terre_relevee": 19,
+   "mer_abaissee": 16
   }
  },
  "noeuds_lidar_aberrants_retires_horizon": 23329,
@@ -49,11 +63,12 @@
   "km2_par_source": {
    "0": 1578.4,
    "1": 245.6,
-   "2": 0.8,
-   "3": 994.8,
+   "2": 0.9,
+   "3": 994.6,
    "4": 179.6,
    "5": 5512.2,
-   "6": 80.1
+   "6": 80.1,
+   "7": 0.2
   },
   "bornes": [
    -3455.9,

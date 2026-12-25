@@ -4,27 +4,32 @@
 - horizon/ : Tahiti, Moorea et les fonds, tuiles de 8192 m, erreur visée de 1 m près de Papeete à 4 m au loin.
 Les deux maillages partagent leur bord : pas de fissure. Les quais, étalés sur 1 m par la grille, sont
 redressés sur leur tracé (BD carto), avec les hauteurs du LiDAR à 2-4 m de part et d'autre.
-Chaque sommet porte son code de provenance (SOURCES_RELIEF) dans le rouge de COLOR_0, multiplié par 40.
+Sous un bâtiment, le sol n'est pas mesuré et ne se voit pas : il y est tenu sous le toit (à lancer après 33_batiments.py). Le relief, lui, ne bouge pas.
+Entre les murs de la trémie du boulevard Pomare, la chaussée est mise à plat (80_monuments.py).
+Chaque sommet porte son code de provenance (SOURCES_RELIEF) dans le rouge de COLOR_0, multiplié par CODE_RELIEF.
 Sorties : data/produits/gltf/{terrain,horizon}/*.glb, terrain.json (positions), docs/rapports/maillage_terrain.json
 """
+import importlib
 import json
-import shutil
 
 import geopandas as gpd
 import numba
 import numpy as np
 import rasterio
 import shapely
+from rasterio.features import rasterize
+from rasterio.transform import from_origin
 from scipy import ndimage as ndi
 
 import maillage as m
-from commun import (CARRE, CARRE_X0, CARRE_Y0, COUCHES, CRS_TRAVAIL, HORIZON_NX, HORIZON_NY, HORIZON_X0,
+from commun import (CARRE, CARRE_X0, CARRE_Y0, CODE_RELIEF, COUCHES, CRS_TRAVAIL, HORIZON_NX, HORIZON_NY, HORIZON_X0,
                     HORIZON_Y0, ORIGINE, PAS_H, PRODUITS, RAPPORTS, TUILE)
 
 ERREUR_PILOTE = 0.10
 ERREUR_HORIZON_TERRE = (1.0, 4.0)   # m : de près, de loin. 1 m tous les 5 km, soit un tiers de pixel vu de Papeete
 ERREUR_HORIZON_MER = 0.04           # part de la profondeur
 TUILE_H, TUILE_GLB_H = 128, 1024                        # en mailles de 8 m
+SOUS_TOIT = 0.3                                         # m : garde entre le sol caché et le toit, plus que l'erreur du maillage
 QUAI_PORTEE = 2.0                                       # m : largeur corrigée de part et d'autre d'un quai
 SORTIE = PRODUITS / "gltf"
 
@@ -32,6 +37,41 @@ SORTIE = PRODUITS / "gltf"
 def lire(nom):
     with rasterio.open(PRODUITS / nom) as s:
         return s.read(1)
+
+
+def sous_les_ponts(z):
+    """Aux culées, le laser a étalé la marche du quai : le sol perçait le tablier (84_ponts.py). Il reste juste dessous, à fleur sur un mètre autour."""
+    f = PRODUITS / "unreal" / "ponts.npz"
+    if not f.exists():
+        return z
+    p, n = np.load(f), 2 * CARRE
+    t = np.full((n + 1, n + 1), np.nan, "f4")
+    t[np.divmod(p["maille"], n)] = p["z"]
+    loin, (i, j) = ndi.distance_transform_edt(np.isnan(t), return_indices=True)
+    loin, tablier = loin[::2, ::2] / 2, t[i[::2, ::2], j[::2, ::2]]
+    k = (loin < 1.3) & (z > tablier - .05) & (z < tablier + 1.2)
+    print(f"{int(k.sum())} noeuds du sol ramenés sous les ponts")
+    return np.where(k, tablier - np.where(loin < .3, .06, .01), z).astype(z.dtype)
+
+
+def tenir_sous_les_toits(z):
+    """Abaisse les noeuds situés dans une emprise et au-dessus du plus bas du toit à 1 m autour d'eux. Aucun noeud hors d'une emprise n'est touché.
+    Rend un nouveau tableau."""
+    emprises, n = [gpd.read_file(PRODUITS / f"{n}.gpkg", columns=["z_sol"]) for n in ("batiments", "batiments_osm")], 2 * CARRE + 1
+    dans = rasterize([(g, 1) for e in emprises for g in e.geometry], (n, n), transform=from_origin(CARRE_X0 - .25, CARRE_Y0 + CARRE + .25, .5, .5), dtype="uint8") > 0
+    r = z.copy()
+    for t in json.loads((SORTIE / "batiments.json").read_text(encoding="utf-8"))["tuiles"]:
+        v = m.lire_glb(SORTIE / t["fichier"]) + [t["est"] - CARRE_X0, t["nord"] - CARRE_Y0, 0]
+        (x0, y0), (x1, y1) = np.floor(v[:, :, :2].min((0, 1))).astype(int), np.ceil(v[:, :, :2].max((0, 1))).astype(int)
+        i0, i1, j0, j1 = max(CARRE - y1, 0), min(CARRE - y0, CARRE), max(x0, 0), min(x1, CARRE)
+        d = dans[2 * i0:2 * i1 + 1, 2 * j0:2 * j1 + 1]
+        i, j = np.nonzero(d)
+        toit = np.full(d.shape, np.inf)
+        toit[i, j] = np.nan_to_num(m.altitudes(np.c_[j0 + j / 2, CARRE - i0 - i / 2], v), nan=np.inf)
+        bas = np.where(d, ndi.minimum_filter(toit, 5), np.inf)[::2, ::2] - SOUS_TOIT
+        w = r[i0:i1 + 1, j0:j1 + 1]
+        w[bas < w] = bas[bas < w]
+    return r, {"noeuds_abaisses": int((r < z).sum()), "de_plus_d_un_metre": int((r < z - 1).sum())}
 
 
 def raidir_quais(z, xy):
@@ -98,8 +138,6 @@ def raidir_quais(z, xy):
 
 
 def rasterize_lignes(seg, forme):
-    from rasterio.features import rasterize
-    from rasterio.transform import from_origin
     return rasterize([(s, 1) for s in seg], forme, transform=from_origin(CARRE_X0 - .5, CARRE_Y0 + CARRE + .5, 1, 1),
                      all_touched=True, dtype="uint8") > 0
 
@@ -163,7 +201,7 @@ def ecarts(T, z, reste):
 def ecrire(dossier, nom, centre, p, t, s, n, uv=None):
     local = p - np.array([*centre, 0])
     partie = {"nom": "Terrain", "sommets": m.vers_gltf(local), "triangles": t, "normales": m.vers_gltf(n),
-              "couleurs": np.c_[s * 40, np.zeros((len(s), 2)), np.full(len(s), 255)], "couleur": (.55, .53, .45)}
+              "couleurs": np.c_[s * CODE_RELIEF, np.zeros((len(s), 2)), np.full(len(s), 255)], "couleur": (.55, .53, .45)}
     if uv is not None:
         partie["uv"] = uv
     m.ecrire_glb(SORTIE / dossier / f"{nom}.glb", [partie], {"est": centre[0], "nord": centre[1]})
@@ -180,6 +218,9 @@ def pilote(z, src):
         z[tr] = np.interp(b, b[::PAS_H], z[tr][::PAS_H])
     xy = lambda i, j: np.stack([CARRE_X0 + np.asarray(j, "f8"), CARRE_Y0 + n - np.asarray(i, "f8")], 1)
     (qi, qj), q, longueur = raidir_quais(z, xy)
+    z = sous_les_ponts(importlib.import_module("80_monuments").creuser_la_tremie(z))
+    pente = pentes(z, 1)                                # avant de baisser le sol caché : l'éclairage du sol visible ne change pas
+    z, sous = tenir_sous_les_toits(z)
     forcer = np.zeros(z.shape, bool)
     forcer[qi, qj] = True
     forcer = ndi.binary_dilation(forcer, np.ones((3, 3)))
@@ -204,7 +245,7 @@ def pilote(z, src):
         deplace[faux[:, 0], faux[:, 1]] = False
         garde = deplace[qi, qj]
         X[qi[~garde], qj[~garde]] = origine[~garde]
-    pente, liste, total = pentes(z, 1), [], 0
+    liste, total = [], 0
     reste = np.full(z.shape, np.nan, "f4")
     for (i, j), T in tuiles.items():
         ecarts(T.astype(np.int64), z, reste)
@@ -216,8 +257,7 @@ def pilote(z, src):
         liste.append(ecrire("terrain", f"SM_Terrain_{i}_{j}", c, p, t, s, nn, uv))
         total += len(t)
     a = np.abs(reste)
-    bilan = {"triangles": total, "octets": sum(f.stat().st_size for f in (SORTIE / "terrain").glob("*.glb")),
-             "noeuds_non_couverts": int(np.isnan(reste).sum()),
+    bilan = {"triangles": total, "sol_tenu_sous_les_toits": sous, "noeuds_non_couverts": int(np.isnan(reste).sum()),
              "ecart_au_relief_m": {"rmse": round(float(np.sqrt(np.nanmean(a ** 2))), 4), "p99": round(float(np.nanpercentile(a, 99)), 3),
                                    "max": round(float(np.nanmax(a)), 3)},
              "quais": longueur | {"sommets_redresses": int(deplace.sum()),
@@ -277,21 +317,26 @@ def horizon(bord):
         r = np.abs(reste[(zz > 0) & np.isfinite(reste)])
         somme, nb, pire = somme + float((r.astype("f8") ** 2).sum()), nb + r.size, max(pire, float(r.max(initial=0)))
         reste = np.full(zz.shape, np.nan, "f4")
-    return liste, {"triangles": total, "octets": sum(f.stat().st_size for f in (SORTIE / "horizon").glob("*.glb")),
-                   "ecart_au_relief_a_terre_m": {"rmse": round((somme / nb) ** .5, 3), "max": round(pire, 2)}}
+    return liste, {"triangles": total, "ecart_au_relief_a_terre_m": {"rmse": round((somme / nb) ** .5, 3), "max": round(pire, 2)}}
 
 
 def main():
-    for d in ("terrain", "horizon"):
-        shutil.rmtree(SORTIE / d, ignore_errors=True)
-    z = lire("relief_pilote.tif")
+    dates = lambda: {f"{d}/{f.name}": f.stat().st_mtime_ns for d in ("terrain", "horizon") for f in (SORTIE / d).glob("*.glb")}
+    avant, z = dates(), lire("relief_pilote.tif")
     a, ba = pilote(z, lire("relief_pilote_source.tif"))
     print(json.dumps(ba, ensure_ascii=False), flush=True)
     b, bb = horizon(z)
+    for bilan, liste in ((ba, a), (bb, b)):
+        bilan["octets"] = sum((SORTIE / x["fichier"]).stat().st_size for x in liste)
     (SORTIE / "terrain.json").write_text(json.dumps({"crs": CRS_TRAVAIL, "origine": ORIGINE, "unite": "m", "tuiles": a + b},
                                                     indent=1), encoding="utf-8")
     (RAPPORTS / "maillage_terrain.json").write_text(json.dumps({"pilote": ba, "horizon": bb}, indent=1, ensure_ascii=False), encoding="utf-8")
     print(json.dumps(bb, ensure_ascii=False))
+    voulus, apres = {x["fichier"] for x in a + b}, dates()
+    for f in apres.keys() - voulus:                                                          # tuiles d'un calcul précédent
+        (SORTIE / f).unlink()
+    changees = sorted(f for f in voulus if avant.get(f) != apres[f])                          # les autres gardent leur date : Unreal ne les réimporte pas
+    print(len(changees), "tuiles réécrites sur", len(voulus), ":", *changees)
 
 
 if __name__ == "__main__":

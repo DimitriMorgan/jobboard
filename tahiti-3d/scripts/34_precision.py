@@ -3,6 +3,7 @@
 - Terrain : les triangles des tuiles glTF contre les points cotés de photogrammétrie. En zone 2013, seuls les
   20 % mis de côté par 30_relief.py comptent. En zone LiDAR, aucun point n'a servi : tous comptent.
 - Bâtiments : bord du toit reconstruit au LiDAR contre altitude du contour (photogrammétrie, indépendante).
+- Toits percés : le terrain affiché ne doit pas dépasser le toit affiché, sous l'emprise.
 - Clic : au centre de chaque bâtiment, la table doit rendre le bon identifiant.
 Sorties : docs/rapports/precision.json, pires_ecarts.csv
 """
@@ -16,7 +17,10 @@ import pandas as pd
 import rasterio
 import shapely
 from pyproj import Transformer
+from rasterio.features import rasterize
+from rasterio.transform import from_origin
 
+import maillage
 from commun import (CARRE, CARRE_X0, CARRE_Y0, CRS_TRAVAIL, HORIZON_NX, HORIZON_NY, HORIZON_X0, HORIZON_Y0,
                     ORIGINE, PAS_H, PILOTE, PRODUITS, RAPPORTS, SOURCES_RELIEF)
 
@@ -76,7 +80,7 @@ def terrain():
     for nom, k in (("relief_pilote_source.tif", p.carre), ("relief_horizon_source.tif", ~p.carre)):
         with rasterio.open(PRODUITS / nom) as s:
             p.loc[k, "source"] = [v[0] for v in s.sample(p.loc[k, ["x", "y"]].to_numpy())]
-    p = p[(p.reserve == 1) | (p.source != 3)].copy()
+    p = p[(p.reserve == 1) | ~p.source.isin([3, 7])].copy()
     p["maquette"] = np.nan
     for t in json.loads((GLTF / "terrain.json").read_text(encoding="utf-8"))["tuiles"]:
         h = t["fichier"].startswith("horizon")
@@ -111,6 +115,24 @@ def batiments():
     return r
 
 
+def perces():
+    """Bâtiments du carré dont le terrain affiché traverse le toit affiché : les deux maillages sont lus tous les mètres sous l'emprise."""
+    d = pd.concat([gpd.read_file(PRODUITS / f"{n}.gpkg", columns=["id_bati"]) for n in ("batiments", "batiments_osm")], ignore_index=True)
+    qui = rasterize(zip(d.geometry, range(1, len(d) + 1)), (CARRE, CARRE), transform=from_origin(CARRE_X0, CARRE_Y0 + CARRE, 1, 1), dtype="int32")
+    i, j = np.nonzero(qui)
+    p, qui, toit = np.c_[CARRE_X0 + j + .5, CARRE_Y0 + CARRE - i - .5], qui[i, j] - 1, np.full(len(i), np.nan)
+    for t in json.loads((GLTF / "batiments.json").read_text(encoding="utf-8"))["tuiles"]:
+        v = maillage.lire_glb(GLTF / t["fichier"]) + [t["est"], t["nord"], 0]
+        k = np.flatnonzero(((p > v[:, :, :2].min((0, 1))) & (p < v[:, :, :2].max((0, 1)))).all(1))
+        toit[k] = np.fmax(toit[k], maillage.altitudes(p[k], v))
+    e = maillage.Sol()(p) - toit
+    part = pd.Series(np.where(np.isfinite(e), e > 0, np.nan)).groupby(qui).mean().dropna()
+    pire = pd.Series(e).groupby(qui).max()[part.index]
+    k = part > 0
+    return {"batiments": len(part), "perces": int(k.sum()), "sur_plus_du_quart": int((part > .25).sum()), "de_plus_de_50_cm": int((pire > .5).sum()),
+            "pires": {d.id_bati[n]: round(float(v), 2) for n, v in pire[k].nlargest(10).items()}}
+
+
 def clic():
     """Même calcul que l'application : point -> contour, dans la table en cm lue par Unreal."""
     t = json.loads((PRODUITS / "unreal" / "batiments.json").read_text(encoding="utf-8"))
@@ -124,6 +146,6 @@ def clic():
 
 
 if __name__ == "__main__":
-    r = {"terrain": terrain(), "batiments": batiments(), "clic": clic()}
+    r = {"terrain": terrain(), "batiments": batiments(), "toits_perces_par_le_terrain": perces(), "clic": clic()}
     (RAPPORTS / "precision.json").write_text(json.dumps(r, indent=1, ensure_ascii=False), encoding="utf-8")
     print(json.dumps(r, indent=1, ensure_ascii=False))

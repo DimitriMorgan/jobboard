@@ -1,26 +1,30 @@
 {
  "pilote": {
-  "triangles": 6396315,
-  "octets": 187208204,
+  "triangles": 6636522,
+  "sol_tenu_sous_les_toits": {
+   "noeuds_abaisses": 53566,
+   "de_plus_d_un_metre": 3506
+  },
   "noeuds_non_couverts": 0,
   "ecart_au_relief_m": {
-   "rmse": 0.0315,
+   "rmse": 0.0311,
    "p99": 0.092,
    "max": 0.208
   },
   "quais": {
    "tracee_m": 8615,
-   "redressee_m": 4609,
-   "sommets_redresses": 18074,
-   "sommets_laisses_en_place": 1042
-  }
+   "redressee_m": 4524,
+   "sommets_redresses": 17712,
+   "sommets_laisses_en_place": 1040
+  },
+  "octets": 194092268
  },
  "horizon": {
-  "triangles": 5465432,
-  "octets": 134753220,
+  "triangles": 5465452,
   "ecart_au_relief_a_terre_m": {
    "rmse": 1.24,
    "max": 7.55
-  }
+  },
+  "octets": 134753596
  }
 }

@@ -1,26 +1,50 @@
 """Textures du sol et des toits pour Unreal, à 50 cm, d'après 36_sol.py et 37_couleurs.py.
 
 Dans data/produits/unreal/sol :
-- T_Sol_Couleur.png  lumière réfléchie par le sol, sans arbres, sans toits, sans voitures.
+- T_Sol_Couleur.png  lumière réfléchie par le sol, sans arbres, sans toits, sans voitures. Où le laser n'a rien vu, touffes, terre et rigoles sont
+                     déduites (etoffer), sans changer la couleur moyenne mesurée.
+- T_Sol_Bord.png     distance au bord de chaussée, sur 8 m, seule dans son image : mêlée aux autres, la compression la fausse de 30 cm.
+- T_Sol_Zones.png    à 1 m. Rouge : eau des rivières (0,5 = la rive) ; vert : 1 = rue à bordure, court ou canal, 0 = sous un couvert d'arbres fermé,
+                     0,5 = ailleurs ; bleu, alpha : pente des bosses déduites, est et sud.
 - T_Sol_Masques.png  rouge : distance au bord de chaussée (0,5 = le bord, 16 m d'amplitude, clair = dans la rue) ;
-                     vert : herbe ; bleu : marquage au sol vu par le laser.
+                     vert : herbe ; bleu : marquage au sol vu par le laser ;
+                     alpha : trottoir pavé du centre-ville (déduit), 0,5 = pavés gris, 1 = pavés rouges.
 - T_Toits.png        couleur de chaque toit, avec le détail laser (lanterneaux, panneaux, joints).
 - T_Canopee_D/N.png  grain et relief d'un vrai morceau de forêt au LiDAR, raccordable, pour les versants lointains.
 """
 import importlib
 import json
+from concurrent.futures import ThreadPoolExecutor
+from functools import lru_cache
 
+import numba
 import numpy as np
+import rasterio
+import shapely
+from affine import Affine
 from PIL import Image
+from rasterio.features import rasterize
 from scipy import ndimage as ndi
+from scipy.spatial import cKDTree
+from scipy.special import ndtri
 
-from commun import PRODUITS
+from commun import CARRE, CARRE_X0, CARRE_Y0, ORIGINE, PRODUITS
 
-S, C = importlib.import_module("36_sol"), importlib.import_module("37_couleurs")
+S, C, R = (importlib.import_module(m) for m in ("36_sol", "37_couleurs", "78_rues"))
 N = S.N
 SORTIE = PRODUITS / "unreal" / "sol"
-AMPLITUDE = 16.0                    # m
+AMPLITUDE, FINE = 16.0, 8.0         # m : T_Sol_Masques, T_Sol_Bord
+TROTTOIR = 3.2                      # m : largeur pavée le long des rues du centre-ville
+EAU_BASSE = .45                     # m au-dessus du plus bas du lit : à cette hauteur, l'eau couvre les deux tiers du tracé, qui est celui de l'eau relevée
+PENTE_BOSSES = .6                   # pente codée à fond dans T_Sol_Zones : la même que dans ue/sol.py
 MARGE_TOIT = 4                      # mailles : la couleur déborde un peu, sinon le bord du toit prend celle du voisin
+HERBE_SECHE, TERRE = np.array([.150, .112, .058], "f4"), np.array([.135, .080, .052], "f4")          # terre-pleins, lus sur les vues de rue de 2019
+LATERITE = np.array([.150, .100, .064], "f4")           # terre nue des versants
+CLARTE = np.array([.3, .6, .1], "f4")
+LITIERE = np.array([.050, .038, .025], "f4")            # feuilles mortes sous la forêt : déduit, le satellite n'y voit que les cimes
+GALETS, BASALTE, CANAL = (np.array(v, "f4") for v in ([.090, .084, .071], [.046, .045, .043], [.150, .142, .124]))    # lit des rivières : déduit
+BANDE, MARGE = 512, 96              # mailles : le détail se calcule par bandes, qui débordent l'une sur l'autre
+MOYENNE = 6                         # mailles : le détail déduit garde la couleur moyenne autour de chaque point, sur 3 m d'écart type
 COTE_FORET = 512                    # mailles de 50 cm, soit 256 m
 
 
@@ -35,25 +59,423 @@ def ecrire(nom, a):
     print(nom, a.shape, flush=True)
 
 
+def voisine(c, vide, bon, portee):
+    """Chaque maille vide prend la couleur de la bonne maille la plus proche. Rend celles qui n'en ont pas à cette portée (mailles)."""
+    u = np.argwhere(vide)
+    v = np.argwhere(bon & (ndi.maximum_filter(vide.view("u1"), 2 * portee + 1) > 0))
+    d, k = cKDTree(v).query(u, workers=-1)
+    c[u[:, 0], u[:, 1]] = c[v[k, 0], v[k, 1]]
+    return u[d > portee].T
+
+
+def marche(a, b, x):
+    t = np.clip((x - a) / (b - a), 0, 1)
+    return t * t * (3 - 2 * t)
+
+
+@lru_cache(1)
+def chaussee():
+    return R.chaussee()
+
+
+@lru_cache(1)
+def terre_pleins():
+    """0 : ailleurs, 1 : en herbe, 2 : en terre."""
+    z = R.terre_pleins(chaussee()[0])
+    t = R.en_terre(z)
+    return np.where(S.dessiner(list(z[t])) > 0, 2, S.dessiner(list(z[~t])) > 0).astype("u1")
+
+
+@lru_cache(1)
+def distance():
+    """Distance signée au bord de la chaussée (m, positive dans la rue) : au tracé lui-même jusqu'à 4 m, à la trame de 50 cm au-delà."""
+    u = chaussee()[0]
+    dans = S.dessiner([u]) > 0
+    d = (ndi.distance_transform_edt(dans) - ndi.distance_transform_edt(~dans)).astype("f4") * S.PAS
+    i, j = np.nonzero(np.abs(d) < 4.2)
+    a, b = [], []
+    for l in shapely.get_parts(shapely.segmentize(u, 1.).boundary):
+        q = shapely.get_coordinates(l) - (CARRE_X0, CARRE_Y0 + CARRE)
+        a.append(q[:-1]), b.append(q[1:])
+    a, b = np.concatenate(a), np.concatenate(b)
+    arbre, ab = cKDTree((a + b) / 2), b - a
+    for k in range(0, len(i), 1 << 20):
+        m, n = i[k:k + (1 << 20)], j[k:k + (1 << 20)]
+        p = np.c_[(n + .5) * S.PAS, -(m + .5) * S.PAS]
+        v = arbre.query(p, 4, workers=-1)[1]
+        ap = p[:, None] - a[v]
+        s = np.clip((ap * ab[v]).sum(-1) / np.maximum((ab[v] ** 2).sum(-1), 1e-9), 0, 1)
+        d[m, n] = np.sqrt(((ap - s[..., None] * ab[v]) ** 2).sum(-1)).min(1) * np.where(dans[m, n], 1, -1)
+    return d
+
+
+# ---------- sol nu : détail déduit
+
+@numba.njit(parallel=True, fastmath=True)
+def couler(n, gx, gy, pas=9):
+    """Bruit étiré le long de la plus grande pente : des rigoles de 5 m."""
+    h, l = n.shape
+    r = np.empty_like(n)
+    for i in numba.prange(h):
+        for j in range(l):
+            t = n[i, j]
+            for sens in (-1., 1.):
+                y, x = float(i), float(j)
+                for _ in range(pas):
+                    a, b = min(max(int(y + .5), 0), h - 1), min(max(int(x + .5), 0), l - 1)
+                    u, v = gx[a, b], gy[a, b]
+                    k = sens / (np.sqrt(u * u + v * v) + 1e-6)
+                    x, y = x + u * k, y + v * k
+                    t += n[min(max(int(y + .5), 0), h - 1), min(max(int(x + .5), 0), l - 1)]
+            r[i, j] = t / np.sqrt(2. * pas + 1)
+    return r
+
+
+@numba.njit(parallel=True)
+def touffes(part, dy, dx, i0, pas, graine):
+    """Buissons en dôme, au hasard d'une grille lâche : (hauteur de 0 à 1, ton de 0 à 1). part : chance qu'un buisson pousse là ; dy, dx : bords déchiquetés."""
+    h, l = part.shape
+    dome, ton = np.zeros((h, l), np.float32), np.zeros((h, l), np.float32)
+    for i in numba.prange(h):
+        t = np.empty(4)
+        for j in range(l):
+            y, x = i + dy[i, j], j + dx[i, j]
+            ci, cj = int(np.floor((y + i0) / pas)), int(np.floor(x / pas))
+            for a in range(ci - 1, ci + 2):
+                for b in range(cj - 1, cj + 2):
+                    k = np.uint64(a * 73856093 ^ b * 19349663 ^ graine * 83492791)
+                    for q in range(4):
+                        k = (k ^ (k >> np.uint64(30))) * np.uint64(0xBF58476D1CE4E5B9) + np.uint64(0x9E3779B97F4A7C15)
+                        k ^= k >> np.uint64(31)
+                        t[q] = (k >> np.uint64(12)) / 2. ** 52
+                    u, v, r = (a + t[0]) * pas - i0, (b + t[1]) * pas, pas * (.30 + .55 * t[2])
+                    e = 1 - ((y - u) ** 2 + (x - v) ** 2) / (r * r)
+                    if e * (.55 + .45 * t[2]) > dome[i, j] and t[3] < part[min(max(int(u), 0), h - 1), min(max(int(v), 0), l - 1)]:
+                        dome[i, j], ton[i, j] = e * (.55 + .45 * t[2]), t[3] / max(part[min(max(int(u), 0), h - 1), min(max(int(v), 0), l - 1)], 1e-6)
+    return dome, ton
+
+
+def bruit(genre, i0, i1, s):
+    """Bruit lissé d'écart type 1, le même quelle que soit la bande demandée."""
+    b = [np.random.default_rng((72, genre, k)).standard_normal((BANDE, N), "f4")[max(i0 - k * BANDE, 0):i1 - k * BANDE] for k in range(i0 // BANDE, (i1 - 1) // BANDE + 1)]
+    b = np.concatenate(b)
+    return ndi.gaussian_filter(b, s, truncate=3) * (2 * s * np.sqrt(np.pi)) if s else b
+
+
+def etoffer_bande(k, c, z, nu, manque, lu):
+    """Une bande de etoffer() : couleur, et pente des bosses vers l'est et le sud."""
+    i0, i1 = max(k * BANDE - MARGE, 0), min((k + 1) * BANDE + MARGE, N)
+    c, z, nu, manque, lu = (np.asarray(x[i0:i1]).astype("f4") for x in (c, z, nu, manque, lu))
+    flou = lambda x, s: ndi.gaussian_filter(x, s, truncate=2.5)
+    poids = np.maximum(flou(nu, MOYENNE), 1e-3)
+    moyen = lambda x: np.dstack([flou(x[..., q] * nu, MOYENNE) / poids for q in range(3)])
+    fin, m1, m3, m8, n1, n3 = (bruit(g, i0, i1, s) for g, s in enumerate((.5, 1.1, 3.5, 9, 2, 5)))
+    gy, gx = np.gradient(flou(z, 8), S.PAS)                              # hors laser, le relief est en mètres entiers : ses marches ne sont pas des pentes
+    pente = np.hypot(gx, gy)
+    versant, creux = marche(.06, .30, pente) * (manque > .2), np.clip((flou(z, 18) - flou(z, 6)) / .6, -1.5, 1.5)          # un creux garde l'eau et l'herbe, une crête se dénude
+    # Des ravines qui serpentent, par endroits seulement : d'un pas égal et droites dans la pente, elles faisaient des traînées de fumée
+    devie = [pente * .9 * bruit(g, i0, i1, 7) for g in (7, 8)]
+    file = couler(bruit(6, i0, i1, 1.6), (gx + devie[0]).astype("f4"), (gy + devie[1]).astype("f4"), 14)
+    file /= file.std()
+    ravine = np.exp(-(file / .22) ** 2) * marche(.3, 1.3, bruit(9, i0, i1, 14) + .6 * creux) * versant
+
+    # Où est l'herbe : la teinte moyenne en dit la part, comme dans 37_couleurs.separer ; le hasard, la pente et le relief disent la place
+    terre = C.MINERAL + (LATERITE - C.MINERAL) * versant[..., None]
+    def part(x):
+        t = x[..., 0] / np.maximum(x[..., 1], 1e-3)
+        a, b = np.maximum(terre[..., 0] - t * terre[..., 1], 0), np.maximum(t * C.PELOUSE[1] - C.PELOUSE[0], 0)
+        return a / np.maximum(a + b, 1e-4)
+    vise = moyen(c)
+    f = np.clip(part(vise), .03, .97)
+    melange = C.PELOUSE * f[..., None] + terre * (1 - f[..., None])
+    # Sur un versant, les 10 m du satellite mêlent l'ombre des arbres et les toits voisins : un gris qui n'existe pas. Le rouge sur le vert dit la part d'herbe
+    # et de terre rouge, qui reprennent leur teinte. La clarté reste celle mesurée, sauf sous 60 % de ces matières : comme sur le plat (37_couleurs.separer),
+    # c'est l'ombre des arbres prise dans la photo
+    clarte, pleine = vise @ CLARTE, melange @ CLARTE
+    juste = melange * ((clarte ** 4 + (.6 * pleine) ** 4) ** .25 / pleine)[..., None]
+    juste = vise + (juste - vise) * (versant * (1 - marche(.06, .11, np.maximum(clarte, flou(c @ CLARTE, 1)))))[..., None]           # plus clair qu'une terre rouge : du béton ou du gravier, déjà juste
+    c *= juste / np.maximum(vise, 1e-4)
+    vise = moyen(c)
+    u = (.40 * m1 + .70 * m3 + .75 * m8 + versant * (.25 * file + .50 * creux)) / np.sqrt(1.21 + .3 * versant ** 2) + 1.2 * (part(c) - f)
+    herbe = 1 / (1 + np.exp(np.clip((ndtri(1 - f) - u) / .16, -30, 30)))[..., None]
+    fourre = versant * marche(-.6, 1.6, .7 * n3 + .8 * m8 + .5 * creux) * (.25 + .75 * herbe[..., 0])
+    dome, ton = (np.maximum(a, b) for a, b in zip(touffes(.75 * fourre, .7 * m1, .7 * n1, i0, 8, 1), touffes(.55 * fourre, .5 * m1, .5 * n1, i0, 4, 2)))
+    sombre = np.maximum(marche(.7, 1.1, (.75 * n1 + .66 * n3)) * .35, marche(.02, .25, dome) * (1.25 - .7 * dome - .5 * ton))[..., None]                       # touffes hautes, fougères
+    seche = (marche(-.2, 1.4, .8 * m8 - .5 * creux + .4 * n3) * versant)[..., None]
+    v = C.PELOUSE * (1 + sombre * np.array([-.48, -.36, -.40], "f4")) * (1 + seche * np.array([.38, .14, -.05], "f4")) * np.exp(.11 * fin + .10 * m1)[..., None]
+    caillou = 1 + (.10 + .35 * versant) * (marche(2.2, 2.7, fin) - .8 * marche(2.2, 2.7, -fin))
+    t = terre * (np.exp(.10 * fin + .10 * n1 + .10 * file * versant - .30 * ravine) * caillou)[..., None]
+    # Un pixel gris ou bleuté n'est ni terre ni herbe (ombre, toit voisin) : il garde sa teinte, seule la clarté varie, sinon la terre y vire au rose
+    deux = v * herbe + t * (1 - herbe)
+    ecart = np.abs(np.log(np.maximum(vise, 1e-4) / melange) - np.log(np.maximum(vise @ CLARTE, 1e-4) / (melange @ CLARTE))[..., None]).max(-1)
+    gris = marche(.08, .32, ecart)[..., None]
+    deux = deux / (melange @ CLARTE)[..., None] * (1 - gris) + ((deux @ CLARTE) / (melange @ CLARTE))[..., None] * vise / np.maximum(vise @ CLARTE, 1e-4)[..., None] * gris
+    lu = lu.mean(-1)
+    deux *= np.where(lu > 0, np.clip(lu * poids / np.maximum(flou(lu * nu, MOYENNE), 1e-4), .5, 1.8), 1)[..., None]        # le détail que le laser a vu reste par-dessus
+    force = (manque * nu)[..., None]
+    neuf = c * (1 - force) + deux * (vise @ CLARTE)[..., None] * force
+    borne = [np.maximum(terre[..., q] / terre[..., 1], vise[..., q] / np.maximum(vise[..., 1], 1e-4)) * 1.1 for q in (0, 2)]
+    for _ in range(4):
+        neuf *= 1 + (np.clip(vise / np.maximum(moyen(neuf), 1e-4), .2, 5) - 1) * nu[..., None]
+        for q, b in zip((0, 2), borne):                                  # sinon la terre rattrape seule le rouge qui manque à l'herbe, et vire au rose
+            neuf[..., q] = np.where(nu > 0, np.minimum(neuf[..., q], neuf[..., 1] * b), neuf[..., q])
+    bosse = (.05 * m1 + .16 * m3 + .30 * dome - .16 * ravine + .08 * herbe[..., 0]) * manque * nu        # m
+    dy, dx = np.gradient(ndi.gaussian_filter(bosse, .8), S.PAS)
+    s = np.s_[k * BANDE - i0:(k + 1) * BANDE - i0]
+    return neuf[s].astype("f2"), -dx[s], -dy[s]
+
+
+@lru_cache(1)
+def etoffer():
+    """Le satellite voit le sol à 10 m, le laser y ajoute le détail à 50 cm, mais pas sur les collines : rien entre 50 cm et 15 m, un dégradé d'aérographe.
+    Touffes, terre nue, rigoles et cailloux y sont déduits. La couleur moyenne sur quelques mètres reste celle mesurée ; relief et teinte guident le reste."""
+    c, z = S.lire("couleur_sol"), S.relief()
+    nu = (np.array(S.lire("classes")) == C.OUVERT) & (terre_pleins() == 0)
+    for s, k, _ in terrains() + terrains(True):
+        nu[s] &= k == 0
+    vu = C.flouter(np.isfinite(S.lire("brillance_sol")).astype("f4"), 6)
+    usage = S.couche("mode_occupation_sol", ["niveau_3"])
+    port = S.dessiner(list(usage[usage.niveau_3 == "Infrastructure de transport"].geometry)) > 0
+    dur = (port & (z < 5)) | (S.dessiner([S.quartiers()["centre"]]) > 0)                 # béton et goudron : ni touffe ni motte
+    manque = np.where(dur, .15, .30 + .70 * np.clip(1 - 1.4 * vu, 0, 1)).astype("f4")
+    lu = S.lire("couleur_mesuree")
+    neuf, bosses = np.empty((N, N, 3), "f2"), np.empty((N, N, 2), "f2")
+    with ThreadPoolExecutor(2) as ex:
+        for k, (n, x, y) in enumerate(ex.map(lambda k: etoffer_bande(k, c, z, nu, manque, lu), range(N // BANDE))):
+            s = np.s_[k * BANDE:(k + 1) * BANDE]
+            neuf[s], bosses[s] = n, np.dstack([x, y])
+    neuf[~nu] = c[~nu]
+    for s, k, _ in terrains(True):                                       # football : la couleur mesurée, sans les plaques de terre de 37_couleurs.py
+        neuf[s] = np.where((k > .5)[..., None] & (lu[s].max(-1, keepdims=True) > 0), lu[s], neuf[s])
+    return neuf, bosses
+
+
+@lru_cache(1)
+def couvert():
+    """Part de sol sous un couvert d'arbres fermé, 0 à 1 : arbres vus par le laser et arbres semés (73_arbres.py), hors des jardins et des rues."""
+    A = importlib.import_module("73_arbres")
+    a = np.fromfile(PRODUITS / "unreal" / "arbres.bin", A.ARBRE_T, offset=8)
+    x, y = ORIGINE[0] + a["x"] / 100, ORIGINE[1] - a["y"] / 100
+    u = (S.dessiner(list(shapely.buffer(shapely.points(x, y), a["r"], quad_segs=3))) > 0) | np.array(S.lire("arbres"))
+    for s, k, _ in terrains():
+        u[s] &= k == 0
+    dense = marche(.5, .7, ndi.uniform_filter(u.astype("f4"), 81))                         # dans 20 m
+    return ndi.gaussian_filter(u * dense * ((np.array(S.lire("classes")) == C.OUVERT) & (A.strates() > 0)), 2)
+
+
+# ---------- terrains de sport
+
+@lru_cache(2)
+def terrains(foot=False):
+    """[(fenêtre, part du terrain dans chaque maille, teinte)] des courts de tennis et plateaux multisports, ou des terrains de football. Contour relevé ;
+    teinte : médiane du satellite dans le contour, clarté bornée à celle d'un enrobé ou d'une résine."""
+    g, lu, r = S.couche("constructions_surfaciques", ["sous_categorie"]), S.lire("couleur_mesuree"), []
+    for p in g.geometry[(g.sous_categorie == "TERRAIN_FOOT") & (g.area > 4000) if foot else g.sous_categorie.isin(["TERRAIN_TENNIS", "PLATEAU_MULTI_SPORT"])]:
+        x0, y0, x1, y1 = p.bounds
+        i, j = max(int((CARRE_Y0 + CARRE - y1) / S.PAS) - 1, 0), max(int((x0 - CARRE_X0) / S.PAS) - 1, 0)
+        s = np.s_[i:min(int((CARRE_Y0 + CARRE - y0) / S.PAS) + 2, N), j:min(int((x1 - CARRE_X0) / S.PAS) + 2, N)]
+        h, l = s[0].stop - i, s[1].stop - j
+        fin = S.CADRE * Affine.translation(j, i) * Affine.scale(.25)
+        k = rasterize([p], (4 * h, 4 * l), transform=fin, dtype="uint8").reshape(h, 4, l, 4).mean((1, 3), dtype="f4")
+        v = np.array(lu[s])[k > .9].astype("f4")
+        v = v[v.max(-1) > 0]
+        if len(v):
+            t = np.median(v, 0)
+            r.append((s, k, t * np.clip(t @ CLARTE, .06, .22) / max(t @ CLARTE, 1e-3)))
+    return r
+
+
+# ---------- plages
+
+@lru_cache(1)
+def plages():
+    """(part de sable par maille, [(contour, teinte)]). Le contour est relevé (2015). La teinte est la médiane des pixels du satellite dont 80 % au moins sont du
+    sable sec sans arbre ; 37_couleurs.py la perdait, la séparant en gazon et en béton. Sur 10 m de large, un peu d'eau et d'herbe y entre encore."""
+    g = S.couche("mode_occupation_sol", ["détail", "année_restitution"])
+    g, vues, r = g.geometry[(g["détail"] == "Plage") & (g["année_restitution"] == 2015)], C.sentinel(), []
+    sec = (S.relief() > .1) & ~np.array(S.lire("arbres")) & (np.array(S.lire("bati")) == 0)
+    for p in g:
+        pur = ndi.uniform_filter(((S.dessiner([p]) > 0) & sec).astype("f4"), 20).reshape(C.M, C.F, C.M, C.F).mean((1, 3)) > .8     # 10 m
+        r.append((p, np.median(vues[pur], 0).astype("f4")))
+        print("plage", np.round(p.centroid.coords[0]), int(pur.sum()), "mailles de 4 m, teinte", r[-1][1].round(3))
+    m = S.dessiner(list(g)) > 0
+    m |= (S.relief() < .6) & (ndi.distance_transform_edt(~m) < 16)       # entre le contour et l'eau, à moins de 8 m, c'est encore la plage
+    return ndi.gaussian_filter(m.astype("f4"), 1.), r
+
+
+def rivage(c):
+    """Sable des plages, et sol des 40 derniers centimètres avant l'eau. 37_couleurs.py ne donne pas de couleur au sol sous 10 cm d'altitude, et le fond du lagon ne
+    prend toute sa place qu'à -30 cm : un liseré noir suivait le rivage. La couleur la plus proche y descend, assombrie comme un sol mouillé (déduit)."""
+    z, bas = S.relief(), np.array(S.lire("classes")) == C.EAU
+    i, j = voisine(c, bas & (z > -.35), ~bas, 20)
+    c[i, j] = S.lire("fond")[i, j]                                       # haut-fond, loin de toute terre
+    part, lu = plages()[0], S.lire("couleur_mesuree")
+    for p, teinte in plages()[1]:
+        s = tuple(slice(max(a.start - 24, 0), a.stop + 24) for a in ndi.find_objects(S.dessiner([p]))[0])
+        l = lu[s].astype("f4").mean(-1)
+        vu = (l > 0).astype("f4")
+        grain = np.where(l > 0, np.clip(l * ndi.gaussian_filter(vu, 6) / np.maximum(ndi.gaussian_filter(l, 6), 1e-4), .75, 1.3), 1)        # vu par le laser
+        k = part[s][..., None]
+        c[s] = c[s] * (1 - k) + teinte * grain[..., None] * k
+    i, j = np.nonzero((z < .45) & (bas | (part > .1)) & (z > -.35))
+    c[i, j] *= (.6 + .4 * marche(.1, .45, z[i, j]))[:, None]
+
+
+# ---------- rivières
+
+@lru_cache(1)
+def rivieres():
+    """Lit et eau des surfaces en eau de la BD carto. Le tracé est relevé. L'eau est déduite : elle occupe le bas du lit vu par le laser (EAU_BASSE), ou son milieu
+    là où le relief est en mètres entiers. Les simples lignes (cours_eau) n'ont pas de largeur relevée : elles ne sont pas dessinées.
+    Rend la hauteur au-dessus de l'eau basse (m, infinie hors du lit) et la nature : 1 galets, 2 canal, 3 bassin."""
+    g, z = S.couche("surfaces_eau"), S.relief()
+    nature = np.zeros((N, N), "u1")
+    for v, k in ((1, (g.categorie == 4) & (g.artificiel != 2)), (2, (g.categorie == 4) & (g.artificiel == 2)), (3, (g.categorie == 2) & (g.sous_ouvrage == 0))):
+        nature = np.maximum(nature, S.dessiner(list(g.geometry[k]), v))
+    ouvrage = S.dessiner(list(g.geometry[g.sous_ouvrage != 0])) > 0
+    libre = (nature > 0) & ~ouvrage
+    w = libre.astype("f4")
+    lisse = lambda x, s: C.flouter(np.where(libre, x, 0).astype("f4"), s) / np.maximum(C.flouter(w, s), 1e-3)
+    bas = lisse(ndi.minimum_filter(np.where(libre, z, 9999), 21), 6)
+    i = ndi.distance_transform_edt(~libre, return_distances=False, return_indices=True)
+    bas = bas[i[0], i[1]]
+    del i
+    rive = ndi.distance_transform_edt(libre).astype("f4")
+    cuvette = .75 * (1 - rive / np.maximum(lisse(ndi.maximum_filter(rive, 41), 10), 1))
+    with rasterio.open(PRODUITS / "relief_pilote_source.tif") as s:
+        laser = np.repeat(np.repeat(s.read(1)[:CARRE, :CARRE] <= 2, 2, 0), 2, 1)
+    haut = np.where(libre, cuvette + (z - bas - cuvette) * lisse(laser, 6), z - bas)
+    # Sous un pont, le relief redescend au lit ; sur une dalle, il reste à la hauteur de la rue voisine, et l'eau passe dessous sans se voir
+    rue = np.array(S.lire("routes")) >= 2
+    i = ndi.distance_transform_edt(~(rue & (nature == 0)), return_distances=False, return_indices=True)
+    dalle = (rue | ouvrage) & (z[i[0], i[1]] - z < .8)
+    del i
+    dans = ~dalle & (libre | (ouvrage & (nature > 0) & (np.abs(z - bas) < .8)))
+    return np.where(dans, np.maximum(haut, 0), np.inf).astype("f4"), nature
+
+
+def traits(b):
+    """De la peinture lue au laser, seulement ce qui ressemble à un trait : 4 m alignés, bien plus clairs que la chaussée à 1,25 m de part et d'autre.
+    Le reste, goudron usé ou poussière, faisait des coulées blanches."""
+    i, j = np.nonzero(b > .25)
+    net, clair = np.zeros(len(i), "f4"), np.zeros(len(i), "f4")
+    for a in np.arange(16) * np.pi / 16:
+        u, v = np.sin(a), np.cos(a)
+        m = [sum(b[np.clip((i + k * u + e * v + .5).astype(int), 0, N - 1), np.clip((j + k * v - e * u + .5).astype(int), 0, N - 1)] for k in range(-4, 5)) / 9 for e in (0, 2.5, -2.5)]
+        x = m[0] - 1.3 * np.maximum(m[1], m[2])
+        clair, net = np.where(x > net, m[0], clair), np.maximum(net, x)
+    r = np.zeros_like(b)
+    r[i, j] = np.minimum(1.3 * clair, 1) * marche(.28, .45, net)
+    return r
+
+
+def sans_peinture(c):
+    """La couleur de la rue sans ses traits : lus au laser par mailles de 50 cm, ils y laissaient des halos pâles à côté de ceux de 78_rues.py."""
+    rue = np.array(S.lire("routes")) >= 2
+    l = (c @ CLARTE).astype("f4")
+    sain = (rue & (np.array(S.lire("peinture")) < .02) & (l > 0)).astype("f4")
+    alentour = C.flouter(l * sain, 8) / np.maximum(C.flouter(sain, 8), 1e-3)
+    i, j = np.nonzero(rue & (l > 1.05 * alentour) & (alentour > .01))
+    c[i, j] *= (1.05 * alentour[i, j] / l[i, j])[:, None]
+
+
 def masques():
     r, b, h = np.array(S.lire("routes")), np.array(S.lire("brillance_sol")), np.nan_to_num(np.array(S.lire("hauteur")))
-    rue = r >= 2
-    d = (ndi.distance_transform_edt(rue) - ndi.distance_transform_edt(~rue)).astype("f4") * S.PAS
-    d = ndi.gaussian_filter(d, 1.6)             # efface les marches d'escalier de la trame
+    plante, d, (haut, nature) = terre_pleins(), distance(), rivieres()
+    d = np.where(np.isfinite(haut), np.minimum(d, -3), d)                # le lit passe sous le pont
+    rue = d > 0
+    ecrire("T_Sol_Bord", (np.clip(d / FINE + .5, 0, 1) * 255).round().astype("u1"))
     plein = C.boucher(b, rue & np.isfinite(b) & (h < .4), (1, 3))
     alentour = C.flouter(np.where(rue, plein, 0).astype("f4"), 12) / np.maximum(C.flouter(rue.astype("f4"), 12), 1e-3)
     blanc = np.where(rue & (d > .3), np.clip((plein / np.maximum(alentour, 200) - 1.12) / .45, 0, 1), 0)
-    S.garder("peinture", blanc.astype("f4"))
-    c = np.array(S.lire("couleur_sol"), "f4")
-    vert = np.clip((c[..., 1] / np.maximum(c[..., 0], .005) - .98) / .25, 0, 1) * (~rue)
-    ecrire("T_Sol_Masques", np.dstack([((np.clip(d / AMPLITUDE + .5, 0, 1)) * 255).round(), ndi.gaussian_filter(vert, 1.5) * 255, blanc * 255]).astype("u1"))
+    S.garder("peinture", blanc.astype("f4"))                             # entière pour 78_rues.py, qui y cherche ses traits
+    blanc = traits(blanc)
+    del b, h, plein, alentour
+    c, bosses = etoffer()
+    vert = np.clip((c[..., 1].astype("f4") / np.maximum(c[..., 0].astype("f4"), .005) - .98) / .25, 0, 1)
+    vert[plante == 1], vert[plante == 2] = .22, 0.                       # herbe rase et brûlée, la terre se voit au travers
+    vert *= (1 - lit(haut)) * (1 - couvert()) * (1 - plages()[0])
+    hors = (~rue).astype("f4")                                           # la pelouse va jusqu'au goudron : le noir de la rue n'entre pas dans le flou
+    vert = ndi.gaussian_filter(vert * hors, 1.5) / np.maximum(ndi.gaussian_filter(hors, 1.5), .02)
+    for s, k, _ in terrains():
+        vert[s] *= 1 - k
+    ecrire("T_Sol_Masques", np.dstack([(x * 255 + a).astype("u1") for x, a in (
+        (np.clip(d / AMPLITUDE + .5, 0, 1), .5), (vert, 0), (blanc, 0), (np.maximum(paves(r, np.where(plante > 0, 1., vert)), .14 * (plante > 0)), 0))]))
+    demi = lambda x: x.reshape(N // 2, 2, N // 2, 2).mean((1, 3), dtype="f4")
+    eau = np.where(np.isfinite(haut), np.where(nature == 3, 1, .5 + (EAU_BASSE - haut) / 1.2), 0)
+    bordure = ndi.gaussian_filter(S.dessiner(list(shapely.get_parts(chaussee()[1].buffer(.8)))).astype("f4"), 1.)
+    bordure = np.where(np.isfinite(haut), nature == 2, bordure).astype("f4")
+    for s, k, _ in terrains():
+        bordure[s] = np.maximum(bordure[s], k)
+    pentes = [np.clip(demi(bosses[..., k]) / PENTE_BOSSES * .5 + .5, 0, 1) for k in (0, 1)]
+    ecrire("T_Sol_Zones", (np.dstack([demi(np.clip(eau, 0, 1)), demi(.5 + .5 * bordure - .5 * couvert() * (1 - bordure)), *pentes]) * 255).round().astype("u1"))
+
+
+def lit(haut):
+    """Part du lit de rivière dans le sol, 0 à 1 : au-dessus de 1,2 m, la berge garde sa couleur."""
+    return 1 - marche(.7, 1.2, haut)
+
+
+def paves(r, vert):
+    """Trottoirs du centre-ville en pavés, rouges ou gris selon l'îlot, comme sur les photos libres : déduit."""
+    centre = S.dessiner([S.quartiers()["centre"]]) > 0
+    s = tuple(slice(max(x[0] - 12, 0), x[-1] + 13) for x in (np.flatnonzero(centre.any(k)) for k in (1, 0)))
+    ilots, n = ndi.label((r[s] < 2) & centre[s])
+    rouge = np.random.default_rng(70).uniform(size=n + 1) < .6
+    # Le bord extérieur suit la rue sans marches d'escalier ; le bord intérieur passe sous le goudron, qui le coupe net
+    large = np.clip((TROTTOIR - ndi.gaussian_filter(ndi.distance_transform_edt(r[s] != 3) * S.PAS, 2)) / S.PAS + .5, 0, 1)
+    loin, (i, j) = ndi.distance_transform_edt(ilots == 0, return_indices=True)
+    a = np.zeros((N, N), "f4")
+    a[s] = np.where((loin < 3) & (vert[s] < .5), np.where(rouge[ilots[i, j]], 1., .5) * large, 0)
+    return a
 
 
 def couleur():
-    c = np.array(S.lire("couleur_sol"), "f4")
-    sous_l_eau = np.clip(-S.relief() / .3, 0, 1)[..., None]              # fond du lagon, sans l'eau : 39_lagon.py
-    c = c * (1 - sous_l_eau) + np.array(S.lire("fond"), "f4") * sous_l_eau
-    ecrire("T_Sol_Couleur", srgb(c))
+    c = etoffer()[0].astype("f4")
+    sans_peinture(c)
+    i, j = np.nonzero(terre_pleins())                                    # teintes des vues de rue de 2019, avec le grain du calcul
+    grain = np.clip(c[i, j].mean(-1, keepdims=True) / c[i, j].mean(), .75, 1.3)
+    taches = np.clip(ndi.gaussian_filter(np.random.default_rng(71).standard_normal((N, N), "f4"), 5)[i, j] * 9 - .1, 0, 1)[:, None]
+    c[i, j] = np.where(terre_pleins()[i, j][:, None] == 1, HERBE_SECHE * (1 - taches) + C.PELOUSE * taches, TERRE) * grain
+    rivage(c)
+    # Le contour des rues fait foi (78_rues.py), la couleur vient de leur trame : là où ils diffèrent, la maille prend la couleur la plus proche du bon côté
+    d, lue = distance(), c.max(-1) > 0
+    dans = d > 0
+    juste = lue & (dans == ((np.array(S.lire("routes")) >= 2) & (terre_pleins() == 0)))
+    for cote in (dans, ~dans):
+        voisine(c, cote & ~juste & (np.abs(d) < 6), cote & juste, 14)
+    del juste
+    for s, k, t in terrains():
+        c[s] = c[s] * (1 - k[..., None]) + t * k[..., None]
+    # Au bord, elle changeait d'un coup d'une maille à l'autre, en escalier : chaque maille prend la part de rue qu'elle contient
+    pres = np.abs(d) < 1.1
+    k = np.clip(d / S.PAS + .5, 0, 1)[pres]
+    r = dans & lue, ~dans & lue
+    w = [ndi.gaussian_filter(x.astype("f4"), 1.5) for x in r]
+    for q in range(3):
+        rue, sol = (ndi.gaussian_filter(c[..., q] * x, 1.5)[pres] / np.maximum(y[pres], 1e-3) for x, y in zip(r, w))
+        bon = np.minimum(w[0], w[1])[pres] > 2e-3                        # à moins de 2 m des deux matières
+        c[..., q][pres] = np.where(bon, rue * k + sol * (1 - k), c[..., q][pres])
+    sec = S.dessiner([importlib.import_module("60_preparer_unreal").fosses()]) > 0
+    eau = np.where(sec, 0, np.clip(-S.relief() / .3, 0, 1))               # fond du lagon, sans l'eau : 39_lagon.py
+    i, j = np.nonzero(eau)
+    eau = eau[i, j][:, None]
+    c[i, j] = c[i, j] * (1 - eau) + S.lire("fond")[i, j] * eau
+    k = couvert()
+    i, j = np.nonzero(k > .004)
+    grain = np.clip(c[i, j].mean(-1) / np.maximum(C.flouter(c.mean(-1), 6)[i, j], 1e-3), .6, 1.6)
+    k = k[i, j][:, None]
+    c[i, j] = c[i, j] * (1 - k) + LITIERE * grain[:, None] * k
+    haut, nature = rivieres()
+    i, j = np.nonzero(np.isfinite(haut))
+    fin, gros, plaque = (bruit(g, 0, N, s)[i, j] for g, s in ((10, .5), (11, 1.2), (12, 5)))
+    galets = GALETS * np.exp(.22 * fin + .14 * plaque)[:, None]
+    bloc = .6 * marche(1.1, 1.5, gros)[:, None]                               # blocs de basalte d'un mètre ou deux
+    beton = CANAL * np.exp(.08 * fin + .16 * plaque)[:, None]
+    n = np.where(nature[i, j][:, None] == 2, beton, np.where(nature[i, j][:, None] == 3, CANAL * .6, galets * (1 - bloc) + BASALTE * np.exp(.2 * fin)[:, None] * bloc))
+    l = lit(haut[i, j])[:, None]
+    c[i, j] = c[i, j] * (1 - l) + n * l
+    ecrire("T_Sol_Couleur", np.concatenate([srgb(c[a:a + BANDE]) for a in range(0, N, BANDE)]))
 
 
 def toits():
@@ -109,5 +531,5 @@ def canopee():
 
 if __name__ == "__main__":
     import sys
-    for f in sys.argv[1:] or ("couleur", "masques", "toits", "canopee"):
+    for f in sys.argv[1:] or ("masques", "couleur", "toits", "canopee"):
         globals()[f]()

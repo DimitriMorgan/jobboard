@@ -15,8 +15,9 @@ namespace
 	{
 		uint32 Modele;
 		float X, Y, Z, Lacet, Large, Haut, Teinte;
+		float VersEst = 0, VersSud = 0;                  // montée du sol, absente des fichiers de version 1
 	};
-	static_assert(sizeof(FLigne) == 32, "Format de scripts/76_planter.py");
+	static_assert(sizeof(FLigne) == 40, "Format de scripts/76_planter.py");
 }
 
 ATahitiHabillage::ATahitiHabillage()
@@ -45,6 +46,7 @@ void ATahitiHabillage::Lire(const FString& Fichier)
 		UE_LOG(LogTemp, Error, TEXT("Illisible : %s"), *Fichier);
 		return;
 	}
+	const int32 Pas = Octets[4] >= 2 ? 40 : 32;
 	const uint8* P = Octets.GetData() + 8;
 	const auto Entier = [&P]() { uint32 V; FMemory::Memcpy(&V, P, 4); P += 4; return V; };
 	TArray<UStaticMesh*> Modeles;
@@ -64,17 +66,17 @@ void ATahitiHabillage::Lire(const FString& Fichier)
 		}
 	}
 	const uint32 Total = Entier();
-	if (P + Total * sizeof(FLigne) > Octets.GetData() + Octets.Num())
+	if (P + uint64(Total) * Pas > Octets.GetData() + Octets.Num())
 	{
 		UE_LOG(LogTemp, Error, TEXT("Tronqué : %s"), *Fichier);
 		return;
 	}
 
 	TMap<FIntVector, TArray<FLigne>> Paquets;
-	for (uint32 I = 0; I < Total; ++I, P += sizeof(FLigne))
+	for (uint32 I = 0; I < Total; ++I, P += Pas)
 	{
 		FLigne L;
-		FMemory::Memcpy(&L, P, sizeof(L));
+		FMemory::Memcpy(&L, P, Pas);
 		if (Modeles.IsValidIndex(L.Modele) && Modeles[L.Modele])
 		{
 			Paquets.FindOrAdd(FIntVector(FMath::FloorToInt32(L.X / Tuile), FMath::FloorToInt32(L.Y / Tuile), int32(L.Modele))).Add(L);
@@ -102,7 +104,8 @@ void ATahitiHabillage::Lire(const FString& Fichier)
 		Teintes.Reserve(Paquet.Value.Num());
 		for (const FLigne& L : Paquet.Value)
 		{
-			Places.Emplace(FRotator(0, L.Lacet, 0), FVector(L.X, L.Y, L.Z) - Centre, FVector(L.Large, L.Large, L.Haut));
+			const FQuat Pente = FQuat::FindBetweenNormals(FVector::UpVector, FVector(-L.VersEst, -L.VersSud, 1).GetUnsafeNormal());
+			Places.Emplace(Pente * FQuat(FRotator(0, L.Lacet, 0)), FVector(L.X, L.Y, L.Z) - Centre, FVector(L.Large, L.Large, L.Haut));
 			Teintes.Add(L.Teinte);
 		}
 		C->AddInstances(Places, false);

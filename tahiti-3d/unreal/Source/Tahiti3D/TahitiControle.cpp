@@ -10,6 +10,7 @@
 #include "Misc/FileHelper.h"
 #include "Misc/Parse.h"
 #include "Misc/Paths.h"
+#include "ProfilingDebugging/CsvProfiler.h"
 #include "RenderTimer.h"
 #include "Serialization/JsonReader.h"
 #include "Serialization/JsonSerializer.h"
@@ -295,20 +296,38 @@ void ATahitiControle::Images(float Duree)
 		Temps = 1;
 	}
 #endif
-	const double Debut = bEcrans ? Chauffe : 4, Fin = Debut + (bEcrans ? Releve : 2);
+	const double Debut = bEcrans ? Chauffe : 4, Fin = Debut + (bEcrans || FParse::Param(FCommandLine::Get(), TEXT("Long")) ? Releve : 2);
 	if (Temps < Debut)
 	{
 		return;
 	}
 	if (Temps < Fin)
 	{
+#if CSV_PROFILER
+		if (Total.IsEmpty() && FParse::Param(FCommandLine::Get(), TEXT("Profil")))
+		{
+			FCsvProfiler::Get()->BeginCapture(-1, FString(), Vues[Etape].Nom + TEXT(".csv"));
+		}
+#endif
 		Total.Add(Duree * 1000);
 		GPU.Add(FPlatformTime::ToMilliseconds(RHIGetGPUFrameCycles()));
 		Jeu.Add(FPlatformTime::ToMilliseconds(GGameThreadTime));
 		Rendu.Add(FPlatformTime::ToMilliseconds(GRenderThreadTime));
 		return;
 	}
+#if CSV_PROFILER
+	if (FParse::Param(FCommandLine::Get(), TEXT("Profil")))
+	{
+		FCsvProfiler::Get()->EndCapture();
+	}
+#endif
 	TSharedRef<FJsonObject> L = MakeShared<FJsonObject>();
+	TArray<TSharedPtr<FJsonValue>> Serie;
+	for (int32 I = 0; I < Total.Num(); ++I)
+	{
+		Serie.Add(Nombre(FMath::RoundToDouble(Total[I] * 100) / 100));
+	}
+	L->SetArrayField(TEXT("serie_ms"), Serie);
 	double Somme = 0;
 	for (const float V : Total)
 	{

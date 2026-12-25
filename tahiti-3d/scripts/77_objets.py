@@ -1,16 +1,20 @@
 """Fabrique les objets courants de la ville et du port (véhicules, bateaux, mobilier, balises), en géométrie pleine.
 
 Usage : python scripts/77_objets.py [produire] [controler] [planche]
-Sans argument : tout. Ni texture ni trou alpha : tout ce qui se voit est modelé, pour Nanite.
+Sans argument : tout. Pas de trou alpha : tout ce qui se voit est modelé, pour Nanite. Deux images seulement, fabriquées ici elles aussi et lues par la
+matière des véhicules : T_Salissures.png et T_Plaques.png.
 
 Les proportions sont celles d'objets courants, écrites DE MÉMOIRE : rien n'a été mesuré sur place, aucun
-modèle réel n'est copié. Pas de marque, pas de plaque lisible, pas de personnage.
+modèle réel n'est copié. Pas de marque, pas de logo, pas de personnage. Les plaques portent de faux caractères flous, jamais un numéro.
 
 Repère glTF : Y vers le haut, mètres, avant vers +X, droite vers +Z. Origine au sol, au centre de l'emprise
 (au pied du mât, à l'axe de la tour de la grue, sous la caisse de la roulotte) ; à la flottaison pour ce qui flotte.
 Abribus et roulotte s'ouvrent vers +Z ; feu, panneau, climatiseur et chauffe-eau regardent vers +X. Matières, dans cet ordre : Peinture, Verre, Sombre, Metal, Clair, Lampe.
 Couleurs de sommets (RGBA 8 bits linéaire) : RVB couleur propre (multiplicateur de la teinte de l'instance
 pour Peinture, couleur de la lumière pour Lampe), A occultation ambiante (255 ouvert).
+Véhicules, deux exceptions lues par la matière M_Vehicule (ue/habillage.py) :
+  Peinture : RVB = 1 - (projections de boue, coulures, rouille possible) ; la couleur vient de l'instance seule.
+  Clair à B = 255 : face d'une plaque ; R de gauche à droite et V de haut en bas donnent la position dans l'image des plaques.
 """
 import importlib
 import json
@@ -19,7 +23,7 @@ from concurrent.futures import ProcessPoolExecutor
 
 import mapbox_earcut
 import numpy as np
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw, ImageFilter, ImageFont
 from scipy.interpolate import PchipInterpolator
 from scipy.ndimage import map_coordinates, spline_filter
 from scipy.spatial import cKDTree
@@ -43,6 +47,9 @@ PNEU, PLASTIQUE, JOINT = (.014, .014, .015), (.028, .028, .030), (.006, .006, .0
 VITRE, CHROME, ALU, ACIER = (.012, .016, .018), (.60, .61, .62), (.46, .47, .48), (.27, .28, .29)
 BLANC, GRIS, BETON, BOIS = (.76, .76, .74), (.42, .42, .41), (.35, .335, .31), (.115, .072, .043)
 PHARE, FEU, ORANGE = (1., .94, .82), (.75, .012, .006), (1., .28, .012)
+GRISAILLE = (.046, .046, .047)                        # plastique noir passé au soleil
+CLIGNOTANT, CATADIOPTRE, RECUL = (.46, .14, .016), (.30, .010, .008), (.56, .57, .56)      # éteints la nuit : hors de l'emplacement Lampe
+NOIR_P = (.012, .012, .013)                           # noir des panneaux
 CARENE = (.13, .018, .014)                            # peinture sous-marine
 
 
@@ -298,6 +305,7 @@ class Objet:
 
     def __init__(self):
         self.m = {k: [] for k in MATIERES}
+        self.usure = None                              # (P, N) -> poussière, coulures, rouille : véhicules seulement
 
     def ajouter(self, mat, couleur, P, I, N=None, lisse=40):
         P, I = np.asarray(P, "f8"), np.asarray(I, "i8")
@@ -596,9 +604,12 @@ VOITURES["citadine"] = dict(
     pavillon=[(.90, .795), (1.0, .785), (1.25, .705), (1.48, .60)],
     ceinture=[(-1.6, 1.035), (1.0, .985)], vitres=(-1.42, .35, 1.2), montants=(-.24,), portes=(.80, -.24, -1.10), bas_porte=.27,
     capot=(1.80, .96, .70, .60), hayon=(.60, .60, 1.40), choc=.62,
-    phare=[(.43, .655, .02), (1.0, .70, .02), (1.0, .815, .02), (.80, .815, .05), (.47, .715, .03)], phare_x=1.62,
+    phare=[(.44, .635, .03), (.82, .61, .04), (1.0, .645, .02), (1.0, .85, .02), (.80, .85, .05), (.47, .735, .04)], phare_x=1.62,
+    paraboles=((.695, .738, .062), (.565, .692, .038)), jour=((.50, .660), (.66, .645), (.80, .655)), clignotant=(.800, .035, .030), brouillard=(.69, .385, .040),
+    plis=((.735, .865, .011), (.40, .43, .008)), trappe=(-1.50, .865), baguette=(.515, .022), stop_haut=1.352, antenne=(-1.35, 0.), essuie_ar=(1.115, .42),
     calandre=[(-.40, .62, .02), (.40, .62, .02), (.44, .70, .02), (-.44, .70, .02)], prise=[(-.60, .27, .05), (.60, .27, .05), (.52, .43, .05), (-.52, .43, .05)],
-    feu=[(.52, .76, .03), (1.0, .74, .03), (1.0, .95, .03), (.56, .93, .04)], feu_x=-1.70, plaque=.70, jante="branches")
+    feu=[(.56, .70, .03), (1.0, .68, .03), (1.0, .985, .03), (.64, .985, .05)], feu_x=-1.70, plaque=.70, jante="enjoliveur",
+    feu_parts=(("y", .52, 1, "stop"), ("y", .27, .49, "recul"), ("y", 0, .24, "clignotant")))
 
 VOITURES["berline"] = VOITURES["citadine"] | dict(
     L=4.65, W=1.82, H=1.45, essieux=(1.42, -1.31), r=.33, pneu=.215,
@@ -610,9 +621,12 @@ VOITURES["berline"] = VOITURES["citadine"] | dict(
     pavillon=[(.86, .835), (.96, .825), (1.2, .745), (1.45, .63)],
     ceinture=[(-1.6, 1.01), (1.1, .955)], vitres=(-1.40, .9, 1.3), montants=(-.22,), portes=(.93, -.22, -1.10), bas_porte=.27,
     capot=(2.10, 1.06, .72, .64), hayon=(.62, .66, .99), hayon_haut=1., malle=(.68, -2.27, -1.83), choc=.60, lunette=.06, bandeau=.155, montant_a=.08,
-    phare=[(.48, .625, .02), (1.0, .665, .02), (1.0, .775, .02), (.80, .785, .05), (.52, .69, .03)], phare_x=1.88,
+    phare=[(.48, .605, .02), (.84, .585, .04), (1.0, .625, .02), (1.0, .795, .02), (.80, .80, .05), (.51, .70, .03)], phare_x=1.88,
+    paraboles=((.735, .695, .054), (.612, .662, .034)), jour=((.545, .628), (.69, .614), (.82, .625)), clignotant=(.75, .030, .022), brouillard=(.72, .325, .038),
+    plis=((.70, .865, .012), (.36, .39, .009)), trappe=(-1.66, .84), baguette=None, stop_haut=None, antenne=(-.98, 0.), essuie_ar=None, jante="fines",
     calandre=[(-.43, .50, .03), (.43, .50, .03), (.47, .69, .03), (-.47, .69, .03)], prise=[(-.66, .25, .04), (.66, .25, .04), (.58, .37, .04), (-.58, .37, .04)],
-    feu=[(.46, .76, .02), (1.0, .72, .02), (1.0, .91, .02), (.50, .91, .03)], feu_x=-1.98, plaque=.78, plaque_av=.43)
+    feu=[(.46, .755, .02), (1.0, .71, .02), (1.0, .925, .02), (.50, .915, .03)], feu_x=-1.98, plaque=.78, plaque_av=.43,
+    feu_parts=(("a", .48, 1, "stop"), ("a", .25, .45, "clignotant"), ("a", 0, .22, "recul")))
 VOITURES["suv"] = VOITURES["citadine"] | dict(
     L=4.5, W=1.85, H=1.70, essieux=(1.33, -1.33), r=.36, pneu=.235, passage=.055, bouclier=True, galbe=(.26, .15),
     bas=[(-2.12, .33, .1), (-1.7, .25, .2), (1.8, .23, .2), (2.17, .29, .1), (2.25, .48, .15), (2.235, .72, .15), (2.16, .96, .12), (1.6, 1.075, 1.),
@@ -623,9 +637,12 @@ VOITURES["suv"] = VOITURES["citadine"] | dict(
     pavillon=[(1.0, .85), (1.12, .84), (1.4, .755), (1.67, .665)],
     ceinture=[(-1.8, 1.165), (1.1, 1.115)], vitres=(-1.72, .35, 1.4), montants=(-.22, -1.13), portes=(.92, -.22, -1.13), bas_porte=.40, bandeau_av=.15,
     capot=(2.02, 1.08, .76, .68), capot_y=.90, hayon=(.66, .72, 1.58), choc=.72, lunette=.06, bandeau=.20,
-    phare=[(.50, .80, .02), (1.0, .825, .02), (1.0, .945, .02), (.80, .95, .05), (.53, .885, .03)], phare_x=1.84,
+    phare=[(.50, .785, .02), (.84, .765, .04), (1.0, .80, .02), (1.0, .975, .02), (.80, .98, .05), (.53, .90, .03)], phare_x=1.84,
+    paraboles=((.745, .872, .056), (.618, .842, .036)), jour=((.56, .806), (.70, .792), (.84, .803)), clignotant=(.925, .030, .024), brouillard=(.745, .47, .044),
+    plis=((.885, 1.00, .012), (.52, .54, .010)), trappe=(-1.62, 1.0), baguette=None, stop_haut=1.535, antenne=(-1.62, 0.), essuie_ar=(1.265, .45), jante="larges", pare_chocs=(.50, .56),
     calandre=[(-.45, .70, .03), (.45, .70, .03), (.49, .90, .03), (-.49, .90, .03)], prise=[(-.66, .33, .05), (.66, .33, .05), (.58, .50, .05), (-.58, .50, .05)],
-    feu=[(.56, .86, .03), (1.0, .82, .03), (1.0, 1.06, .03), (.62, 1.05, .04)], feu_x=-1.92, plaque=.82, plaque_av=.60, barres=1.69)
+    feu=[(.60, .80, .03), (1.0, .78, .03), (1.0, 1.115, .03), (.69, 1.115, .05)], feu_x=-1.92, plaque=.82, plaque_av=.60, barres=1.69,
+    feu_parts=(("y", .50, 1, "stop"), ("y", .27, .47, "recul"), ("y", 0, .24, "clignotant")))
 VOITURES["pickup"] = VOITURES["suv"] | dict(
     L=5.3, W=1.87, H=1.82, essieux=(1.72, -1.38), r=.39, pneu=.255, passage=.065, galbe=(.24, .05), arete=.055, pas=(.063, .045, .051),
     bas=[(-2.60, .52, .05), (-2.2, .43, .1), (2.2, .37, .2), (2.55, .41, .1), (2.65, .58, .12), (2.635, .82, .12), (2.59, 1.045, .10), (2.42, 1.135, .15),
@@ -637,10 +654,13 @@ VOITURES["pickup"] = VOITURES["suv"] | dict(
     pavillon=[(1.10, .855), (1.2, .845), (1.45, .765), (1.82, .645)],
     ceinture=[(-1., 1.235), (1.2, 1.205)], vitres=(-.80, .10, 1.6), montants=(.14,), portes=(1.10, .14, -.895), bas_porte=.52, base_av=.035, bandeau_av=.12, porte_arriere=False,
     capot=(2.38, 1.17, .80, .72), capot_y=1.02, hayon=(.80, .73, 1.3), hayon_haut=1., hayon_x=-2.3, choc=.80, lunette=.03, bandeau=.17, montant_a=.09,
-    phare=[(.58, .85, .02), (1.0, .88, .02), (1.0, 1.03, .02), (.60, 1.035, .03)], phare_x=2.27,
+    phare=[(.58, .845, .03), (1.0, .865, .02), (1.0, 1.05, .02), (.60, 1.05, .04)], phare_x=2.27, phare_fond=.045,
+    paraboles=((.765, .950, .064), (.652, .945, .036)), jour=None, clignotant=(.955, .022, .062), brouillard=(.735, .575, .042),
+    plis=((.985, 1.03, .010), (.62, .62, .007)), trappe=(-2.13, 1.0), baguette=(.70, .024), stop_haut=1.645, antenne=(1.22, -.74), essuie_ar=None, bavettes=True, rouille=.75,
+    catadioptre=(.70, .63), pare_chocs=(.545, .50),
     calandre=[(-.53, .80, .03), (.53, .80, .03), (.55, 1.03, .03), (-.55, 1.03, .03)], prise=[(-.62, .47, .05), (.62, .47, .05), (.54, .66, .05), (-.54, .66, .05)],
     feu=[(.80, .78, .02), (1.0, .78, .02), (1.0, 1.10, .02), (.80, 1.10, .02)], feu_x=-2.50, plaque=.64, plaque_av=.72, poignee=1.09, benne=(-2.55, -1.04, .775, .74),
-    jante="branches", barres=None)
+    feu_parts=(("y", .36, .68, "stop"), ("y", .71, 1, "clignotant"), ("y", 0, .33, "recul")), jante="six", barres=None)
 VOITURES["fourgon"] = VOITURES["citadine"] | dict(
     L=5.3, W=2.0, H=2.3, essieux=(1.70, -1.60), r=.345, pneu=.215, passage=.05, galbe=(.26, .05), pare_brise=.17, pas=(.060, .049, .054), bombe=.05,
     bas=[(-2.60, .36, .06), (-2.2, .27, .1), (2.1, .24, .2), (2.52, .28, .08), (2.65, .48, .14), (2.64, .76, .12), (2.55, 1.02, .14), (2.10, 1.19, .6),
@@ -650,11 +670,62 @@ VOITURES["fourgon"] = VOITURES["citadine"] | dict(
     plan=[(-2.65, .01), (-1.4, 0), (0, 0), (1.7, .01), (2.65, .11)],
     pavillon=[(1.05, .955), (1.2, .955), (1.7, .915), (2.1, .86), (2.3, .80)],
     ceinture=[(-2.6, 1.30), (1.9, 1.27)], vitres=(.58, .0, 1.80), montants=(), portes=(1.55, .47), bas_porte=.38, porte_arriere=False, bandeau=.17, bandeau_av=.27,
-    capot=(2.44, 2.02, .82, .78), capot_y=.98, hayon=(.86, .66, 2.12), hayon_haut=.93, hayon_x=-2.3, choc=.64, tole=True, montant_a=.07,
-    phare=[(.60, .80, .03), (1.0, .82, .03), (1.0, 1.06, .03), (.74, 1.02, .05)], phare_x=2.18,
+    capot=(2.44, 2.02, .82, .78), capot_y=.98, hayon=(.86, .66, 2.12), hayon_haut=.93, hayon_x=-2.3, choc=.64, tole=(1, 0, 1, 0, 1), montant_a=.07,
+    phare=[(.60, .79, .03), (1.0, .80, .03), (1.0, 1.07, .03), (.74, 1.03, .05)], phare_x=2.18,
+    paraboles=((.795, .910, .064), (.683, .858, .036)), jour=None, clignotant=(1.0, .030, .032), brouillard=(.78, .43, .042),
+    plis=(), trappe=None, baguette=(.60, .040), stop_haut=2.185, antenne=(1.05, 0.), essuie_ar=None, catadioptre=(.80, .50), pare_chocs=(.635, .635),
     calandre=[(-.52, .72, .03), (.52, .72, .03), (.56, .86, .03), (-.56, .86, .03)], prise=[(-.68, .34, .05), (.68, .34, .05), (.60, .52, .05), (-.60, .52, .05)],
     feu=[(.84, .80, .02), (1.1, .80, .02), (1.1, 1.30, .02), (.84, 1.30, .02)], feu_x=-2.50, plaque=.80, plaque_av=.60, poignee=1.12, jante="tole",
-    retro=(1.58, 1.42), retro_taille=1.35)
+    feu_parts=(("y", .54, 1, "stop"), ("y", .29, .51, "clignotant"), ("y", 0, .26, "recul")), retro=(1.58, 1.42), retro_taille=1.35)
+
+# Trois silhouettes de plus, courantes sur les vues de rue libres : le petit SUV, le pick-up double cabine récent, la fourgonnette
+VOITURES["suv_petit"] = VOITURES["suv"] | dict(
+    L=4.2, W=1.80, H=1.60, essieux=(1.28, -1.28), r=.345, pneu=.225,
+    bas=[(-1.98, .32, .1), (-1.6, .25, .2), (1.7, .23, .2), (2.03, .28, .1), (2.10, .47, .15), (2.085, .72, .15), (2.01, .945, .10), (1.50, 1.045, 1.),
+         (1.06, 1.085, .4), (.55, 1.05, .4), (-1.0, 1.085, .6), (-1.90, 1.12, .1), (-2.06, 1.0, .08), (-2.07, .74, .05), (-2.10, .67, .05), (-2.10, .45, .12)],
+    haut=[(1.16, .8), (1.13, 1.04, .05), (.38, 1.525, .35), (-.15, 1.60, 1.6), (-1.05, 1.56, 1.6), (-1.72, 1.445, .08), (-2.03, 1.06, .06), (-1.98, .8)],
+    plan=[(-2.1, .075), (-1.3, .010), (0, .004), (1.25, .008), (2.1, .09)],
+    pavillon=[(1.0, .825), (1.10, .815), (1.35, .735), (1.60, .63)],
+    ceinture=[(-1.7, 1.20), (-.6, 1.115), (1.0, 1.085)], vitres=(-1.32, 1.0, 1.3), montants=(-.20,), portes=(.84, -.20, -1.02), bas_porte=.42,
+    capot=(1.87, 1.0, .74, .66), capot_y=.86, hayon=(.62, .70, 1.46), hayon_x=-1.5, choc=.70, lunette=.0, bandeau=.20,
+    phare=[(.47, .795, .02), (.80, .765, .04), (1.0, .80, .03), (1.0, .955, .03), (.80, .955, .04), (.52, .885, .03)], phare_x=1.70,
+    paraboles=((.715, .850, .048), (.600, .838, .034)), jour=((.55, .882), (.68, .915), (.80, .938)), clignotant=(.82, .028, .018), brouillard=(.72, .47, .044),
+    calandre=[(-.41, .66, .03), (.41, .66, .03), (.45, .84, .04), (-.45, .84, .04)], prise=[(-.58, .34, .04), (.58, .34, .04), (.64, .52, .05), (-.64, .52, .05)],
+    feu=[(.47, .925, .03), (1.0, .885, .03), (1.0, 1.075, .03), (.53, 1.065, .04)], feu_x=-1.72, plaque=.80, plaque_av=.60, barres=1.59, barres_x=(.25, -1.35),
+    feu_parts=(("a", .50, 1, "stop"), ("a", .26, .47, "clignotant"), ("a", 0, .23, "recul")),
+    plis=((.80, .99, .013), (.52, .56, .010)), trappe=(-1.50, .93), stop_haut=1.445, antenne=(-1.20, 0.), essuie_ar=(1.20, .40), jante="doubles", pare_chocs=(.56, .62))
+VOITURES["pickup_recent"] = VOITURES["pickup"] | dict(
+    L=5.35, W=1.92, H=1.84, essieux=(1.74, -1.45), r=.40, pneu=.265, passage=.07, bouclier=True, arete=.05,
+    bas=[(-2.625, .54, .05), (-2.2, .45, .1), (2.25, .39, .2), (2.58, .44, .08), (2.675, .60, .10), (2.665, .90, .10), (2.64, 1.115, .07), (2.50, 1.19, .12),
+         (1.80, 1.245, 1.), (1.26, 1.265, .4), (.9, 1.225, .3), (-.95, 1.235, .3), (-2.61, 1.27, .04), (-2.645, 1.18, .03), (-2.64, .77, .03), (-2.675, .72, .03),
+         (-2.675, .58, .04)],
+    haut=[(1.40, .9), (1.37, 1.21, .05), (.66, 1.775, .30), (.2, 1.84, 1.5), (-.60, 1.81, 1.2), (-.95, 1.70, .10), (-1.06, 1.19, .05), (-1.03, .9)],
+    flanc=[(.39, -.10), (.50, -.04), (.64, -.010), (.80, 0), (.98, -.010), (1.12, -.004), (1.20, -.018), (1.27, -.045)],
+    plan=[(-2.675, .015), (-1.4, 0), (0, .004), (1.8, .004), (2.675, .065)],
+    pavillon=[(1.12, .88), (1.22, .87), (1.5, .785), (1.84, .665)],
+    ceinture=[(-1.1, 1.305), (1.2, 1.255)], vitres=(-.88, .10, 1.6), montants=(.12,), portes=(1.12, .12, -.96), bas_porte=.54,
+    capot=(2.46, 1.21, .80, .73), capot_y=1.10, hayon=(.82, .75, 1.2), choc=.70,
+    phare=[(.62, .925, .02), (1.0, .895, .02), (1.0, 1.085, .03), (.62, 1.095, .02)], phare_x=2.27,
+    paraboles=((.815, 1.005, .050), (.710, 1.010, .044)), jour=((.645, 1.065), (.640, .960), (.70, .945), (.84, .935)), clignotant=(1.0, .016, .050), brouillard=(.80, .60, .042),
+    calandre=[(-.56, .73, .04), (.56, .73, .04), (.585, 1.10, .05), (-.585, 1.10, .05)], prise=[(-.68, .47, .04), (.68, .47, .04), (.62, .62, .04), (-.62, .62, .04)],
+    feu=[(.80, .80, .02), (1.1, .80, .02), (1.1, 1.17, .02), (.80, 1.17, .02)], feu_x=-2.52, plaque=.66, plaque_av=.66, poignee=1.14, benne=(-2.575, -1.11, .79, 1.232),
+    feu_parts=(("y", .50, 1, "stop"), ("y", .28, .47, "clignotant"), ("y", 0, .25, "recul")),
+    plis=((1.03, 1.06, .012), (.66, .66, .010)), trappe=(-2.17, 1.04), baguette=None, stop_haut=1.655, antenne=(.0, 0.), rouille=0., arceau=False, dx=-.065, dy=.05, jante="larges", pare_chocs=(.64, .50))
+VOITURES["fourgonnette"] = VOITURES["fourgon"] | dict(
+    L=4.4, W=1.83, H=1.83, essieux=(1.42, -1.30), r=.325, pneu=.205, galbe=(.25, .06), pare_brise=.15, pas=(.055, .043, .047), bombe=.04,
+    bas=[(-2.15, .33, .06), (-1.8, .25, .1), (1.75, .21, .2), (2.10, .25, .08), (2.20, .44, .14), (2.185, .68, .12), (2.11, .92, .13), (1.62, 1.06, .7),
+         (1.25, 1.11, .4), (.8, 1.07, .3), (-2.12, 1.08, .05), (-2.16, 1.0, .05), (-2.165, .58, .03), (-2.20, .54, .03), (-2.20, .37, .06)],
+    haut=[(1.50, .8), (1.47, 1.05, .05), (.72, 1.70, .40), (.15, 1.825, 1.0), (-1.75, 1.83, .5), (-2.08, 1.74, .10), (-2.165, 1.0, .05), (-2.15, .8)],
+    flanc=[(.21, -.11), (.32, -.04), (.46, -.008), (.62, 0), (.80, -.010), (.93, -.003), (1.02, -.018), (1.10, -.045)],
+    plan=[(-2.2, .02), (-1.4, 0), (0, 0), (1.4, .010), (2.2, .10)],
+    pavillon=[(.95, .865), (1.08, .86), (1.45, .80), (1.83, .70)],
+    ceinture=[(-2.1, 1.14), (1.4, 1.08)], vitres=(.02, .0, 1.50), portes=(1.10, .02), bas_porte=.34, bandeau=.15, bandeau_av=.19,
+    capot=(2.03, 1.38, .76, .72), capot_y=.86, hayon=(.76, .62, 1.68), hayon_haut=.90, hayon_x=-1.9, choc=.60, tole=(.72, -.34, .79, .02, .88),
+    phare=[(.54, .715, .03), (.86, .695, .03), (1.1, .735, .03), (1.1, .965, .03), (.68, .925, .06)], phare_x=1.78,
+    paraboles=((.755, .825, .058), (.640, .775, .034)), clignotant=(.895, .026, .026), brouillard=(.71, .385, .040),
+    calandre=[(-.46, .64, .03), (.46, .64, .03), (.50, .77, .03), (-.50, .77, .03)], prise=[(-.60, .30, .05), (.60, .30, .05), (.52, .46, .05), (-.52, .46, .05)],
+    feu=[(.77, .72, .02), (1.1, .72, .02), (1.1, 1.18, .02), (.77, 1.18, .02)], feu_x=-2.05, plaque=.74, plaque_av=.545, poignee=1.0, jante="enjoliveur",
+    baguette=(.52, .034), stop_haut=1.735, antenne=(.45, 0.), catadioptre=(.70, .45), retro=(1.14, 1.20), retro_taille=1.12, pare_chocs=(.595, .595))
 
 
 def carrosserie(v):
@@ -668,7 +739,11 @@ def carrosserie(v):
     def largeur(x, y):
         d = np.min([np.hypot(x - e, y - v["r"]) for e in v["essieux"]], axis=0)
         aile = v.get("aile", .016) * np.exp(-((d - passage - .02) / .07) ** 2)
-        return W / 2 - .016 + flanc(y) - plan(x) + aile
+        pli = 0.
+        for av, ar, creux in v.get("plis", ()):        # arête vive le long du flanc : hauteur à l'avant et à l'arrière, retrait au-dessus
+            h = y - av + (av - ar) * (.5 - x / L)
+            pli = pli + creux * np.where(h > 0, 1 - np.exp(-np.maximum(h, 0) / .035), .5 - .5 * np.exp(np.minimum(h, 0) / .09))
+        return W / 2 - .016 + flanc(y) - plan(x) + aile - pli
 
     def profils(P):
         x, y, a = P[:, 0], P[:, 1], np.abs(P[:, 2])
@@ -742,10 +817,14 @@ def plan_a(axe, valeur):
     return f
 
 
-def roue(o, x, z, r, large, jante="branches", s=None, jumelee=False):
+# Branches des jantes : nombre, écarts de part et d'autre du rayon, demi-largeurs au moyeu, au milieu et au bord (en rayons de jante)
+RAYONS = {"doubles": (5, (-.17, .17), (.050, .042, .055)), "larges": (5, (0,), (.150, .095, .150)), "six": (6, (0,), (.125, .085, .165)), "fines": (9, (0,), (.052, .040, .062))}
+
+
+def roue(o, x, z, r, large, jante="doubles", s=None, jumelee=False):
     """Pneu, jante et disque. `z` : milieu du pneu ; la face visible regarde vers l'extérieur."""
     s = s or np.sign(z)
-    rj, w = r * (.70 if jante == "branches" else .62), large / 2
+    rj, w = r * (.70 if jante in RAYONS else .68 if jante == "enjoliveur" else .62), large / 2
     c = (x, r, z)
     flanc = [(rj - .004, .72 * w), (rj + .010, .90 * w), (rj + .3 * (r - rj), 1.0 * w), (rj + .65 * (r - rj), 1.0 * w), (r * .975, .88 * w), (r - .003, .74 * w)]
     demi = flanc + [(r, .40 * w), (r - .008, .36 * w), (r - .008, .26 * w), (r, .22 * w)]
@@ -756,24 +835,34 @@ def roue(o, x, z, r, large, jante="branches", s=None, jumelee=False):
         return tour([(a, s * b) for a, b in profil], cotes, "z", c)
     couronne = [(rj + .004, .74 * w), (rj - .002, .90 * w), (rj - .014, .90 * w), (rj - .022, .80 * w), (rj - .030, .30 * w), (rj - .030, -.72 * w), (rj + .004, -.72 * w)]
     o.ajouter("Metal", ALU, *tour([(a, s * b) for a, b in couronne], 32, "z", c, ferme=True))
-    if jante == "branches":
+    if jante in RAYONS:
+        nombre, ecarts, demis = RAYONS[jante]
         o.ajouter("Sombre", JOINT, *t([(rj - .02, -.2 * w), (rj - .02, .02 * w)]))
         o.ajouter("Metal", ACIER, *t([(.66 * rj, .02 * w), (.66 * rj, .16 * w), (.36 * rj, .17 * w), (.34 * rj, .34 * w)]))
         o.ajouter("Metal", ALU, *t([(.24 * rj, .35 * w), (.24 * rj, .70 * w), (.20 * rj, .76 * w), (.13 * rj, .74 * w), (.12 * rj, .80 * w), (.05 * rj, .82 * w)], 24))
-        for i in range(5):
-            for e in (-.17, .17):                      # cinq branches doubles
-                a = i * 2 * np.pi / 5 + np.pi / 2
+        for i in range(nombre):
+            for e in ecarts:
+                a = i * 2 * np.pi / nombre + np.pi / 2
                 d, l = np.array([np.cos(a), np.sin(a)]), np.array([-np.sin(a), np.cos(a)])
                 A = []
-                for q, demi_l, avant, dos in ((.18, .050, .72, .40), (.55, .042, .76, .46), (.985, .055, .86, .55)):
+                for q, demi_l, avant, dos in zip((.18, .55, .985), demis, (.72, .76, .86), (.40, .46, .55)):
                     m = d * q * rj + l * e * rj * (.45 + .9 * q)
                     A.append([[*(m + l * k * rj), s * f * w] for k, f in ((-demi_l, dos), (-demi_l, avant - .06), (-demi_l * .55, avant),
                                                                           (demi_l * .55, avant), (demi_l, avant - .06), (demi_l, dos))])
                 P, I = anneaux(A)
                 o.ajouter("Metal", ALU, P + c, I, lisse=30)
-            a += np.pi / 5
+            a += np.pi / nombre
             o.ajouter("Metal", ACIER, *tour([(.026 * rj, s * .60 * w), (.026 * rj, s * .79 * w)], 6, "z",
                                             np.array(c) + [np.cos(a) * .165 * rj, np.sin(a) * .165 * rj, 0]))
+    elif jante == "enjoliveur":                        # enjoliveur de plastique gris, sept ouvertures allongées
+        gris = tuple(np.array(ALU) * .55)
+        o.ajouter("Clair", gris, *t([(rj - .02, .45 * w), (.93 * rj, .80 * w), (.75 * rj, .88 * w), (.45 * rj, .80 * w), (.24 * rj, .74 * w), (.20 * rj, .82 * w), (.05 * rj, .84 * w)], 36))
+        for i in range(7):
+            a = i * 2 * np.pi / 7
+            d, l = np.array([np.cos(a), np.sin(a), 0]), np.array([-np.sin(a), np.cos(a), 0])
+            A = [[np.array(c) + d * q * rj + l * k * demi_l * rj + [0, 0, s * h * w] for k, h in ((-1, .5), (-1, f), (1, f), (1, .5))]
+                 for q, demi_l, f in ((.42, .060, .815), (.60, .125, .860), (.82, .165, .872), (.90, .130, .845))]
+            o.ajouter("Sombre", JOINT, *anneaux(A), lisse=30)
     else:                                              # jante en tôle : voile bombé, trous d'aération, écrous
         b = .15 if jumelee else .55
         voile = [(rj - .025, (b - .25) * w), (.80 * rj, b * w), (.55 * rj, (b + .12) * w), (.42 * rj, (b - .02) * w), (.30 * rj, (b - .02) * w), (.27 * rj, (b + .22) * w),
@@ -791,6 +880,8 @@ def retroviseur(o, x, y, z, s, taille=1.):
     """Coque peinte, miroir vers l'arrière, pied noir."""
     c = np.array([x, y, s * (z + .115 * taille)])
     o.ajouter("Peinture", PLEIN, *galet(c, np.array([.062, .072, .105]) * taille, 3.2, 20))
+    o.ajouter("Sombre", PLASTIQUE, *galet(c - np.array([-.002, .034, 0]) * taille, np.array([.063, .042, .103]) * taille, 3.2, 16))
+    o.ajouter("Clair", CLIGNOTANT, *galet(c + np.array([.050, -.002, s * .055]) * taille, np.array([.014, .007, .042]) * taille, 2.6, 10))
     o.ajouter("Sombre", PLASTIQUE, *boite(c - [.052 * taille, 0, 0], np.array([.03, .105, .165]) * taille, .012))
     o.ajouter("Metal", (.35, .37, .40), *boite(c - [.066 * taille, 0, 0], np.array([.008, .088, .148]) * taille, .003))
     o.ajouter("Sombre", PLASTIQUE, *barre([[x + .02, y - .06 * taille, s * (z - .06)], [x + .01, y - .045 * taille, s * (z + .08 * taille)]], .022, 8))
@@ -815,38 +906,190 @@ def optique(peau, *f, couleur, marge=.016, creux=.006, sur=(0,), fond=("Metal", 
     return peau.zone(lambda P: f[0](P) + marge, *[lambda P, g=g: g(P) + marge for g in f[1:]], mat="Lampe", couleur=couleur, creux=creux + .004, sur=(b,))
 
 
+def parabole(o, volume, z, y, r, sens=1, recul=.008, ampoule=.42, couleur=PHARE):
+    """Réflecteur chromé et son ampoule, juste sous le galbe de la carrosserie. Les deux côtés."""
+    a = np.linspace(0, 2 * np.pi, 9)[:-1]
+    x = [abs(devant(volume, y + r * np.sin(k), abs(z + r * np.cos(k)), sens)) for k in a]
+    x = .7 * min(x) + .3 * np.mean(x) - recul
+    for s in (-1, 1):
+        o.ajouter("Metal", CHROME, *tour([(q * r, sens * (x + d * r)) for q, d in ((1, -.95), (1, 0), (.92, 0), (.80, -.36), (.52, -.66), (.10, -.80))], 22, "x", (0, y, s * z)), lisse=50)
+        if ampoule:
+            o.ajouter("Lampe", couleur, *galet((sens * (x - .52 * r), y, s * z), np.array([.55, 1, 1]) * ampoule * r, 2, 14))
+
+
+def phares(o, peau, volume, v, sur=(0,)):
+    """Boîtier sombre creusé dans l'aile, réflecteurs, feu de jour, clignotant. Pas de glace : Nanite ne rend pas la transparence."""
+    d = dans(v["phare"], "a", "y")
+    n = peau.zone(d, x_sup(v["phare_x"]), couleur=JOINT, creux=.004, sur=sur)
+    k = v.get("phare_fond", .040)                      # le fond, brillant, est dans l'emplacement Lampe : il garde l'éclat d'une glace
+    peau.zone(lambda P: d(P) + .008, x_sup(v["phare_x"] + .008), mat="Lampe", couleur=(.21, .215, .225), forme=lambda P, N: P - N * k - [.6 * k, 0, 0], paroi=("Metal", ALU), sur=(n,))
+    for z, y, r in v["paraboles"]:
+        parabole(o, volume, z, y, r)
+    for s in (-1, 1):
+        if v.get("jour"):
+            q = courbe([(z, y) for z, y in v["jour"]], 14)
+            q = [(x, y, s * z) for z, y in q for x in [devant(volume, y, z) - .010] if x > v["phare_x"] + .03]
+            o.ajouter("Lampe", PHARE, *barre(q, .0075, 6))
+        if v.get("clignotant"):
+            y, dz, dy = v["clignotant"]                # au coin extérieur du boîtier
+            q = np.array([(0, b, a) for a in np.linspace(.3, v["W"] / 2, 60) for b in np.linspace(y - .08, y + .08, 9)])
+            q = q[d(q) < -max(dy, dz) - .004]
+            q = q[[v["phare_x"] + .03 + dz < devant(volume, b, a) < v["L"] / 2 + .05 for _, b, a in q]]
+            _, y, z = q[np.argmax(q[:, 2] - .3 * np.abs(q[:, 1] - y))]
+            o.ajouter("Clair", CLIGNOTANT, *galet((min(devant(volume, y, z + e * dz) for e in (-1, 0, 1)) - .024, y, s * z), (.014, .8 * dy, .8 * dz), 3, 12))
+    if v.get("brouillard"):                              # antibrouillard au fond d'une niche ronde
+        z, y, r = v["brouillard"]
+        c = lambda P: np.hypot(np.abs(P[:, 2]) - z, P[:, 1] - y) - 1.45 * r
+        peau.zone(c, x_sup(v["essieux"][0] + v["r"]), couleur=PLASTIQUE, forme=lambda P, N: P - N * .012 - [.018, 0, 0], paroi=("Sombre", PLASTIQUE))
+        parabole(o, volume, z, y, r, recul=.004, ampoule=.40, couleur=RECUL)
+
+
+def feux(peau, v):
+    """Feu arrière : fond rouge sombre, puis ses compartiments en léger relief. `feu_parts` : axe, début et fin en parts du bloc, genre."""
+    c = np.array([p[:2] for p in v["feu"]])
+    d, arriere = dans(v["feu"], "a", "y"), x_inf(v["feu_x"])
+    n = peau.zone(d, arriere, couleur=JOINT, creux=.004)
+    r = peau.zone(lambda P: d(P) + .005, lambda P: arriere(P) + .005, mat="Lampe", couleur=(.20, .005, .003), creux=.001, sur=(n,), paroi=("Lampe", (.20, .005, .003)))
+    mini, maxi = c.min(0), np.minimum(c.max(0), [v["W"] / 2, 9])
+    for axe, a, b, genre in v["feu_parts"]:
+        k = "ay".index(axe)
+        lire = (lambda P: np.abs(P[:, 2])) if k == 0 else (lambda P: P[:, 1])
+        a, b = mini[k] + a * (maxi[k] - mini[k]), mini[k] + b * (maxi[k] - mini[k])
+        mat, couleur = {"stop": ("Lampe", FEU), "recul": ("Clair", RECUL), "clignotant": ("Clair", CLIGNOTANT)}[genre]
+        peau.zone(lambda P: d(P) + .013, lambda P: a - lire(P), lambda P: lire(P) - b, lambda P: arriere(P) + .013, mat=mat, couleur=couleur, creux=.005, sur=(r,),
+                  paroi=("Lampe", (.20, .005, .003)))
+
+
+def sur_face(volume, y, z, dims, sens=1, sortie=0., biseau=.002):
+    """Pavé mince posé sur la face avant (ou arrière), à sa pente. Rend aussi le passage du repère de la face à celui du véhicule."""
+    x = [devant(volume, y + k, abs(z), sens) for k in (-.05, .05)]
+    a = np.arctan2(x[1] - x[0], .10)
+
+    def placer(P):
+        P = np.asarray(P, "f8")
+        return np.stack([P[:, 0] * np.cos(a) + P[:, 1] * np.sin(a) + np.mean(x) + sens * sortie, P[:, 1] * np.cos(a) - P[:, 0] * np.sin(a) + y, P[:, 2] + z], 1)
+    P, I = boite((0, 0, 0), dims, biseau)
+    return placer(P), I, placer
+
+
+def immatriculer(o, placer, sens, epais, haut=.11, large=.52, coupe=((0, 1),)):
+    """Face d'une plaque : la couleur des sommets y porte la position dans l'image des plaques (R vers la droite, G vers le bas, B = 1)."""
+    h = haut / len(coupe)
+    for i, (u0, u1) in enumerate(coupe):
+        y = haut / 2 - i * h
+        P = [(sens * epais, y, sens * large / 2), (sens * epais, y, -sens * large / 2), (sens * epais, y - h, -sens * large / 2), (sens * epais, y - h, sens * large / 2)]
+        P = placer(P)
+        n = np.cross(P[1] - P[0], P[2] - P[0])
+        n /= np.linalg.norm(n)
+        I = np.array([(0, 1, 2), (0, 2, 3)])
+        if n[0] * sens < 0:
+            n, I = -n, I[:, ::-1]
+        o.ajouter("Clair", [(u0, 0, 1), (u1, 0, 1), (u1, 1, 1), (u0, 1, 1)], P, I, np.tile(n, (4, 1)))
+
+
+def decaler(x, y, z=0.):
+    return lambda P: np.asarray(P, "f8") + [x, y, z]
+
+
+def usure(v, rouille=0.):
+    """Où la peinture se salit : projections des roues et poussière de l'arrière (R), coulures sous les vitres et les rebords (V), rouille possible (B)."""
+    ceinture = suite(v["ceinture"])
+    L, R = v["L"], v["r"] + v["passage"]
+
+    def f(P, N):
+        x, y = P[:, 0], P[:, 1]
+        jet, bord = np.zeros(len(P)), np.zeros(len(P))
+        for e in set(v["essieux"]):
+            d, derriere = np.hypot(x - e, y - v["r"]) - R, e - x - .75 * R
+            jet = np.maximum(jet, np.where(derriere > 0, np.exp(-np.maximum(derriere, 0) / .32), 0) * np.clip(1.15 - y / (v["r"] + .8 * R), 0, 1))
+            bord = np.maximum(bord, np.exp(-np.maximum(d, 0) / .045))
+        cul = rampe(-x, L / 2 - .40, L / 2 - .08) * np.clip(1.1 - y / (.70 * v["H"]), 0, 1)
+        r = np.maximum.reduce([jet, .55 * bord, .75 * cul])
+        c = ceinture(x)
+        g = np.where(y < c, np.exp(-np.maximum(c - y, 0) / .30), 0) * (np.abs(N[:, 1]) < .6)
+        b = np.zeros(len(P))
+        if rouille:
+            bas = np.exp(-np.maximum(y - v["bas_porte"], 0) / .07)
+            rebord = np.exp(-np.abs(y - v["bas"][-1][1] - .62) / .03) * (x < -1.) if "benne" in v else 0
+            b = rouille * np.clip(np.maximum.reduce([bas, .9 * bord, .7 * rebord + 0 * x]) + .18, 0, 1)
+        return np.stack([r, g, b], 1)
+    return f
+
+
 def benne(o, peau, v):
     """Benne ouverte du pick-up, jour derrière la cabine, arceau et marchepieds."""
     x0, x1, l, fond = v["benne"]
-    peau.zone(dans([(x0 + .02, -l, .05), (x1, -l, .05), (x1, l, .05), (x0 + .02, l, .05)], "x", "z"), y_sup(fond + .1), couleur=PLASTIQUE, forme=plan_a(1, fond),
+    dx, dy = v.get("dx", 0.), v.get("dy", 0.)          # décalage par rapport au premier pick-up
+    peau.zone(dans([(x0 + .02, -l, .05), (x1, -l, .05), (x1, l, .05), (x0 + .02, l, .05)], "x", "z"), y_sup(min(fond + .1, 1.21)), couleur=PLASTIQUE, forme=plan_a(1, fond),
               paroi=("Sombre", PLASTIQUE))
-    peau.joint(x_inf(-.965), y_sup(.53), y_inf(1.185), large=.022, creux=.05)
+    peau.joint(x_inf(-.965 + dx), y_sup(.53 + dy), y_inf(1.185 + dy), large=.022, creux=.05)
     peau.zone(y_inf(.70), x_inf(-2.42), couleur=PLASTIQUE, creux=-.004, paroi=("Sombre", PLASTIQUE), sur=(0,))
-    for s in (-1, 1):                                  # dessus des passages de roue, vus depuis la benne
-        o.ajouter("Sombre", PLASTIQUE, *boite((v["essieux"][1], fond + .07, s * (l - .115)), (1.0, .16, .27), .04))
-    for k in range(9):                                 # nervures du plancher
-        o.ajouter("Sombre", PLASTIQUE, *boite(((x0 + x1) / 2, fond + .006, (k - 4) * .165), (x1 - x0 - .08, .016, .05), .005))
+    if fond < 1.:
+        for s in (-1, 1):                              # dessus des passages de roue, vus depuis la benne
+            o.ajouter("Sombre", PLASTIQUE, *boite((v["essieux"][1], fond + .07, s * (l - .115)), (1.0, .16, .27), .04))
+        for k in range(9):                             # nervures du plancher
+            o.ajouter("Sombre", PLASTIQUE, *boite(((x0 + x1) / 2, fond + .006, (k - 4) * .165), (x1 - x0 - .08, .016, .05), .005))
+    else:                                              # benne fermée par une bâche tendue : arceaux dessous, à peine marqués
+        for x in np.linspace(x0, x1, 6)[1:-1]:
+            o.ajouter("Sombre", PLASTIQUE, *boite((x, fond + .001, 0), (.045, .010, 2 * l - .06), .004))
     for s in (-1, 1):
-        o.ajouter("Sombre", PLASTIQUE, *barre(courbe([(-1.12, 1.17, s * .80), (-1.16, 1.50, s * .74), (-1.17, 1.63, s * .62), (-1.17, 1.65, 0)], 14), .032, 10))
-        o.ajouter("Sombre", PLASTIQUE, *barre([(-1.16, 1.52, s * .73), (-1.85, 1.20, s * .81)], .026, 10))
-        o.ajouter("Sombre", PLASTIQUE, *barre(courbe([(1.08, .50, s * .74), (1.0, .43, s * .90), (.8, .425, s * .925), (-.65, .425, s * .925), (-.85, .43, s * .90),
-                                                      (-.93, .50, s * .74)], 16), .036, 10))
+        if v.get("arceau", True):
+            o.ajouter("Sombre", PLASTIQUE, *barre(courbe([(-1.12, 1.17, s * .80), (-1.16, 1.50, s * .74), (-1.17, 1.63, s * .62), (-1.17, 1.65, 0)], 14), .032, 10))
+            o.ajouter("Sombre", PLASTIQUE, *barre([(-1.16, 1.52, s * .73), (-1.85, 1.20, s * .81)], .026, 10))
+        o.ajouter("Sombre", PLASTIQUE, *barre(courbe([(1.08, .50 + .5 * dy, s * .74), (1.0, .43 + .5 * dy, s * .90), (.8, .425 + .5 * dy, s * .925), (-.65, .425 + .5 * dy, s * .925),
+                                                      (-.85, .43 + .5 * dy, s * .90), (-.93, .50 + .5 * dy, s * .74)], 16), .036, 10))
 
 
-def flancs_de_fourgon(peau):
-    """Porte latérale coulissante et son rail, portes arrière battantes, panneaux emboutis."""
-    droite = z_sup(.3)
-    peau.joint(dans([(.40, .36, .07), (-.86, .36, .07), (-.86, 2.12, .10), (.40, 2.12, .10)]), droite)
-    peau.zone(dans([(-.80, 1.135, .01), (-2.30, 1.135, .01), (-2.30, 1.17, .01), (-.80, 1.17, .01)]), droite, couleur=JOINT, creux=.02, sur=(0,))
-    for a, b, y0, y1 in ((.28, -.74, 1.32, 1.98), (-.98, -2.36, 1.32, 1.98), (-.98, -1.12, .48, 1.02), (.28, -.74, .50, 1.02)):
-        if b - a < -.3:
-            peau.zone(dans([(a, y0, .07), (b, y0, .07), (b, y1, .07), (a, y1, .07)]), droite, mat="Peinture", couleur=PLEIN, creux=.010, paroi=("Peinture", PLEIN), sur=(0,))
-    peau.joint(lambda P: P[:, 2], x_inf(-2.3), y_sup(.67), y_inf(2.1))
+def flancs_de_fourgon(peau, v):
+    """Porte latérale coulissante et son rail, portes arrière battantes, panneaux emboutis. `tole` : échelle et décalage en long, en haut, échelle en large."""
+    ex, dx, ey, dy, ez = v["tole"]
+    droite, fin = z_sup(.3), x_inf(-.434 * v["L"])
+
+    def flanc(*c):
+        return dans([(x * ex + dx, y * ey + dy, q) for x, y, q in c])
+
+    def dos(*c):
+        return dans([(z * ez, y * ey + dy, q) for z, y, q in c], "z", "y")
+    peau.joint(flanc((.40, .36, .07), (-.86, .36, .07), (-.86, 2.12, .10), (.40, 2.12, .10)), droite)
+    peau.zone(flanc((-.80, 1.135, .01), (-2.30, 1.135, .01), (-2.30, 1.17, .01), (-.80, 1.17, .01)), droite, couleur=JOINT, creux=.02, sur=(0,))
+    for a, b, y0, y1 in ((.28, -.74, 1.32, 1.98), (-.98, -2.36, 1.32, 1.98), (.28, -.74, .66, 1.02)):
+        peau.zone(flanc((a, y0, .07), (b, y0, .07), (b, y1, .07), (a, y1, .07)), droite, mat="Peinture", couleur=PLEIN, creux=.010, paroi=("Peinture", PLEIN), sur=(0,))
+    peau.joint(lambda P: P[:, 2], fin, y_sup(.67 * ey + dy), y_inf(2.1 * ey + dy))
     for y in (.75, 1.5):
         for s in (-1, 1):
-            peau.zone(dans([(s * .10, y, .05), (s * .74, y, .05), (s * (.74 if y < 1 else .70), y + (.35 if y < 1 else .52), .05), (s * .10, y + (.35 if y < 1 else .52), .05)],
-                           "z", "y"), x_inf(-2.3), mat="Peinture" if y < 1 else "Verre", couleur=PLEIN if y < 1 else VITRE, creux=.010,
-                      paroi=("Peinture", PLEIN) if y < 1 else ("Sombre", JOINT), sur=(0,))
+            h = .35 if y < 1 else .52
+            peau.zone(dos((s * .10, y, .05), (s * .74, y, .05), (s * (.74 if y < 1 else .70), y + h, .05), (s * .10, y + h, .05)), fin, mat="Peinture" if y < 1 else "Verre",
+                      couleur=PLEIN if y < 1 else VITRE, creux=.010, paroi=("Peinture", PLEIN) if y < 1 else ("Sombre", JOINT), sur=(0,))
+
+
+def accessoires(o, volume, v):
+    """Ce qui casse la surface lisse : catadioptres, répétiteurs, antenne, feu stop haut, essuie-glace arrière, vignette, bavettes."""
+    L, W, H = v["L"], v["W"], v["H"]
+    ceinture = suite(v["ceinture"])
+    for s in (-1, 1):
+        z, y = v.get("catadioptre", (.36 * W, v["bas_porte"] + .14))
+        o.ajouter("Clair", CATADIOPTRE, *sur_face(volume, y, s * z, (.012, .035, .13), -1, .002)[:2])
+        x, y = v["portes"][0] + .17, float(ceinture(v["portes"][0])) - .20
+        o.ajouter("Clair", CLIGNOTANT, *galet((x, y, s * (cote(volume, x, y) + .001)), (.032, .013, .007), 3, 10))
+        if v.get("bavettes"):
+            for e in v["essieux"]:
+                x = e - v["r"] - v["passage"] - .01
+                o.ajouter("Sombre", PNEU, *boite((x, v["r"] * .92, s * (W / 2 - v["pneu"] / 2 - .02)), (.012, .34, v["pneu"] + .03), .004))
+    if v.get("stop_haut"):                               # troisième feu, sous le bord du toit
+        o.ajouter("Clair", CATADIOPTRE, *sur_face(volume, v["stop_haut"], 0., (.02, .022, .30), -1, .004, .006)[:2])
+    if v.get("antenne"):
+        x, z = v["antenne"]
+        y = haut_a(volume, x, abs(z))
+        if z:                                          # fouet sur l'aile, sinon aileron court sur le toit
+            o.ajouter("Sombre", JOINT, *barre([(x, y - .01, z), (x - .10, y + .42, z)], [.004, .002], 5))
+        o.ajouter("Sombre", PLASTIQUE, *galet((x, y + .004, z), (.055, .030, .018) if not z else (.018, .018, .018), 2.2, 12))
+    if v.get("essuie_ar"):
+        y, l = v["essuie_ar"]
+        q = [(devant(volume, y + h, abs(z), -1, L) - .014, y + h, z) for z, h in zip(np.linspace(.02, -l, 6), np.linspace(0, .035, 6))]
+        o.ajouter("Sombre", JOINT, *barre(q, .008, 5))
+        o.ajouter("Sombre", PLASTIQUE, *galet(np.array(q[0]) + [-.004, 0, 0], (.022, .026, .028), 2.6, 12))
+    yb = float(ceinture(.9)) + v.get("base_av", 0.) + .085
+    o.ajouter("Clair", (.34, .42, .36), *sur_face(volume, yb, .36 * W, (.003, .070, .070), 1, .001, .001)[:2])       # vignette d'assurance, sans texte
 
 
 def voiture(o, nom):
@@ -887,8 +1130,8 @@ def voiture(o, nom):
         n = peau.zone(lunette, couleur=JOINT, creux=.004)
         peau.zone(lambda P: lunette(P, .022), mat="Verre", couleur=VITRE, creux=.007, sur=(n,))
     # ---- faces avant et arrière
-    optique(peau, dans(v["phare"], "a", "y"), x_sup(v["phare_x"]), couleur=PHARE, marge=.03)
-    optique(peau, dans(v["feu"], "a", "y"), x_inf(v["feu_x"]), couleur=FEU, marge=.010, fond=("Lampe", (.30, .006, .004)))
+    phares(o, peau, volume, v)
+    feux(peau, v)
     for c, creux in ((v["calandre"], .022), (v["prise"], .035)):
         n = peau.zone(dans(c, "z", "y"), x_sup(L * .3), couleur=PLASTIQUE, creux=.004, paroi=("Sombre", PLASTIQUE))
         d = dans(c, "z", "y")
@@ -928,27 +1171,40 @@ def voiture(o, nom):
         l, x0, x1 = v["malle"]
         peau.joint(lambda P: np.maximum.reduce([np.abs(P[:, 2]) - l, x0 - P[:, 0], P[:, 0] - x1]), y_sup(.985), x_inf(-1.6))
     if v.get("tole"):
-        flancs_de_fourgon(peau)
+        flancs_de_fourgon(peau, v)
     yc = v["choc"]
     peau.joint(y_inf(yc), x_sup(v["essieux"][0] + .3), z_sup(.6 * W / 2))
     peau.joint(y_inf(yc), x_inf(v["essieux"][1] - .3), z_sup(.72 * W / 2))
-    # ---- plaques vierges, reflecteurs, bas de pare-chocs
+    if v.get("trappe"):                                  # trappe à carburant, à droite
+        x, y = v["trappe"]
+        peau.joint(dans([(x - .085, y - .08, .02), (x + .085, y - .08, .02), (x + .085, y + .08, .02), (x - .085, y + .08, .02)]), lambda P: .3 - P[:, 2], large=.004)
+    if v.get("baguette"):                                # baguette de protection des portes
+        y, h = v["baguette"]
+        x0, x1 = v["essieux"][1] + v["r"] + v["passage"] + .07, v["portes"][0] - .02
+        n = peau.zone(dans([(x0, y - h, .01), (x1, y - h, .01), (x1, y + h, .01), (x0, y + h, .01)]), z_sup(.3 * W), couleur=PLASTIQUE, creux=-.009, paroi=("Sombre", PLASTIQUE), sur=(0,))
+        for b in v["portes"][1:-1]:
+            peau.joint(x_inf(b), z_sup(.3 * W), sur=(n,))
+    if "pare_chocs" in v:                              # plastique brut des utilitaires et des tout-terrain
+        for h, f in zip(v["pare_chocs"], (x_sup(v["essieux"][0] + v["r"]), x_inf(v["essieux"][1] - v["r"]))):
+            peau.zone(y_inf(h), f, couleur=GRISAILLE, sur=(0,))
+    # ---- plaques, catadioptres, bas de pare-chocs
     yp = v["plaque"]
     peau.zone(dans([(-.29, yp - .075, .02), (.29, yp - .075, .02), (.29, yp + .075, .02), (-.29, yp + .075, .02)], "z", "y"), x_inf(-L * .4),
               mat="Peinture", couleur=PLEIN, creux=.022, paroi=("Peinture", PLEIN))
     for sens, y in ((-1, yp), (1, v.get("plaque_av", .50))):
-        x = [devant(volume, y + k, 0., sens) for k in (-.05, .05)]
-        P, I = boite((0, 0, 0), (.008, .11, .50), .003)
-        a = np.arctan2(x[1] - x[0], .10)
-        P = np.stack([P[:, 0] * np.cos(a) + P[:, 1] * np.sin(a) + np.mean(x) + sens * (.008 if sens > 0 else -.012), P[:, 1] * np.cos(a) - P[:, 0] * np.sin(a) + y, P[:, 2]], 1)
-        o.ajouter("Clair", (.62, .62, .60), P, I)
+        P, I, placer = sur_face(volume, y, 0., (.008, .11, .52), sens, .008 if sens > 0 else -.012, .003)
+        o.ajouter("Clair", (.45, .45, .44), P, I)
+        immatriculer(o, placer, sens, .006)
+        o.ajouter("Sombre", PLASTIQUE, *sur_face(volume, y, 0., (.012, .126, .536), sens, .002 if sens > 0 else -.018, .004)[:2])
     peau.zone(y_inf(seuil + .10), x_inf(-L * .42), z_inf(.62 * W / 2), couleur=PLASTIQUE, creux=.012, paroi=("Sombre", PLASTIQUE), sur=(0,))
     peau.poser(o)
     if v.get("barres"):                                # barres de toit
         for s in (-1, 1):
-            x = np.linspace(.35, -1.75, 12)
+            x = np.linspace(*v.get("barres_x", (.35, -1.75)), 12)
             y = np.array([haut_a(volume, k, .62) for k in x]) + .035 * np.sin(np.linspace(0, np.pi, 12)) ** .3
             o.ajouter("Metal", ALU, *barre(np.stack([x, np.minimum(y, v["barres"]), 0 * x + s * .62], 1), .014, 8))
+    accessoires(o, volume, v)
+    o.usure = usure(v, v.get("rouille", 0.))
     # ---- roues, rétroviseurs, essuie-glaces, échappement
     for e in v["essieux"]:
         for s in (-1, 1):
@@ -971,7 +1227,8 @@ def camion(o):
     v = dict(L=7.5, W=2.36, H=2.5, essieux=(2.62, 2.62), r=.43, passage=.09, galbe=(.10, 0), aile=.0, arete=.10, pare_brise=.10, bombe=0.,
              bas=[(2.02, .62, .05), (3.30, .56, .1), (3.70, .56, .06), (3.75, .72, .08), (3.74, 1.10, .3), (3.71, 1.42, .1), (3.6, 1.46, .1), (2.02, 1.46, .05)],
              haut=[(2.02, 1.2), (3.70, 1.2), (3.70, 1.42, .1), (3.50, 2.38, .16), (3.2, 2.50, .3), (2.10, 2.52, .12), (2.02, 2.40, .1)],
-             flanc=[(.56, -.02), (.8, 0), (1.46, -.004)], plan=[(2, 0), (3.2, 0), (3.75, .03)], pavillon=[(1.3, 1.165), (1.6, 1.16), (2.5, 1.07)])
+             flanc=[(.56, -.02), (.8, 0), (1.46, -.004)], plan=[(2, 0), (3.2, 0), (3.75, .03)], pavillon=[(1.3, 1.165), (1.6, 1.16), (2.5, 1.07)],
+             phare=[(.74, .72, .03), (1.10, .72, .03), (1.10, .88, .03), (.74, .88, .03)], phare_x=3.4, paraboles=((.845, .80, .058), (.965, .80, .048)), ceinture=[(2, 1.5), (3.7, 1.5)])
     volume, _ = carrosserie(v)
     peau = Peau(*reseau(volume, (1.9, .4, -1.3), (3.95, 2.7, 1.3), .055))
     peau.zone(y_inf(.70), couleur=PLASTIQUE)
@@ -991,7 +1248,8 @@ def camion(o):
     for y in (1.04, 1.11, 1.18, 1.25):
         o.ajouter("Sombre", PLASTIQUE, *boite((devant(volume, y, 0) + .002, y, 0), (.03, .032, 1.50), .01))
     n = peau.zone(y_inf(.90), x_sup(3.25), couleur=PLASTIQUE, creux=-.012, paroi=("Sombre", PLASTIQUE), sur=(0, 1))
-    optique(peau, dans([(.76, .73, .03), (1.10, .73, .03), (1.10, .87, .03), (.76, .87, .03)], "a", "y"), x_sup(3.4), couleur=PHARE, marge=.03, sur=(n,))
+    phares(o, peau, volume, v, (n,))
+    o.usure = usure(v)
     peau.zone(dans([(1.02, .96, .02), (1.3, .96, .02), (1.3, 1.10, .02), (1.02, 1.10, .02)], "a", "y"), x_sup(3.4), mat="Lampe", couleur=ORANGE, creux=.004)
     peau.joint(dans([(2.32, .74, .05), (3.12, 1.05, .1), (3.48, 1.12, .06), (3.46, 1.50, .05), (3.30, 2.34, .08), (2.32, 2.34, .06)]), z_sup(.6), sur=(0,))
     peau.poser(o)
@@ -1030,8 +1288,9 @@ def camion(o):
     o.ajouter("Sombre", PLASTIQUE, *boite((-3.60, .55, 0), (.10, .12, 2.2), .02))
     for s in (-1, 1):
         o.ajouter("Sombre", PLASTIQUE, *boite((-3.58, .72, s * .5), (.07, .30, .08), .01))
-    o.ajouter("Clair", (.62, .62, .60), *boite((-3.71, .72, 0), (.02, .11, .50), .003))
-    o.ajouter("Clair", (.62, .62, .60), *boite((3.765, .66, 0), (.02, .11, .50), .003))
+    for x, y, s in ((-3.71, .72, -1), (3.765, .66, 1)):
+        o.ajouter("Clair", (.45, .45, .44), *boite((x, y, 0), (.02, .11, .52), .003))
+        immatriculer(o, decaler(x, y), s, .012)
     # caisse : panneaux clairs, cornières, portes arrière et leurs crémones
     x0, x1, y0, y1, l = -3.72, 1.86, 1.06, 2.97, 1.17
     o.ajouter("Clair", BLANC, *boite(((x0 + x1) / 2, (y0 + y1) / 2, 0), (x1 - x0, y1 - y0, 2 * l), .01))
@@ -1095,7 +1354,8 @@ def bus(o):
     peau.zone(dans([(-.85, 2.55, .03), (.85, 2.55, .03), (.85, 2.80, .03), (-.85, 2.80, .03)], "z", "y"), x_sup(5.), mat="Verre", couleur=(.02, .015, .008), creux=.02, sur=(n,))
     n = peau.zone(lambda P: arrondi(.12, np.abs(P[:, 2]) - 1.02, 1.55 - P[:, 1], P[:, 1] - 2.60, P[:, 0] + 5.4), couleur=JOINT, creux=.004)
     peau.zone(lambda P: arrondi(.12, np.abs(P[:, 2]) - .98, 1.59 - P[:, 1], P[:, 1] - 2.56, P[:, 0] + 5.4), mat="Verre", couleur=VITRE, creux=.009, sur=(n,))
-    optique(peau, dans([(.70, .58, .06), (1.4, .60, .05), (1.4, .82, .05), (.78, .80, .06)], "a", "y"), x_sup(5.25), couleur=PHARE, marge=.035)
+    phares(o, peau, volume, dict(phare=[(.70, .58, .06), (1.4, .60, .05), (1.4, .82, .05), (.78, .80, .06)], phare_x=5.25, paraboles=((.95, .70, .070), (.81, .69, .045))))
+    o.usure = usure(dict(L=L, H=3.1, essieux=essieux, r=r, passage=.10, ceinture=[(-6, 1.22), (6, 1.22)]))
     for y0, y1, c in ((.80, 1.10, FEU), (1.14, 1.28, ORANGE), (1.32, 1.42, PHARE)):
         optique(peau, dans([(1.02, y0, .03), (1.4, y0, .03), (1.4, y1, .03), (1.02, y1, .03)], "a", "y"), x_inf(-5.60), couleur=c, marge=.012)
     n = peau.zone(dans([(-.85, .62, .05), (.85, .62, .05), (.85, 1.32, .05), (-.85, 1.32, .05)], "z", "y"), x_inf(-5.4), couleur=PLASTIQUE, creux=.02)
@@ -1103,8 +1363,9 @@ def bus(o):
     peau.poser(o, .45)
     for y in np.arange(.70, 1.28, .07):
         o.ajouter("Sombre", PLASTIQUE, *boite((x0 + .012, y, 0), (.03, .035, 1.62), .008))
-    o.ajouter("Clair", (.62, .62, .60), *boite((x0 - .008, .48, 0), (.02, .11, .50), .003))
-    o.ajouter("Clair", (.62, .62, .60), *boite((devant(volume, .45, 0) + .004, .45, 0), (.02, .11, .50), .003))
+    for x, y, s in ((x0 - .008, .48, -1), (devant(volume, .45, 0) + .004, .45, 1)):
+        o.ajouter("Clair", (.45, .45, .44), *boite((x, y, 0), (.02, .11, .52), .003))
+        immatriculer(o, decaler(x, y), s, .012)
     for e, large, jum in ((essieux[0], .29, False), (essieux[1], .27, True)):
         for s in (-1, 1):
             roue(o, e, s * 1.09, r, large, "tole", s, jumelee=jum)
@@ -1195,7 +1456,7 @@ def scooter(o):
         o.ajouter("Sombre", PLASTIQUE, *barre(courbe([(.39, .99, s * .19), (.40, 1.05, s * .22), (.385, 1.09, s * .27)], 8), .006, 6))
         o.ajouter("Sombre", PLASTIQUE, *galet((.38, 1.10, s * .285), (.016, .045, .062), 2.8, 14))
         o.ajouter("Metal", (.35, .37, .40), *galet((.367, 1.10, s * .285), (.006, .037, .053), 2.8, 14))
-    # selle biplace, poignée, bavette, plaque vierge
+    # selle biplace, poignée, bavette, plaque
     A = []
     for x, y, l, h in ((-.03, .69, .055, .02), (-.09, .705, .10, .045), (-.22, .715, .125, .055), (-.36, .725, .135, .055), (-.42, .755, .135, .06), (-.60, .785, .125, .055),
                        (-.72, .795, .095, .045), (-.77, .79, .05, .02)):
@@ -1204,9 +1465,14 @@ def scooter(o):
     o.ajouter("Sombre", PLASTIQUE, *anneaux(A), lisse=60)
     o.ajouter("Metal", ACIER, *barre(courbe([(-.62, .74, -.15), (-.84, .79, -.12), (-.89, .80, 0), (-.84, .79, .12), (-.62, .74, .15)], 16), .013, 8))
     o.ajouter("Sombre", PLASTIQUE, *prisme([(-.76, .60), (-.92, .33, .02), (-.935, .335, .02), (-.80, .62)], -.075, .075))
-    P, I = boite((0, 0, 0), (.006, .17, .15), .002)
+    P, I = boite((0, 0, 0), (.006, .17, .16), .002)
     b = -.52
-    o.ajouter("Clair", (.62, .62, .60), np.stack([P[:, 0] * np.cos(b) - P[:, 1] * np.sin(b) - .895, P[:, 0] * np.sin(b) + P[:, 1] * np.cos(b) + .43, P[:, 2]], 1), I)
+
+    def placer(P):
+        P = np.asarray(P, "f8")
+        return np.stack([P[:, 0] * np.cos(b) - P[:, 1] * np.sin(b) - .895, P[:, 0] * np.sin(b) + P[:, 1] * np.cos(b) + .43, P[:, 2]], 1)
+    o.ajouter("Clair", (.45, .45, .44), placer(P), I)
+    immatriculer(o, placer, -1, .005, .16, .15, ((0, .47), (.47, 1)))
     # moteur oscillant, échappement à droite, amortisseur, béquille
     o.ajouter("Sombre", PLASTIQUE, *prisme([(-.10, .22, .04), (-.10, .36, .05), (-.40, .38, .06), (-.68, .31, .06), (-.68, .18, .06), (-.40, .15, .05)], -.16, -.075, biseau=.012))
     o.ajouter("Metal", ACIER, *prisme([(-.06, .22, .03), (-.06, .38, .03), (-.34, .38, .03), (-.34, .20, .03)], -.08, .09, biseau=.012))
@@ -2051,21 +2317,32 @@ def lampadaire(o, tetes=1):
 
 
 def lanterne_double(o):
-    """Mât de fonte noire à deux lanternes vitrées, comme sur les photos libres du boulevard Pomare."""
-    noir = (.020, .021, .023)
-    o.ajouter("Metal", noir, *tour([(.19, 0), (.19, .05), (.15, .09), (.13, .42), (.155, .47), (.10, .56), (.062, .75), (.055, 1.1), (.075, 1.13), (.055, 1.17), (.042, 3.75), (.065, 3.79), (.04, 3.84),
-                                    (.034, 4.45), (.05, 4.5), (.022, 4.56), (.004, 4.72)], 20))
-    for s in (1, -1):
-        C = courbe([(0, 3.62, 0), (s * .16, 3.60, 0), (s * .33, 3.72, 0), (s * .44, 3.90, 0), (s * .45, 4.05, 0)], 16)
-        o.ajouter("Metal", noir, *barre(C, .017, 8))
-        o.ajouter("Metal", noir, *barre([(s * .02, 4.0, 0), (s * .40, 3.90, 0)], .010, 6))
-        x, bas, haut = s * .45, 4.09, 4.46
-        o.ajouter("Metal", noir, *tour([(.03, bas - .06), (.095, bas - .02), (.095, bas)], 6, "y", (x, 0, 0)), lisse=20)
-        o.ajouter("Lampe", (1., .56, .17), *tour([(.080, bas - .004), (.145, haut + .004)], 6, "y", (x, 0, 0)), lisse=20)
+    """Mât blanc à pied évasé et deux grandes lanternes, comme sur les vues de rue du boulevard Pomare. Hauteur : mâts isolés vus par le laser."""
+    blanc = (.62, .62, .58)
+    o.ajouter("Clair", blanc, *tour([(.36, 0), (.36, .10), (.31, .14), (.30, .30), (.24, .42), (.20, .75), (.155, 1.25), (.19, 1.30), (.19, 1.36), (.13, 1.42), (.10, 1.75), (.12, 1.79), (.085, 1.86),
+                                     (.065, 6.55), (.10, 6.60), (.10, 6.66), (.06, 6.74), (.05, 7.55), (.075, 7.62), (.03, 7.72), (.005, 8.0)], 20))
+    for s, h in ((1, .35), (-1, 0)):                                      # l'une un peu plus haut que l'autre
+        C = courbe([(0, 6.35 + h * .4, 0), (s * .22, 6.30 + h, 0), (s * .48, 6.42 + h, 0), (s * .60, 6.66 + h, 0), (s * .61, 6.86 + h, 0)], 16)
+        o.ajouter("Clair", blanc, *barre(C, .028, 8))
+        o.ajouter("Clair", blanc, *barre([(s * .04, 7.05 + h * .5, 0), (s * .52, 6.72 + h, 0)], .016, 6))
+        x, bas, haut = s * .61, 6.95 + h, 7.62 + h
+        o.ajouter("Clair", blanc, *tour([(.05, bas - .10), (.17, bas - .03), (.17, bas)], 6, "y", (x, 0, 0)), lisse=20)
+        o.ajouter("Lampe", (1., .56, .17), *tour([(.145, bas - .004), (.255, haut + .004)], 6, "y", (x, 0, 0)), lisse=20)
         for k in np.arange(6) * np.pi / 3:
             c, d = np.cos(k), np.sin(k)
-            o.ajouter("Metal", noir, *barre([(x + .086 * c, bas - .01, .086 * d), (x + .152 * c, haut + .01, .152 * d)], .009, 5))
-        o.ajouter("Metal", noir, *tour([(.175, haut), (.175, haut + .02), (.075, haut + .13), (.04, haut + .15), (.045, haut + .18), (.012, haut + .21), (.004, haut + .25)], 6, "y", (x, 0, 0)), lisse=20)
+            o.ajouter("Clair", blanc, *barre([(x + .155 * c, bas - .01, .155 * d), (x + .27 * c, haut + .01, .27 * d)], .016, 5))
+        o.ajouter("Clair", blanc, *tour([(.31, haut), (.31, haut + .035), (.14, haut + .23), (.075, haut + .27), (.08, haut + .32), (.02, haut + .38), (.006, haut + .46)], 6, "y", (x, 0, 0)), lisse=20)
+
+
+def barriere_croix(o):
+    """Barrière blanche à croix de Saint-André, 1,9 m : bord de trottoir du boulevard Pomare, d'après les vues de rue."""
+    blanc = (.58, .55, .52)
+    for x in (-.95, .95):
+        o.ajouter("Clair", blanc, *boite((x, .53, 0), (.09, 1.06, .09), .012))
+    for y in (.24, .96):
+        o.ajouter("Clair", blanc, *boite((0, y, 0), (1.84, .07, .055), .008))
+    for s in (1, -1):
+        o.ajouter("Clair", blanc, *barre([(-.90, .60 - s * .33, s * .012), (.90, .60 + s * .33, s * .012)], .026, 6))
 
 
 def isolateur(o, x, y, z):
@@ -2219,7 +2496,7 @@ def poteau_de_panneau(o, haut):
 
 
 def plaque(o, points, x, couleur, epais=.0025, mat="Clair"):
-    o.ajouter(mat, couleur, *prisme([(z, y) for z, y in points], x, x + epais, "x"))
+    o.ajouter(mat, couleur, *prisme(points, x, x + epais, "x"))
 
 
 def panneau_stop(o):
@@ -2251,18 +2528,40 @@ def panneau_sens_interdit(o):
 
 
 def panneau_pietons(o):
-    """Carré bleu à triangle blanc du passage piéton ; le personnage n'est pas dessiné."""
+    """Carré bleu du passage piéton (type C20a) : triangle blanc, passant noir en marche, bandes au sol. Silhouette dessinée pour le projet."""
     y = 2.32
     poteau_de_panneau(o, 2.62)
     c = .30
-    plaque(o, [(-c, y - c), (c, y - c), (c, y + c), (-c, y + c)], .034, ACIER, .016, "Metal")
-    plaque(o, [(-c + .01, y - c + .01), (c - .01, y - c + .01), (c - .01, y + c - .01), (-c + .01, y + c - .01)], .050, (.012, .070, .30))
-    plaque(o, [(-.225, y - .185), (.225, y - .185), (0, y + .205)], .0525, BLANC)
+
+    def carre(q, r):
+        return [(-q, y - q, r), (q, y - q, r), (q, y + q, r), (-q, y + q, r)]
+    plaque(o, carre(c, .03), .034, ACIER, .016, "Metal")
+    plaque(o, carre(c - .002, .028), .050, BLANC, .002)
+    plaque(o, carre(c - .014, .020), .052, (.010, .065, .30), .002)
+    plaque(o, [(-.255, y - .200, .012), (.255, y - .200, .012), (0, y + .235, .012)], .054, BLANC, .002)
+
+    def encre(*q):                                     # repère du dessin : u vers la droite vue de face, v vers le haut, en cm depuis le centre
+        plaque(o, [(-1.18 * p[0] / 100, y + p[1] / 100, *[k / 100 for k in p[2:]]) for p in q], .056, NOIR_P, .002)
+    a = np.linspace(0, 2 * np.pi, 19)[:-1]
+    encre(*zip(-.7 + 2.05 * np.cos(a), 9.7 + 2.45 * np.sin(a)))                                                         # tête
+    encre((-2.6, 7.0, .8), (1.0, 7.1, .9), (1.9, 1.2, .6), (1.9, -2.6, .5), (-1.5, -2.6, .5), (-1.9, 1.2, .6))         # buste penché vers la marche
+    encre((-1.7, 6.9, .5), (-3.2, 5.9, .5), (-6.4, 1.4, .5), (-5.0, .3, .5), (-1.4, 3.6, .4))                          # bras avant
+    encre((.6, 6.9, .5), (2.7, 5.7, .5), (5.6, 1.8, .5), (4.3, .6, .5), (1.2, 3.3, .4))                                # bras arrière
+    encre((-1.5, -2.2, .4), (1.0, -2.2, .4), (-2.6, -8.0, .4), (-4.8, -14.6, .3), (-7.6, -14.6, .3), (-7.4, -13.4, .3), (-6.4, -13.2, .2), (-4.7, -7.6, .4))   # jambe avant
+    encre((-.8, -2.2, .4), (1.9, -2.2, .4), (4.0, -7.4, .4), (7.6, -12.6, .3), (7.2, -14.4, .3), (5.9, -14.0, .3), (2.0, -8.0, .4))                          # jambe arrière
+    for k in range(6):                                 # bandes du passage, en perspective
+        u = -17.5 + 6.2 * k
+        encre((u, -18.6), (u + 3.2, -18.6), ((u + 3.2) * .86, -16.0), (u * .86, -16.0))
 
 
 def borne(o):
     o.ajouter("Metal", (.045, .048, .052), *tour([(.085, 0), (.085, .025), (.060, .035), (.057, .70), (.066, .715), (.066, .745), (.057, .76), (.057, .84), (.052, .87), (.030, .895), (.008, .90)], 28))
     o.ajouter("Clair", BLANC, *tour([(.0585, .60), (.0600, .605), (.0600, .675), (.0585, .68)], 28))
+
+
+def potelet_jaune(o):
+    o.ajouter("Clair", (.42, .215, .012), *tour([(.042, 0), (.042, .86), (.036, .885), (.012, .895)], 24))
+    o.ajouter("Metal", (.045, .048, .052), *tour([(.0425, .70), (.0432, .702), (.0432, .77), (.0425, .772)], 24))
 
 
 def cabane_roulotte(o):
@@ -2536,7 +2835,8 @@ def teintes(*t):
 
 
 BLANCHE, GRISE, ARGENT, NOIRE, ROUGE, BLEUE = (.78, .78, .76), (.13, .135, .14), (.42, .43, .44), (.012, .012, .014), (.33, .012, .010), (.018, .060, .19)
-AUTOS = teintes((.38, BLANCHE), (.20, ARGENT), (.16, GRISE), (.12, NOIRE), (.06, ROUGE), (.05, BLEUE), (.03, (.20, .16, .10)))
+# Parts comptées à l'œil sur 181 véhicules des vues de rue libres de 2019 et 2025 (Panoramax, refs/index.csv) : un ordre de grandeur, pas une statistique du parc
+AUTOS = teintes((.38, BLANCHE), (.21, ARGENT), (.15, GRISE), (.09, NOIRE), (.08, BLEUE), (.05, (.20, .16, .10)), (.04, ROUGE))
 COQUES = teintes((.85, BLANCHE), (.10, (.018, .030, .070)), (.05, GRISE))
 VIVES = teintes((.35, (.02, .16, .36)), (.25, BLANCHE), (.15, (.45, .30, .02)), (.15, (.03, .22, .12)), (.10, ROUGE))
 BOITES = teintes((.25, (.045, .11, .24)), (.25, (.26, .055, .025)), (.15, (.30, .31, .31)), (.10, (.055, .15, .085)), (.10, (.38, .17, .03)), (.10, BLANCHE), (.05, NOIRE))
@@ -2566,7 +2866,8 @@ OBJETS = {
     "chariot": ("port", chariot, (), (None, 5.4, 6.1), teintes((.5, (.50, .28, .015)), (.5, (.42, .03, .012)))),
     "lampadaire": ("rue", lampadaire, (), (None, 8., None), []),
     "lampadaire_double": ("rue", lampadaire, (2,), (None, 8., None), []),
-    "lanterne_double": ("rue", lanterne_double, (), (None, 4.72, None), []),
+    "lanterne_double": ("rue", lanterne_double, (), (None, 8.43, None), []),
+    "barriere_croix": ("rue", barriere_croix, (), (1.99, 1.06, .09), []),
     "panneau_stop": ("rue", panneau_stop, (), (None, None, .80), []),
     "panneau_sens_interdit": ("rue", panneau_sens_interdit, (), (None, None, .65), []),
     "panneau_pietons": ("rue", panneau_pietons, (), (None, None, .60), []),
@@ -2578,6 +2879,7 @@ OBJETS = {
     "feu_tricolore": ("rue", feu_tricolore, (), (None, 3.33, None), []),
     "panneau": ("rue", panneau, (), (None, 2.65, .65), []),
     "borne": ("rue", borne, (), (.17, .9, .17), []),
+    "potelet_jaune": ("rue", potelet_jaune, (), (.087, .895, .087), []),
     "cabane_roulotte": ("rue", cabane_roulotte, (), (None, 3., None), VIVES),
     "parasol": ("rue", parasol, (), (2.8, 2.5, 2.8), teintes((.3, (.55, .50, .40)), (.25, BLANCHE), (.2, (.45, .05, .02)), (.25, (.02, .16, .30)))),
     "reservoir_eau": ("rue", reservoir_eau, (), (1.45, 1.6, 1.45), teintes((.45, (.03, .10, .05)), (.35, NOIRE), (.20, (.42, .36, .25)))),
@@ -2587,17 +2889,22 @@ OBJETS = {
     "balise_babord": ("balise", balise, ("cylindre", (ROUGE_B, ROUGE_B, ROUGE_B, FEU), "cylindre"), (None, None, 1.9), []),
     "balise_tribord": ("balise", balise, ("cone", (VERT_B, VERT_B, VERT_B, (.02, .85, .20)), "cone"), (None, None, 1.9), []),
     "bouee_cardinale": ("balise", balise, ("cones", (JAUNE_B, JAUNE_B, NOIR_B, PHARE), "cardinale"), (None, None, 1.9), []),
+    "suv_petit": ("vehicule", voiture, ("suv_petit",), (4.2, 1.60, 1.80), AUTOS),                 # toujours à la fin : les rangs comptent
+    "pickup_recent": ("vehicule", voiture, ("pickup_recent",), (5.35, 1.84, 1.92), AUTOS),
+    "fourgonnette": ("vehicule", voiture, ("fourgonnette",), (4.4, 1.83, 1.83), AUTOS),
 }
 
 
 def produire():
     SORTIE.mkdir(parents=True, exist_ok=True)
+    images()
     fiches = {"borne": fabriquer("borne")}             # le premier compile les noyaux, les autres les relisent
     with ProcessPoolExecutor(6) as ex:
         lourds = sorted(OBJETS, key=lambda n: OBJETS[n][0] not in ("vehicule", "bateau"))
         fiches |= zip(lourds, ex.map(fabriquer, lourds))
     doc = {"unites": "mètres, Y vers le haut (glTF), avant vers +X ; dimensions_m dans l'ordre x (longueur), y (hauteur), z (largeur) ; origine au sol, ou à la flottaison pour bateaux et balises",
-           "couleurs_de_sommets": "RVB linéaire propre (multiplicateur de la teinte pour Peinture, lumière pour Lampe), A occultation (255 ouvert)",
+           "couleurs_de_sommets": "RVB linéaire propre (multiplicateur de la teinte pour Peinture, lumière pour Lampe), A occultation (255 ouvert). Véhicules : RVB de Peinture = "
+                                  "1 - (projections, coulures, rouille possible) ; plaque = Clair à B 255, R et V y donnent la position dans T_Plaques.png",
            "proportions": "objets courants, écrites de mémoire, non mesurées sur place", "objets": [fiches[n] for n in OBJETS]}
     (SORTIE / "objets.json").write_text(json.dumps(doc, indent=1, ensure_ascii=False), encoding="utf-8")
     for f in doc["objets"]:
@@ -2610,6 +2917,94 @@ def fabriquer(nom):
     o = Objet()
     fonction(o, *args)
     return finir(o, nom, {"famille": famille, "vise_m": vise, "teintes": couleurs, "licence": LICENCE})
+
+
+# ---------------------------------------------------------------- images des véhicules : salissures et plaques
+def bruit(n, rng, pente, etire=(1., 1.)):
+    """Bruit fractal raccordé sur ses bords, ramené à une répartition uniforme de 0 à 1."""
+    k = np.fft.fftfreq(n) * n
+    f = np.hypot(k[:, None] * etire[0], k[None] * etire[1])
+    f[0, 0] = 1e9
+    a = np.fft.ifft2(np.fft.fft2(rng.normal(size=(n, n))) * f ** -pente).real
+    r = np.empty(n * n)
+    r[np.argsort(a, axis=None)] = np.arange(n * n) / (n * n)
+    return r.reshape(n, n)
+
+
+def salissures(n=1024):
+    """Une image de 1,6 m de côté, raccordée : R poussière et gouttes de boue, V coulures vers le bas, B taches de rouille, A gouttes d'eau séchées."""
+    rng = np.random.default_rng(77)
+    q = np.arange(-9, 10)
+
+    def semer(a, nombre, dessin):
+        for _ in range(nombre):
+            i, j = rng.integers(0, n, 2)
+            np.maximum.at(a, ((i + q[:, None]) % n, (j + q[None]) % n), dessin())
+
+    eclat = np.zeros((n, n))
+    semer(eclat, 1500, lambda: np.clip(min(7., 1 + 1.9 * rng.exponential()) - np.hypot(q[:, None] * rng.uniform(.6, 1), q[None]), 0, 1) * rng.uniform(.4, 1))
+    amas = .85 * (.62 * bruit(n, rng, 1.35) + .38 * bruit(n, rng, .55)) + .35 * eclat
+    coul = np.zeros((n, n))
+    for _ in range(420):                               # une coulure serpente à peine, et s'épuise
+        i, j, long_, large = rng.integers(0, n), rng.uniform(0, n), int(rng.uniform(60, 520)), rng.uniform(.7, 3.2)
+        k = np.arange(long_)
+        c = j + np.cumsum(rng.normal(0, .10, long_))
+        force = rng.uniform(.25, 1) * (1 - k / long_) ** .7 * np.clip(k / 12, 0, 1)
+        cols = np.round(c).astype(int)[:, None] + q
+        np.maximum.at(coul, ((i + k)[:, None] % n, cols % n), force[:, None] * np.exp(-((cols - c[:, None]) / large) ** 2))
+    coul = .8 * coul + .30 * bruit(n, rng, 1.1, (9., 1.)) ** 2
+    rouille = .60 * bruit(n, rng, 1.7) + .28 * bruit(n, rng, .9) + .12 * bruit(n, rng, .3)
+    eau = .35 * bruit(n, rng, .8)
+
+    def anneau():
+        d, r = np.hypot(q[:, None], q[None]), rng.uniform(1.6, 6.5)
+        return (np.exp(-((d - r) / .8) ** 2) + .25 * (d < r)) * rng.uniform(.25, 1)
+    semer(eau, 2600, anneau)
+    return (np.clip(np.stack([amas, coul, rouille, eau], -1), 0, 1) * 255).round().astype("u1")
+
+
+# Traits de faux caractères, dans une case de 4 x 6 : l'allure d'un caractère de loin, mais ni un chiffre ni une lettre
+FAUX = [[(0, 0, 4, 0), (4, 0, 4, 2), (4, 2, 1, 3), (1, 3, 1, 6), (3, 5, 4, 6)], [(0, 1, 0, 6), (0, 1, 3, 1), (4, 2, 4, 5), (1, 4, 4, 4), (2, 5, 2, 6)],
+        [(0, 0, 4, 0), (0, 0, 1, 3), (1, 3, 4, 3), (0, 6, 4, 6), (2, 3, 0, 6)], [(4, 0, 4, 4), (0, 0, 0, 3), (0, 3, 4, 2), (0, 6, 4, 5), (2, 3, 2, 5)],
+        [(0, 0, 4, 0), (4, 0, 1, 3), (0, 3, 4, 4), (4, 4, 4, 6), (0, 4, 0, 6)], [(0, 0, 0, 6), (0, 6, 4, 6), (2, 1, 4, 1), (4, 1, 4, 4), (2, 3, 4, 4)],
+        [(1, 0, 4, 0), (0, 1, 0, 4), (0, 4, 4, 4), (3, 2, 3, 6), (0, 6, 2, 6)], [(0, 0, 4, 1), (4, 1, 4, 3), (0, 3, 4, 3), (0, 3, 0, 6), (3, 4, 3, 6)]]
+
+
+def immatriculations(e=4):
+    """Trente-deux plaques fictives de 256 x 64 : six faux caractères, un vide, un septième, comme la suite de chiffres et la lettre d'une plaque
+    polynésienne (format écrit de mémoire). Trop flou pour être lu. Clair : encre, liseré et vis."""
+    rng = np.random.default_rng(987)
+    encre, bord = Image.new("L", (256 * e, 2048 * e)), Image.new("L", (256 * e, 2048 * e))
+    d, b = ImageDraw.Draw(encre), ImageDraw.Draw(bord)
+    for k in range(32):
+        x0, y0 = 0, k * 64 * e
+        for i in (0, 1, 2, 3, 4, 5, 6.75):
+            for a, c, f, g in FAUX[rng.integers(0, len(FAUX))]:
+                p = [(x0 + (18 + 27.5 * i + u / 4 * 17.5) * e, y0 + (13 + w / 6 * 38) * e) for u, w in ((a, c), (f, g))]
+                d.line(p, fill=255, width=int(5.4 * e))
+                for u, w in p:
+                    d.ellipse([u - 2.7 * e, w - 2.7 * e, u + 2.7 * e, w + 2.7 * e], fill=255)
+        b.rectangle([x0 + 2 * e, y0 + 2 * e, x0 + 254 * e, y0 + 62 * e], outline=90, width=int(1.6 * e))
+        for u in (40, 216):
+            b.ellipse([x0 + (u - 3) * e, y0 + 4 * e, x0 + (u + 3) * e, y0 + 10 * e], fill=110)
+    encre = np.asarray(encre.filter(ImageFilter.GaussianBlur(4.6 * e)).resize((256, 2048), Image.BOX), "f4") * 1.5
+    return np.clip(np.maximum(encre, np.asarray(bord.resize((256, 2048), Image.BOX), "f4")), 0, 255).round().astype("u1")
+
+
+def images():
+    for nom, a in (("T_Salissures", salissures()), ("T_Plaques", immatriculations())):
+        f = SORTIE / f"{nom}.png"
+        essai = f.with_suffix(".tmp")
+        Image.fromarray(a).convert("RGBA" if a.ndim > 2 else "RGB").save(essai, "png")
+        deposer(essai, f)
+
+
+def deposer(essai, f):
+    """Remplace f par le fichier d'essai, sauf s'ils sont identiques : une date qui bouge ferait tout réimporter dans Unreal."""
+    if f.exists() and f.read_bytes() == essai.read_bytes():
+        essai.unlink()
+    else:
+        essai.replace(f)
 
 
 # ---------------------------------------------------------------- finition : occultation, écriture
@@ -2734,6 +3129,8 @@ def finir(o, nom, fiche):
         n = 0
         for p, nn, i, c in o.m[mat]:
             p, nn, i, c = affiner(p, nn, i, np.array(c), maxi)
+            if mat == "Peinture" and o.usure:
+                c = 1 - np.clip(o.usure(p, nn), 0, 1)
             P.append(p); N.append(nn); I.append(i + n); C.append(c)
             n += len(p)
         parties.append([mat, *map(np.concatenate, (P, N, I, C))])
@@ -2743,7 +3140,8 @@ def finir(o, nom, fiche):
     A = [voisinage(p[1], p[2], a) for p, a in zip(parties, np.split(A, np.cumsum([len(p[1]) for p in parties])[:-1]))]
     sortie = [{"nom": mat, "sommets": P, "triangles": I, "normales": N, "rugosite": RUGOSITE[mat], "couleur": PLEIN,
                "couleurs": np.round(np.c_[np.clip(C, 0, 1), a] * 255).astype("u1")} for (mat, P, N, I, C), a in zip(parties, A)]
-    ecrire_glb(SORTIE / f"{nom}.glb", sortie)
+    ecrire_glb(SORTIE / f"{nom}.tmp", sortie)
+    deposer(SORTIE / f"{nom}.tmp", SORTIE / f"{nom}.glb")
     b = np.concatenate([p["sommets"] for p in sortie])
     return fiche | {"nom": nom, "fichier": f"{nom}.glb", "dimensions_m": np.round(np.ptp(b, axis=0), 3).tolist(),
                     "triangles": int(sum(len(p["triangles"]) for p in sortie)), "matieres": [p["nom"] for p in sortie]}
@@ -2842,6 +3240,7 @@ def image(nom, largeur, hauteur, azimut=.62, site=.24, teinte=None, passant=True
     """L'objet vu de trois quarts : soleil, ombre portée, ciel, reflets. À côté, une silhouette de 1,75 m."""
     famille, teintes_ = OBJETS[nom][0], OBJETS[nom][4]
     teinte = np.array(teinte or (teintes_[0]["couleur"] if teintes_ else PLEIN))
+    auto = famille == "vehicule"
     T = np.concatenate([A[I] for I, A in lire(nom)])
     mini, maxi = T[..., :3].reshape(-1, 3).min(0), T[..., :3].reshape(-1, 3).max(0)
     c = np.array([np.cos(azimut) * np.cos(site), np.sin(site), np.sin(azimut) * np.cos(site)])     # vers l'observateur
@@ -2895,7 +3294,9 @@ def image(nom, largeur, hauteur, azimut=.62, site=.24, teinte=None, passant=True
 
     N, vue = unite(G[..., 3:6]), -unite(D)
     col, A, mat = G[..., 6:9], G[..., 9:10], np.round(G[..., 10]).astype(int)
-    col = np.where((mat == 0)[..., None], col * teinte, col)
+    sale = (1 - col[..., :1]) * .5
+    col = np.where((auto & (mat == 4) & (col[..., 2] > .99))[..., None], .55, col)                    # plaques : l'image des caractères n'est pas lue ici
+    col = np.where((mat == 0)[..., None], teinte * (1 - sale) + np.array([.165, .135, .100]) * sale if auto else col * teinte, col)
     nl = np.maximum((N * SOLEIL).sum(-1, keepdims=True), 0)
     nv = np.clip((N * vue).sum(-1, keepdims=True), 0, 1)
     R = 2 * nv * N - vue

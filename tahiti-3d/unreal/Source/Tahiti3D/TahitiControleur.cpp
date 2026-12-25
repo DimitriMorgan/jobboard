@@ -96,6 +96,10 @@ void ATahitiControleur::PlayerTick(float Duree)
 	{
 		return;
 	}
+	if (ATahitiCiel* Astres = Ciel())
+	{
+		Astres->Elever((Oeil.Z - Altitude) / 100);
+	}
 	if (!bMarche && Oeil.Z < Altitude + GardeAuSol)
 	{
 		C->PlacerOeil(FVector(Oeil.X, Oeil.Y, Altitude + GardeAuSol));

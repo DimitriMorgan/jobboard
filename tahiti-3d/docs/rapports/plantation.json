@@ -1,39 +1,60 @@
 {
- "sous_bois": {
-  "mesures_au_laser": 51609,
-  "semes_hors_laser": 91587,
-  "part_des_trous_couverte_au_laser": 0.92
+ "branches_au_dessus_des_rues": {
+  "changes_d_espece": 4633,
+  "tailles": 1313,
+  "restent_bas": 25
  },
- "ecartes_port_et_mer": 36,
- "arbres": 67093,
+ "sous_bois": {
+  "mesures_au_laser": 25353,
+  "sous_etage_des_trouees_deduit": 1624,
+  "sous_les_couronnes": 201999,
+  "semes_hors_laser": 43905,
+  "part_des_trous_couverte_au_laser": {
+   "couvert_ouvert": 0.76,
+   "couvert_ferme": 0.94
+  }
+ },
+ "arbustes_des_terre_pleins": 1191,
+ "ecartes_port_et_mer": 327,
+ "otes_des_terrains_de_sport": {
+  "vus_au_laser": 27,
+  "semes": 0
+ },
+ "arbres": 66755,
  "par_modele": {
-  "manguier_a": 9629,
-  "manguier_b": 2604,
-  "manguier_c": 4092,
-  "uru_a": 5033,
-  "uru_b": 1045,
-  "badamier_a": 1404,
-  "badamier_b": 523,
-  "marumaru_a": 1109,
-  "marumaru_b": 676,
-  "flamboyant_fleuri": 527,
-  "flamboyant_vert": 3668,
-  "bananier_a": 2332,
-  "bananier_b": 2704,
-  "foret_a": 12574,
-  "foret_b": 4483,
-  "foret_c": 9404,
-  "haie_rouge": 29,
-  "haie_rose": 1478,
-  "haie_verte": 89,
+  "manguier_a": 6845,
+  "manguier_b": 1794,
+  "manguier_c": 3374,
+  "uru_a": 3917,
+  "uru_b": 939,
+  "badamier_a": 911,
+  "badamier_b": 430,
+  "marumaru_a": 1127,
+  "marumaru_b": 857,
+  "flamboyant_fleuri": 426,
+  "flamboyant_vert": 5100,
+  "bananier_a": 2049,
+  "bananier_b": 2165,
+  "foret_a": 13108,
+  "foret_b": 3134,
+  "foret_c": 3503,
+  "foret_d": 2537,
+  "foret_e": 3546,
+  "foret_f": 5773,
+  "haie_rouge": 22,
+  "haie_rose": 1469,
+  "haie_verte": 79,
   "fourre_a": 0,
   "fourre_b": 0,
   "fourre_c": 0,
-  "cocotier_8": 2068,
-  "cocotier_11": 1013,
-  "cocotier_14": 368,
-  "cocotier_18": 241
+  "fourre_d": 0,
+  "fourre_e": 0,
+  "fourre_f": 0,
+  "cocotier_8": 2002,
+  "cocotier_11": 1045,
+  "cocotier_14": 383,
+  "cocotier_18": 220
  },
- "sur_un_versant": 32872,
- "triangles_milliards": 7.8
+ "sur_un_versant": 32761,
+ "triangles_milliards": 18.79
 }

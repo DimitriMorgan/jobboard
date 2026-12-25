@@ -1,8 +1,8 @@
 {
  "lumiere_reflechie_rvb": {
   "rue": [
-   0.101,
-   0.085,
+   0.102,
+   0.086,
    0.077
   ],
   "toit_sombre": [
@@ -12,7 +12,7 @@
   ],
   "toit_ajout_si_brillant": [
    0.358,
-   0.332,
+   0.333,
    0.308
   ],
   "sol_ouvert": [
@@ -21,17 +21,17 @@
    0.037
   ],
   "arbre": [
-   0.038,
-   0.044,
-   0.028
+   0.037,
+   0.043,
+   0.027
   ]
  },
  "ecart_du_modele_rmse_rvb": [
-  0.0606,
+  0.0605,
   0.0573,
-  0.0554
+  0.0553
  ],
- "toits": 9203,
- "toits_couleur_surtout_mesuree": 4013,
+ "toits": 9244,
+ "toits_couleur_surtout_mesuree": 4018,
  "part_de_surface": 0.82
 }

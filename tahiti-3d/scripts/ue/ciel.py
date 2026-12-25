@@ -3,7 +3,7 @@ import math
 
 import unreal
 
-from .base import (DOSSIER, F1, F3, LARGE, MP, TRAVAIL_UE, cadre, dire, eal, enregistrer, hlsl, lire_texture, noeud, outils, refaire_matiere, relier, sortir,
+from .base import (DOSSIER, F1, F3, LARGE, MP, TEINTE_CIEL, TRAVAIL_UE, cadre, dire, eal, enregistrer, hlsl, lire_texture, noeud, outils, refaire_matiere, relier, sortir,
                    texture)
 from .base import mel
 
@@ -18,6 +18,8 @@ float2 Uv = (P.xy - Coin.xy) / Taille.xy;
 float2 Dehors = max(abs(Uv - 0.5) - 0.5, 0.0);
 float3 C = Carte.SampleLevel(CarteSampler, saturate(Uv), 0).rgb * saturate(1.0 - (Dehors.x + Dehors.y) * 8.0);
 float Groupe = Bruit.SampleLevel(BruitSampler, float3(K.xy / 31.0, 0.37), 0).r;             // champs de nuages et trouées
+// Le motif se répète tous les 5,2 km : sans cette torsion, un regard plein nord ou en diagonale enfilait une allée vide jusqu'à l'horizon, une fois sur trois
+K.xy += 6.0 * (Bruit.SampleLevel(BruitSampler, float3(K.xy / 94.0, 0.71), 3.0).rg - 0.5);
 float Couvert = lerp(0.05 + 0.30 * Groupe * Groupe, 0.38 + 0.28 * Groupe, C.r) * (1.0 - 0.8 * C.b);
 float Bas = lerp(0.03, 0.08, C.r);
 float T = max(N - Bas, 0.0) / lerp(0.12 + 0.34 * Groupe, 0.26 + 0.36 * Groupe, C.r);        // 0 à la base, 1 au sommet des plus gros
@@ -29,9 +31,10 @@ float Coeur = saturate((Forme + (Bosses - 0.5) * 0.30 - (1.0 - Couvert)) / max(C
 float Dome = pow(max(Coeur, 1e-4), 0.85) * 1.25 - pow(max(T, 1e-4), 1.6);
 Garde = saturate(Dome) * step(Bas - 0.012, N) * step(0.001, Coeur);
 if (Garde <= 0.0) { return 0.0; }
-float Rogne = (1.0 - Bruit.SampleLevel(BruitSampler, K / 1.5, 0).g) * 0.24 + (1.0 - Bruit.SampleLevel(BruitSampler, K / 0.62, 0).g) * 0.10;
+// Bruit lu un peu flou : plus fin que le pas du rayon, il piquetait les bords au lieu de les ciseler
+float Rogne = (1.0 - Bruit.SampleLevel(BruitSampler, K / 1.5, 0.8).g) * 0.24 + (1.0 - Bruit.SampleLevel(BruitSampler, K / 0.62, 1.8).g) * 0.08;
 float G = Dome - Rogne * saturate(0.25 + T);
-return saturate(G / 0.22) * smoothstep(Bas - 0.012, Bas + 0.02, N) * lerp(0.35, 1.0, saturate(G * 2.0)) * 0.026;     // par mètre, ordre de grandeur d'un cumulus
+return saturate(G / 0.36) * smoothstep(Bas - 0.012, Bas + 0.02, N) * lerp(0.35, 1.0, saturate(G * 2.0)) * 0.026;     // par mètre, ordre de grandeur d'un cumulus
 """
 
 
@@ -52,6 +55,7 @@ def volume(image, d):
     chemin = f"{d}/VT_Nuages"
     v = unreal.load_asset(chemin) if eal.does_asset_exist(chemin) else outils.create_asset("VT_Nuages", d, unreal.VolumeTexture, unreal.VolumeTextureFactory())
     for k, x in {"source2d_texture": image, "source2d_tile_size_x": 128, "source2d_tile_size_y": 128, "srgb": False, "never_stream": True,
+                 "mip_gen_settings": unreal.TextureMipGenSettings.TMGS_SIMPLE_AVERAGE,
                  "compression_settings": unreal.TextureCompressionSettings.TC_MASKS}.items():
         v.set_editor_property(k, x)
     enregistrer(v)
@@ -106,6 +110,8 @@ def faire(acteurs, pipe):
     l.set_mobility(unreal.ComponentMobility.MOVABLE)
     l.set_editor_property("real_time_capture", True)
     l.set_editor_property("intensity", 1.25)              # un appareil photo débouche un peu les ombres
+    # Chaussée à l'ombre, bleu sur rouge : 0,96 sur 23 vues de rue (0,79 à 1,09), 1,25 à 1,38 dans la maquette. Le ciel du moteur éclaire trop bleu.
+    l.set_editor_property("light_color", unreal.Color(r=TEINTE_CIEL[0], g=TEINTE_CIEL[1], b=TEINTE_CIEL[2], a=255))
 
     d = f"{DOSSIER}/Ciel"
     carte = texture(TRAVAIL_UE / "ciel" / "T_Nuages_Carte.png", d, "masques")
@@ -121,11 +127,13 @@ def faire(acteurs, pipe):
     p = ajouter(unreal.PostProcessVolume)
     p.set_editor_property("unbound", True)
     r = p.get_editor_property("settings")
-    # Un peu sous le réglage automatique : il éclaircit une ville entourée de forêt jusqu'à brûler les murs.
-    for k, v in {"auto_exposure_bias": -.2, "auto_exposure_min_brightness": 10.5, "auto_exposure_max_brightness": 15.5,
+    # Réglé sur les vues de rue de 2019 (45_facades.py comparer) : un appareil d'aujourd'hui débouche les ombres et retient les blancs, zone par zone.
+    for k, v in {"auto_exposure_bias": .15, "local_exposure_shadow_contrast_scale": .62, "local_exposure_highlight_contrast_scale": .80,
+                 "local_exposure_detail_strength": 1.0, "auto_exposure_min_brightness": 10.5, "auto_exposure_max_brightness": 15.5,
                  # Le rendu d'un appareil photo : contraste et couleurs un peu poussés. TahitiCiel.cpp règle la balance des blancs selon l'heure.
                  "color_saturation": unreal.Vector4(1, 1, 1, 1.13), "color_contrast": unreal.Vector4(1, 1, 1, 1.0), "white_temp": 6500.0,
-                 "color_gain": unreal.Vector4(1, 1, 1, 1)}.items():
+                 "color_gain": unreal.Vector4(1, 1, 1, 1),
+                 "color_gain_shadows": unreal.Vector4(1, 1, 1, 1), "color_saturation_shadows": unreal.Vector4(1, 1, 1, 1), "color_correction_shadows_max": .22}.items():       # réglé par TahitiCiel.cpp
         r.set_editor_property("override_" + k, True)
         r.set_editor_property(k, v)
     p.set_editor_property("settings", r)

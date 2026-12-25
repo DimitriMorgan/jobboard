@@ -13,6 +13,7 @@ eal = unreal.EditorAssetLibrary
 mel = unreal.MaterialEditingLibrary
 outils = unreal.AssetToolsHelpers.get_asset_tools()
 MP = unreal.MaterialProperty
+TEINTE_CIEL = 255, 247, 222         # lumière diffuse du ciel (sRGB) : voir ciel.py. La mer la retire de son reflet, voir mer.py
 F1, F2, F3, F4 = (getattr(unreal.CustomMaterialOutputType, f"CMOT_FLOAT{i}") for i in (1, 2, 3, 4))
 
 
@@ -191,7 +192,10 @@ LAMPES = """
 float2 Uv = (P.xy + N.xy * 150.0 - Coin.xy) / Taille.xy;
 float2 Bord = abs(Uv - 0.5);
 float L = Texture2DSampleLevel(Carte, CarteSampler, Uv, 0).r;
-return float3(1.0, 0.80, 0.58) * L * L * 32.0 / 3.14159 * Nuit * step(max(Bord.x, Bord.y), 0.5)
+// Lux au sol. L'œil lisse les écarts : une place très éclairée n'éblouit pas, et la lueur de la ville laisse deviner une rue sans lampe
+L = L * L * 32.0;
+L = 14.0 * L / (L + 10.0) + 0.35;
+return float3(1.0, 0.80, 0.58) * L / 3.14159 * Nuit * step(max(Bord.x, Bord.y), 0.5)
        * lerp(0.15, 1.0, pow(saturate(N.z * 0.5 + 0.5), 2.0));                                  // la lumière tombe d'en haut
 """
 

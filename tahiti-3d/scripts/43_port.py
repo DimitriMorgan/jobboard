@@ -15,6 +15,7 @@ from commun import CARRE, CARRE_X0, CARRE_Y0
 
 S = importlib.import_module("36_sol")
 PARC = (226270, 226650, 8059356, 8058926)               # terre-plein de Motu Uta : ouest, est, nord, sud
+TERRE_PLEINS = (226130, 226700, 8059420, 8058880)       # les quais autour, pour les mâts
 
 
 def conteneurs(h, bati):
@@ -71,10 +72,10 @@ def conteneurs(h, bati):
     return np.array(r), masque
 
 
-def engins(h):
-    """Grues mobiles et mâts d'éclairage du même parc : tout ce qui dépasse 13 m, long ou rond."""
-    j0, j1 = (int((e - CARRE_X0) / S.PAS) for e in PARC[:2])
-    i0, i1 = (int((CARRE_Y0 + CARRE - n) / S.PAS) for n in PARC[2:])
+def engins(h, zone):
+    """Grues mobiles et mâts d'éclairage : tout ce qui dépasse 13 m, long ou rond, dans cette zone."""
+    j0, j1 = (int((e - CARRE_X0) / S.PAS) for e in zone[:2])
+    i0, i1 = (int((CARRE_Y0 + CARRE - n) / S.PAS) for n in zone[2:])
     H = h[i0:i1, j0:j1]
     lab, _ = ndi.label(H > 13, np.ones((3, 3)))
     grues, mats = [], []
@@ -100,12 +101,14 @@ def engins(h):
     return np.array(grues).reshape(-1, 5), np.array(mats).reshape(-1, 5)
 
 
-def taches(h, z0, bati):
-    """Ce qui dépasse de l'eau, loin des quais et des bâtiments : centre, sens, longueur, largeur, hauteur max et médiane, remplissage."""
+def taches(h, z0, bati, ouvrir=0):
+    """ouvrir : mailles rognées puis rendues, pour détacher un bloc de la passerelle qui y mène.
+    Ce qui dépasse de l'eau, loin des quais et des bâtiments : centre, sens, longueur, largeur, hauteur max et médiane, remplissage, altitude du fond."""
     z = z0 + h
-    eau = z0 < -.4
+    eau = (z0 < -.4) & (S.dessiner([importlib.import_module("60_preparer_unreal").fosses().buffer(3)]) == 0)          # la trémie est sous le niveau de la mer, au sec
     m = eau & (z > .45) & (z < 45) & ~ndi.binary_dilation(bati, iterations=3)
     m = ndi.binary_closing(m, iterations=2) & ndi.binary_erosion(eau, iterations=2)
+    m = ndi.binary_opening(m, np.ones((3, 3)), iterations=ouvrir) if ouvrir else m
     lab, _ = ndi.label(m, np.ones((3, 3)))
     r = []
     for k, f in enumerate(ndi.find_objects(lab), 1):
@@ -121,28 +124,33 @@ def taches(h, z0, bati):
         if np.hypot(*a) < np.hypot(*b):
             a, b = b, a
         L, l = np.hypot(*a) + .5, np.hypot(*b) + .5
-        r.append((*c[:4].mean(0), np.arctan2(a[1], a[0]), L, l, float(z[i, j].max()), float(np.median(z[i, j])), len(i) * S.PAS ** 2 / (L * l)))
+        r.append((*c[:4].mean(0), np.arctan2(a[1], a[0]), L, l, float(z[i, j].max()), float(np.median(z[i, j])), len(i) * S.PAS ** 2 / (L * l), float(np.median(z0[i, j]))))
     return np.array(r)
 
 
 def navire(t):
-    """Une tache allongée et pleine. Longue et basse, c'est un ponton ou un chaland."""
-    L, l, haut, plein = t[:, 3], t[:, 4], t[:, 5], t[:, 7]
-    return (L > 3) & (L < 130) & (L / l > 1.8) & (L / l < 7) & (plein > .5) & ((L < 12) | (haut > 2.5))
+    """Une tache allongée et pleine. Longue et basse, c'est un ponton ou un chaland. Haute partout, c'est la cime d'un arbre du rivage ou une flèche de grue ;
+    un mât dans moins d'un mètre d'eau, un arbre aussi. Plate, en eau profonde : un ouvrage d'amarrage."""
+    L, l, haut, dessus, plein, fond = t[:, 3], t[:, 4], t[:, 5], t[:, 6], t[:, 7], t[:, 8]
+    return ~((haut > 7) & (fond > -1)) & ~((haut - dessus < .5) & (fond < -10) & (L < 12)) & (dessus < np.where(L < 12, 5, np.where(L < 40, 6, .3 * L))) & (L > 3) & (L < 130) & (L / l > 1.8) & (L / l < 7) & (plein > .5) & ((L < 12) | (haut > 2.5))
 
 
 def main():
     h, bati = np.nan_to_num(np.array(S.lire("hauteur"))), np.array(S.lire("bati")) > 0
     boites, masque = conteneurs(h, bati)
-    grues, mats = engins(h)
+    grues, _ = engins(h, PARC)
+    _, mats = engins(np.where(ndi.binary_dilation(bati, iterations=2), 0, h), TERRE_PLEINS)
     t = taches(h, S.relief(), bati)
     n = navire(t)
     pontons = S.couche("constructions_surfaciques", ["sous_categorie"])
     pontons = shapely.union_all(pontons[pontons.sous_categorie.fillna("").str.contains("PONTON|QUAI|JETEE|APPONTEMENT")].geometry.values)
-    libre = ~shapely.dwithin(shapely.points(t[:, :2]), pontons, 3.) if not pontons.is_empty else np.ones(len(t), bool)
-    ouvrages = t[~n & libre & (t[:, 7] > .5) & (t[:, 3] < 25) & (t[:, 6] > .7) & (t[:, 6] < 9)]
-    np.savez(S.SORTIE / "port.npz", boites=boites, masque=np.packbits(masque), grues=grues, mats=mats, navires=t[n][:, :7], ouvrages=ouvrages)
+    b = taches(h, S.relief(), bati, 3)
+    libre = ~shapely.dwithin(shapely.points(b[:, :2]), pontons, 3.) if not pontons.is_empty else np.ones(len(b), bool)
+    ouvrages = b[~navire(b) & libre & (b[:, 8] < -3) & (b[:, 7] > .5) & (b[:, 3] < 25) & (b[:, 6] > .7) & (b[:, 6] < 9)]
+    np.savez(S.SORTIE / "port.npz", boites=boites, masque=np.packbits(masque), grues=grues, mats=mats, navires=t[n][:, :7], ouvrages=ouvrages[:, :8])
     print(f"{len(boites)} piles, {int(boites[:, 4].sum())} conteneurs, {len(grues)} grues, {len(mats)} mâts, {n.sum()} bateaux, {len(ouvrages)} ouvrages en mer")
+    print("ouvrages :", ouvrages.round(1).tolist())
+    print("bateaux :", t[n][:, [0, 1, 3, 4, 5, 6, 8]].round(1).tolist())
     print("autres taches sur l'eau :", [[round(float(v), 1) for v in x] for x in t[~n] if x[3] * x[4] > 120])
 
 

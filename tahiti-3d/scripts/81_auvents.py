@@ -19,8 +19,8 @@ R = importlib.import_module("78_rues")
 B = importlib.import_module("33_batiments")
 LONG_MIN, PROFOND = 4.5, 2.4                    # m
 BETON = (150, 147, 138)
-BANDEAUX = [((168, 166, 158), 7), ((150, 147, 138), 5), ((9, 38, 92), 2), ((10, 60, 34), 1.5), ((110, 14, 10), 1.5), ((150, 96, 8), 1), ((22, 22, 24), 1), ((14, 84, 104), 1)]
-TOILES = [(8, 42, 104), (8, 62, 40), (104, 16, 12), (150, 140, 118), (160, 100, 14)]
+BANDEAUX = [((168, 166, 158), 7), ((150, 147, 138), 5), ((6, 20, 48), 2), ((7, 30, 18), 1.5), ((62, 9, 7), 1.5), ((92, 56, 8), 1), ((14, 14, 15), 1), ((12, 40, 48), 1)]
+TOILES = [(7, 22, 52), (8, 30, 21), (60, 11, 9), (120, 112, 95), (96, 60, 12)]
 
 
 def dalle(tas, a, b, n, bas, haut, large, avant, couleur, dessous):
@@ -44,13 +44,13 @@ def dalle(tas, a, b, n, bas, haut, large, avant, couleur, dessous):
 def main():
     rng = np.random.default_rng(81)
     g = gpd.read_file(PRODUITS / "batiments.gpkg")
-    g["zone"] = B.zoner(g).fillna("")
+    g["zone"] = B.zoner(g)
     rue = shapely.from_wkb((R.S.SORTIE / "chaussee.wkb").read_bytes())
     shapely.prepare(rue)
     arbre = shapely.STRtree(g.geometry.values)
     sol, tas, bilan = Sol(), R.Tas("auvents"), {"immeubles": 0, "auvents": 0, "toiles": 0, "metres": 0.}
     poids = np.array([p for _, p in BANDEAUX], "f8")
-    for x in g[g.zone.str.startswith("UA") & (g.facade == "immeuble") & (g.surface_m2 > 80)].itertuples():
+    for x in g[(g.zone == "centre") & (g.facade == "immeuble") & (g.surface_m2 > 80)].itertuples():
         if rng.uniform() > .72:
             continue
         toile, porte = rng.uniform() < .22, False

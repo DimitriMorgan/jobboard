@@ -70,7 +70,7 @@ dialog::backdrop{background:#06202a8c}
 const $=i=>document.getElementById(i), sombre=c=>new THREE.Color(c);
 const PROV={lidar_2015:['#12907f','Toit mesuré au laser (2015)'],contour_bdcarto:['#efa31b','Gouttière mesurée sur photo aérienne, toit plat supposé'],estimee:['#d3246c','Hauteur supposée : 3 m par étage, rien de mesuré'],osm_hauteur:['#5b57c9','Hauteur saisie dans OpenStreetMap']};
 const CODE=['lidar_2015','contour_bdcarto','estimee','osm_hauteur'];
-const SOL=[null,['#d8d3c6','Sol mesuré au laser (2015)'],['#c4ad78','Sol déduit entre points laser'],['#9db58d','Relief de 2013, corrigé'],['#86a9bd','Fond marin, carte côtière'],['#6685a0','Fond marin, carte du large'],['#b7a7cb','Moorea, relief satellite']];
+const SOL=[null,['#d8d3c6','Sol mesuré au laser (2015)'],['#c4ad78','Sol déduit entre points laser'],['#9db58d','Relief de 2013, corrigé'],['#86a9bd','Fond marin, carte côtière'],['#6685a0','Fond marin, carte du large'],['#b7a7cb','Moorea, relief satellite'],['#d9a0a0','Axe de route relevé sur photo aérienne']];
 const VUES=[['Front de mer',226750,8059500,260,227450,8058750,0],['Centre-ville',227080,8059130,95,227480,8058980,5],['Papeete et les montagnes',225650,8061300,900,229500,8055500,500],['Le port',227300,8060900,330,227900,8059700,0],['Vallée de la Fautaua',227700,8059700,420,231500,8055200,600],['Vers Moorea',229300,8057500,700,214000,8059500,150],['Toute l’île',212000,8071000,16000,234000,8051000,0]];
 const n1=v=>v.toLocaleString('fr-FR',{minimumFractionDigits:1,maximumFractionDigits:1});
 let S,rendu,scene,cam,ctl,sol,loin,bati=[],table=[],case_=new Map,grille,marche=false,sale=true,lacet=0,tangage=0,choisi=null,vers=null;

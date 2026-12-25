@@ -18,7 +18,10 @@ Toutes sont téléchargées par les scripts, avec URL, date et empreinte dans `d
 | MNT Moorea LiDAR 2015 (Pays) | 2015 | Moorea, littoral | 1 m | CC BY | Phase 3 | ✅ |
 | [BD carto, bâtiments « EDI Bati »](https://services.arcgis.com/L4H4rU26VyhEF588/ArcGIS/rest/services/BD_carto_Polyn%C3%A9sie_Fran%C3%A7aise/FeatureServer/17) | édition 2020, photos de 2017 | Polynésie : 142 353 | voir [audit](audit.md) | CC BY | Contours et Z de gouttière ; nom et usage au clic (1 068 bâtiments) | ✅ |
 | BD carto, 28 autres couches | 2020 | Tahiti et Moorea | dessinées sur photo aérienne | CC BY | Routes et leurs bords, murs, clôtures, piscines, quais, arbres, rivières, points cotés, antennes | ✅ |
+| [Mode d'occupation du sol, DCA](https://www.arcgis.com/home/item.html?id=ab68e8034ea241ab8827a4353470e103) | 2018 | îles de la Société | dessiné à l'œil sur photo aérienne | Licence Ouverte 2.0, « DCA, 2018 » | Quartiers (centre, industrie et port, équipements) : type de façade, pavés, place de l'herbe | ✅ |
+| [Zonage des plans d'aménagement (PGA)](https://www.arcgis.com/home/item.html?id=407d84365eb34516b419fc28a1ae7cb1) | en vigueur | 17 communes | – | **aucune licence affichée** | Retiré le 24/12/2026, remplacé par la ligne précédente. Il choisissait les types de façade et les pavés dans le .exe de la phase 1 et le premier de la phase 2 | ❌ |
 | [OpenStreetMap, via Overture](https://docs.overturemaps.org/) | 16/12/2026 | Tahiti et Moorea | variable | **ODbL** : base séparée obligatoire | 85 bâtiments récents, passages piétons, lampadaires, noms. Commerces écartés : 43 % à moins de 15 m du bon endroit | ✅ |
+| [OpenStreetMap, via Overpass](https://overpass-api.de/) | 25/12/2026 | Le carré détaillé | variable | **ODbL** : base séparée obligatoire | Place et activité de 569 commerces et services, pour les enseignes. Ni nom ni marque repris. Saisies de 2009 à 2026 : un commerce a pu changer | ✅ |
 | [MNT côtier SHOM](https://www.data.gouv.fr/datasets/mnt-topo-bathymetrique-cotier-de-tahiti) | nov. 2020 (notice) | tour de Tahiti, jusqu'à −120 m | 20 m ; **fonds à corriger de −1,02 m** | Licence Ouverte 2.0 | Fond marin hors LiDAR | ✅ |
 | [MNT de façade SHOM](https://www.data.gouv.fr/datasets/mnt-bathymetrique-de-facade-de-tahiti-et-moorea) | 2020 (notice) | large de Tahiti et Moorea | 100 m | Licence Ouverte 2.0 | Couleur du large | ✅ |
 | [Carte topographique 1/25 000](https://www.data.gouv.fr/datasets/cartes-topographiques-de-tahiti) | 2016 | Tahiti | – | CC BY | Contrôle visuel, toponymes | ✅ |
@@ -26,8 +29,8 @@ Toutes sont téléchargées par les scripts, avec URL, date et empreinte dans `d
 | [Copernicus DEM GLO-30](https://copernicus-dem-30m.s3.amazonaws.com/) | 2011-2015 | intérieur de Moorea, 80 km² | 30 m, arbres compris ; abaissé de 9 m | libre, mention « © DLR, © Airbus, fourni par l'Union européenne et l'ESA » | Silhouette de Moorea à l'horizon | ✅ |
 | [Sentinel-2 L2A](https://registry.opendata.aws/sentinel-2-l2a-cogs/) | 20/07/2025, sans nuage | Tahiti et Moorea | 10 m | libre, mention « Copernicus Sentinel data 2025 » | Teinte et clarté réelles de l'île et du lagon, texture du sol dans le .exe | ✅ |
 | [Orthophoto drone « rue Hamuta val »](https://map.openaerialmap.org/) | 28/08/2023 | 280 × 310 m, limite est du pilote | 2,5 cm | CC BY 4.0, Raimana A | Étalon de couleur des toits et sols | ✅ |
-| [Panoramax](https://api.panoramax.xyz/) | 10/2019 et 01/2025 | 22 172 photos, 933 dans le pilote | 360° en 5 760 × 2 880, cap connu | CC BY-SA 4.0 | Façades, lampadaires, végétation du front de mer | ✅ 554 images |
-| [Wikimedia Commons](https://commons.wikimedia.org/wiki/Category:Papeete) | 2002 à 2026, quelques-unes d'avant 1950 | 189 photos indexées | variable | par fichier, lue une à une | Repères ; 107 utilisables en texture | 🔎 index fait, images à télécharger depuis le PC |
+| [Panoramax](https://api.panoramax.xyz/) | 10/2019 et 01/2025 | 22 172 photos, 933 dans le pilote | 360° en 5 760 × 2 880, cap connu | CC BY-SA 4.0 | Référence regardée à l'œil : façades, lampadaires, terre-pleins, temple de Paofai, gare maritime. Aucun pixel dans la maquette. Vues de « motocultrice » (13/10/2019) et « MakwaWes » (12/01/2025) | ✅ 930 images |
+| [Wikimedia Commons](https://commons.wikimedia.org/wiki/Category:Papeete) | 2002 à 2026, quelques-unes d'avant 1950 | 189 photos indexées | variable | par fichier, lue une à une | Repères ; 107 utilisables en texture. Regardées à l'œil pour les monuments (`80`, `86`) : Assemblée (Apf 2012 et Remi Jouan 2009, CC BY-SA 3.0 ; veromortillet 2007, CC BY 2.5), Présidence (Vilallonga, CC BY-SA 3.0 ; Saga70 2018, CC BY-SA 4.0), Poste (Jérémie Silvestro 2016, CC BY-SA 4.0) | 🔎 index fait ; 23 photos dans `data/brut/monuments`, avec leur manifeste |
 | [Grille de géoïde GGPF10 (IGN)](https://cdn.proj.org/fr_ign_ggpf10-Tahiti.tif) | 2010 | Tahiti | environ 5 cm | ouverte | GPS des photos vers NGPF | ✅ |
 | [Règlement d'urbanisme de Papeete, 2003](https://www.service-public.pf/sau/wp-content/uploads/sites/26/2021/03/JOPF-2003-10-NS-219-268.pdf) | 24/11/2003, **en révision** | commune de Papeete | – | texte officiel | Galeries de 3 m, façades de 16,50 m au plus, toits à 45° (section 5) | ✅ |
 
@@ -56,7 +59,7 @@ Messages prêts dans [`mails.md`](mails.md).
 
 | Source | Licence | Usage |
 |---|---|---|
-| [Poly Haven](https://polyhaven.com/license) | CC0 | Goudron, béton, herbe, terre, sable, tôle, enduit, roche ✅ 9 matières, utilisées en phase 2 (`38_matieres.py`) |
+| [Poly Haven](https://polyhaven.com/license) | CC0 | Goudron, béton, herbe, terre, sable, tôle, enduit, roche, écorce ✅ 10 matières, utilisées en phase 2 (`38_matieres.py`) |
 | [ambientCG](https://docs.ambientcg.com/license/) | CC0 | En réserve |
 | Modèles du projet : arbres, véhicules, bateaux, mobilier | au projet | Fabriqués par `75_arbres_tahiti.py` et `77_objets.py`, sans modèle ni image de tiers ✅ |
 | [roofer](https://github.com/3DBAG/roofer) | GPLv3, hors ligne seulement | Reconstruction des toits depuis le LiDAR ✅ utilisé en phase 1, version 1.1.0-beta.2 |
@@ -78,12 +81,19 @@ Zone UA, le centre-ville. Il décrit ce qui est **permis**, pas ce qui existe : 
 |---|---|
 | Semis « MNT » du SHOM à 1 et 5 m | Surfaces lissées. Les semis de points sont meilleurs |
 | KartaView | Certificat de sécurité invalide : connexion refusée par prudence |
-| Overpass, Geofabrik | Inaccessibles d'ici ; Overture fournit les mêmes données |
+| Geofabrik | Inaccessible d'ici ; Overture et Overpass fournissent les mêmes données |
 | IGN BD ORTHO | Ne couvre pas la Polynésie 📄 |
 | Bing, Esri, Mapbox | Copie hors ligne interdite 📄 |
 | Google Open Buildings, Microsoft, GlobalBuildingAtlas | Moins précis que la BD carto, ou couverture non confirmée 📄 |
 | SRTM | Mailles de 30 m. Comparé à Copernicus sur Moorea : équivalent (écart type robuste de 7 m entre les deux) ✅ |
 | Gaussian splatting pour les repères | Lourd, mal éclairé, non mesurable. Le maillage reste préférable 📄 |
+
+## 6 bis. Références lues, sans rien en copier
+
+| Référence | Sert à |
+|---|---|
+| National Tropical Botanical Garden (ntbg.org), NParks Flora & Fauna Web, Flora of North America, Australian Tropical Rainforest Plants, USDA Forest Service, Little et Skolmen 1989, Morton 1987, Ragone 2006, UICN GISD, Wikipedia | Longueur, largeur et forme des feuilles de chaque espèce. Le détail est en commentaire dans `scripts/75_arbres_tahiti.py` |
+| Vues Panoramax de 2019 et 2025 (CC BY-SA 4.0) | Part des couleurs de voitures (181 comptées à l'œil), allure des plaques, étages et couleurs de 97 façades |
 
 ## 7. Google : à quoi il servirait, et comment
 

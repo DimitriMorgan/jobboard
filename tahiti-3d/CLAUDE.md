@@ -38,4 +38,9 @@ Pièges déjà rencontrés (détails dans `docs/audit.md`) :
 - Laser et végétation : un feuillage renvoie plus d'échos qu'un sol nu. Ne pas filtrer sur la densité d'échos, on ne garderait que des arbres.
 - Tracé des quais de la BD carto : jusqu'à 4 m à côté de la marche vue par le laser. `78_rues.py` recale le mur sur la marche.
 - Couleurs Sentinel-2 : bandes étroites, le vert y est plus vert que sur une photo. Corrigé dans les matières, pas dans les données.
+- Unreal, import partiel : quand des tuiles ont changé, mettre `terrain` et `bati` dans les étapes. Compter une minute par tuile de terrain.
+- Ordre des scripts : `31` avec `reprises`, `33` avant `32`, `84` après `70`, `78` avant `79`. `tout.py` le respecte.
+- Nanite efface les câbles fins et les brins isolés : les laisser hors Nanite ou couper la préservation de forme.
+- Matière d'un maillage instancié : « Local » est le repère du paquet, « Instance » celui de l'objet.
+- Windows refuse d'écrire un `.npy` ouvert ailleurs en `mmap` : un seul script de calcul à la fois.
 - Rangs de `objets.json` : après tout ajout de modèle dans `77_objets.py`, relancer `79_mobilier.py` puis l'étape `habillage`.

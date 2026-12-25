@@ -4,10 +4,11 @@ import json
 import unreal
 from commun import RAPPORTS
 
-from .base import (DOSSIER, F1, F3, F4, LARGE, MP, PILOTE, TRAVAIL_UE, cadre, eal, enregistrer, hlsl, importer, lire_texture, noeud, poser, refaire_matiere,
+from .base import (DOSSIER, F1, F3, F4, LARGE, MP, PILOTE, TEINTE_CIEL, TRAVAIL_UE, cadre, eal, enregistrer, hlsl, importer, lire_texture, noeud, poser, refaire_matiere,
                    relier, sortir, terminer, texture)
 
 F2 = unreal.CustomMaterialOutputType.CMOT_FLOAT2
+MANQUE = [1 / ((c / 255 + .055) / 1.055) ** 2.4 - 1 for c in TEINTE_CIEL]          # part du ciel que sa teinte a retirée du reflet
 VENT = 0.030            # pente quadratique moyenne d'un vent de 5 m/s (Cox et Munk, 1954) : 0,003 + 0,00512 U
 
 # Une couche de vagues : côté de l'image (cm), vitesse (cm/s), cap (degrés depuis l'est, vers le sud), pente quadratique moyenne
@@ -77,6 +78,13 @@ Absorption = Ext - Diffusion;
 return normalize(float3(-S * (1.0 - Provenance), 1.0));
 """
 
+# Reflet du ciel sur une eau ridée (Karis, 2014)
+REFLET = """
+float2 R = Rugosite * float2(-1.0, -0.0275) + float2(1.0, 0.0425), Q = Rugosite * float2(-0.572, 0.022) + float2(1.04, -0.04);
+float A = min(R.x * R.x, exp2(-9.28 * saturate(dot(N, V)))) * R.x + R.y;
+return Ciel * (0.0204 * (Q.x - 1.04 * A) + 1.04 * A + Q.y) * (1.0 - Blanc) * float3(MANQUE);
+"""
+
 
 def matiere(b, mpc, cartes, vagues):
     import math
@@ -117,6 +125,14 @@ def matiere(b, mpc, cartes, vagues):
     sortir(k, "Rugosite", MP.MP_ROUGHNESS)
     sortir(k, "Blanc", MP.MP_OPACITY)
     sortir(noeud(m, unreal.MaterialExpressionConstant3Vector, 0, 0, constant=unreal.LinearColor(.80, .82, .82, 0)), "", MP.MP_BASE_COLOR)
+    # La lumière diffuse du ciel est réchauffée comme sur les photos. Son reflet ne doit pas l'être : un nuage paraîtrait brun sur l'eau.
+    vue = (noeud(m, unreal.MaterialExpressionCameraVectorWS, -400, 800), "")
+    vers = hlsl(m, "return reflect(-V, N);", {"V": vue, "N": (k, "return")}, x=-200, y=800, nom="Reflet")
+    ciel = noeud(m, unreal.MaterialExpressionSkyLightEnvMapSample, 0, 800)
+    relier(vers, "", ciel, "Direction")
+    relier(k, "Rugosite", ciel, "Roughness")
+    sortir(hlsl(m, REFLET.replace("MANQUE", rvb(MANQUE)), {"Ciel": (ciel, ""), "V": vue, "N": (k, "return"), "Rugosite": (k, "Rugosite"), "Blanc": (k, "Blanc")},
+                x=200, y=800, nom="Teinte du reflet"), "", MP.MP_EMISSIVE_COLOR)
     sortir(noeud(m, unreal.MaterialExpressionConstant, 0, 150, r=.255), "", MP.MP_SPECULAR)         # indice de l'eau : 1,33
     # En dernier : Unreal refuse la sortie d'eau tant qu'elle n'a pas ses entrées
     m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_SINGLE_LAYER_WATER)
@@ -134,9 +150,12 @@ def faire(acteurs, pipe):
               "Ecume": texture(t / "T_Ecume.png", d, "masques")}
     b = json.loads((RAPPORTS / "lagon.json").read_text(encoding="utf-8"))
     m = matiere(b, unreal.load_asset(f"{DOSSIER}/MPC_Tahiti"), cartes, vagues)
-    if not eal.does_asset_exist(f"{DOSSIER}/SM_Mer"):
-        importer(TRAVAIL_UE / "SM_Mer.glb", DOSSIER, pipe)
-    s = unreal.load_asset(f"{DOSSIER}/SM_Mer")
+    f, chemin = TRAVAIL_UE / "SM_Mer.glb", f"{DOSSIER}/SM_Mer"
+    marque = f"{f.stat().st_size} {f.stat().st_mtime_ns}"
+    if not eal.does_asset_exist(chemin) or eal.get_metadata_tag(unreal.load_asset(chemin), "Source") != marque:
+        importer(f, DOSSIER, pipe)
+        eal.set_metadata_tag(unreal.load_asset(chemin), "Source", marque)
+    s = unreal.load_asset(chemin)
     s.set_material(0, m)
     enregistrer(s)
     a = poser(acteurs, s, "Mer", unreal.Vector(), "etape_mer")

@@ -4,10 +4,14 @@
   et au relief d'origine (erreur totale, simplification du maillage comprise : 3 cm, voir docs/precision.md).
 - Clic : un rayon au milieu de chaque toit doit retrouver le bon bâtiment.
 - Marche : 40 départs, jusqu'à 12 s de course tout droit ; ni chute sous le terrain, ni arrêt sans obstacle.
-Usage : python scripts/62_controle_unreal.py <Tahiti3D.exe | projet> [--essai | --images | --vues[=nom,nom]]
+Usage : python scripts/62_controle_unreal.py <Tahiti3D.exe | projet> [--essai | --images | --vues[=nom,nom] | --carres=c_l,c_l] [--profil] [--long]
   --essai  : seulement le km² du test de terrain
   --images : mesure les images par seconde et photographie chaque vue, au lieu de contrôler la géométrie
   --vues   : photographie les vues de docs/vues.json (toutes, ou celles nommées), et les réunit dans une planche
+  --carres : boucle de fidélité du brief. Par carré de 512 m (colonne depuis l'ouest, ligne depuis le sud, de 0 à 7) : du ciel,
+             à mi-hauteur, et deux fois au niveau de la rue
+  --profil : enregistre en plus, sur le projet, le temps de chaque passe (unreal/Saved/Profiling/CSV) ; les 20 premières images sont faussées
+  --long   : mesure la fluidité pendant 8 s par vue au lieu de 2
 Sorties : docs/rapports/controle_unreal.json ou images_seconde.json ; images dans data/produits/unreal/
 """
 import json
@@ -104,23 +108,65 @@ def images(cible):
     (SORTIE / "mesure.json").unlink(missing_ok=True)
     lancer(cible, "Mesure", 600)
     r = lire("mesure.json") | {"cible": "projet" if cible == "projet" else "exe"}
-    (RAPPORTS / "images_seconde.json").write_text(json.dumps(r, indent=1, ensure_ascii=False), encoding="utf-8")
     dire_vues(r)
+    for v in r["vues"]:
+        v.pop("serie_ms", None)
+    (RAPPORTS / "images_seconde.json").write_text(json.dumps(r, indent=1, ensure_ascii=False), encoding="utf-8")
+
+
+def a_coups(v):
+    """Images deux fois plus longues que la normale : combien, et à quel intervalle elles reviennent."""
+    s = np.array(v.get("serie_ms", []))
+    if not len(s):
+        return ""
+    k = np.flatnonzero(s > 1.7 * np.median(s))
+    e = np.diff(np.cumsum(s)[k]) if len(k) > 2 else []
+    return f"  à-coups {len(k)} sur {len(s)}, le pire {s.max():.0f} ms" + (f", tous les {np.median(e):.0f} ms" if len(e) else "")
+
+
+def carres(noms):
+    """Quatre vues par carré de 512 m. Dans la rue : sur l'axe des plus grandes voies, à 120 m au moins l'une de l'autre."""
+    from importlib import import_module
+    troncons = list(import_module("78_rues").troncons())
+    rang = {"PRIMAIRE": 0, "SECONDAIRE": 1, "TERTIAIRE": 2, "RESIDENTIEL": 3}
+    with rasterio.open(PRODUITS / "relief_pilote.tif") as s:
+        z, T = s.read(1), ~s.transform
+
+    def sol(e, n):
+        c, l = T * (e, n)
+        return max(0., float(z[int(l), int(c)]))
+    r = []
+    for nom in noms:
+        i, j = map(int, nom.split("_"))
+        x0, y0 = CARRE_X0 + 512 * i, CARRE_Y0 + 512 * j
+        c = (x0 + 256, y0 + 256)
+        h = sol(*c)
+        r += [{"nom": f"{nom} ciel", "oeil": [c[0] - 60, c[1] - 330, h + 330], "cible": [*c, h]},
+              {"nom": f"{nom} mi-hauteur", "oeil": [c[0] - 200, c[1] - 200, sol(c[0] - 200, c[1] - 200) + 55], "cible": [c[0] + 40, c[1] + 40, h]}]
+        rues = sorted((t for t in troncons if t[0] in rang), key=lambda t: (rang[t[0]], -len(t[1])))
+        pris = []
+        for t in rues:
+            for k in range(20, len(t[1]) - 90, 40):
+                p = t[1][k]
+                if x0 + 30 < p[0] < x0 + 482 and y0 + 30 < p[1] < y0 + 482 and len(pris) < 2 and all(np.hypot(*(p - q)) > 120 for q in pris):
+                    pris.append(p)
+                    v = t[1][k + 80]
+                    r.append({"nom": f"{nom} rue {len(pris)}", "oeil": [*map(float, p), 1.7], "cible": [*map(float, v), 2.5], "au_sol": True})
+    return r
 
 
 def dire_vues(r):
     print(f"{r['largeur']} x {r['hauteur']}, {r['carte']}")
     for v in r["vues"]:
-        print(f"{v['vue']:26} {v['ips_moyen']:6.1f} ips  99 % sous {v['ms_p99']:5.1f} ms  carte graphique {v['gpu_ms']:5.1f} ms")
+        print(f"{v['vue']:26} {v['ips_moyen']:6.1f} ips  99 % sous {v['ms_p99']:5.1f} ms  carte graphique {v['gpu_ms']:5.1f} ms{a_coups(v)}")
 
 
-def vues(cible, noms):
-    dossier = SORTIE / "vues"
+def vues(cible, noms, liste=None, dossier=SORTIE / "vues"):
     dossier.mkdir(exist_ok=True)
-    liste = [v for v in json.loads((RACINE / "docs" / "vues.json").read_text(encoding="utf-8")) if not noms or v["nom"] in noms]
+    liste = liste or [v for v in json.loads((RACINE / "docs" / "vues.json").read_text(encoding="utf-8")) if not noms or v["nom"] in noms]
     (dossier / "vues.json").write_text(json.dumps(liste, ensure_ascii=False), encoding="utf-8")
     (dossier / "mesure.json").unlink(missing_ok=True)
-    lancer(cible, "Mesure", 600, f"-Vues={(dossier / 'vues.json').as_posix()}", dossier=dossier)
+    lancer(cible, "Mesure", 600, f"-Vues={(dossier / 'vues.json').as_posix()}", *(["-Profil", "-csvGpuStats"] if "--profil" in sys.argv else []), *(["-Long"] if "--long" in sys.argv else []), dossier=dossier)
     dire_vues(lire("mesure.json", dossier))
     for n in range(0, len(liste), 2):                     # deux images par planche : lisibles d'un coup d'oeil
         p = Image.new("RGB", (1280, 720 * len(liste[n:n + 2])))
@@ -135,7 +181,11 @@ if __name__ == "__main__":
     if not a:
         sys.exit(__doc__)
     v = next((x for x in sys.argv if x.startswith("--vues")), None)
-    if v:
+    c = next((x for x in sys.argv if x.startswith("--carres=")), None)
+    if c:
+        noms = c.partition("=")[2].split(",")
+        vues(a[0], None, carres(noms), SORTIE / "carres")
+    elif v:
         vues(a[0], [n for n in v.partition("=")[2].split(",") if n])
     elif "--images" in sys.argv:
         images(a[0])

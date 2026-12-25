@@ -1,4 +1,4 @@
-"""Matières de détail Poly Haven (CC0), vues de près : goudron, béton, herbe, terre, sable, tôle, enduit, forêt.
+"""Matières de détail Poly Haven (CC0), vues de près : goudron, béton, herbe, terre, sable, tôle, enduit, forêt, écorce.
 
 Chaque matière donne deux textures de 2048² dans data/produits/unreal/matieres :
 - T_<nom>_D.png : rouge, vert, bleu = couleur divisée par sa moyenne (0,5 = moyenne), alpha = rugosité.
@@ -18,7 +18,8 @@ from scipy import ndimage as ndi
 from commun import BRUT, PRODUITS
 
 MATIERES = {"Goudron": "asphalt_04", "Beton": "concrete_pavement", "Herbe": "leafy_grass", "Terre": "brown_mud_03", "Sable": "coast_sand_01",
-            "Tole": "corrugated_iron_02", "Enduit": "white_plaster_02", "Foret": "forrest_ground_01", "Roche": "aerial_rocks_02"}
+            "Tole": "corrugated_iron_02", "Enduit": "white_plaster_02", "Foret": "forrest_ground_01", "Roche": "aerial_rocks_02",
+            "Ecorce": "bark_willow_02"}
 CARTES = {"Diffuse": "D", "Rough": "R", "nor_dx": "N"}
 TAILLE = "2k"
 SORTIE = PRODUITS / "unreal" / "matieres"

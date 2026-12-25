@@ -44,6 +44,143 @@ restent à passer un par un. Le .exe n'a tourné que sur ce PC.
   remplacé en 2024 (275 CM, texte non lu). À demander : message 1 de `mails.md`.
 - La couche du WMTS Te Fenua s'intitule « Images satellites » : elle reste exclue.
 
+**Boucle par carrés, premier passage : le centre-ville (24/12/2026).** Quatre photos par carré de 512 m (`62_controle_unreal.py --carres=3_3,…`), les
+plus gros défauts, corrections, nouvelles photos.
+
+| Défaut vu | Correction |
+|---|---|
+| Parcs et cours noirs | La photo satellite mélange herbe et béton sur 10 m : on rend à chacun sa couleur, lue sur la photo (`37`) |
+| Trottoirs boueux | Pavés rouges ou gris du centre, comme sur les photos (`70`, `ue/sol.py`) |
+| Terre-pleins nus | 127 bandes plantées (`76`, `78`) |
+| Troncs coupés net, fruits fluo, feuilles à facettes | Modèles d'arbres refaits (`75`), nervures et écorce (`ue/vegetation.py`) |
+| Auvents turquoise, liseré blanc le long des rues, bordures finissant en bloc coupé | Couleurs sobres (`81`), liseré effacé de près, bouts abaissés (`78`) |
+| Peu de lignes blanches, ni potelets ni câbles | Traits discontinus, potelets jaunes, lignes aériennes (`78`, `79`) |
+| Mairie et Vaima quelconques | Modelés sur les points laser et des photos libres (`80`) |
+| Toits nus | Climatiseurs et édicules relevés au laser (`82`) |
+| **35 immeubles à la mauvaise hauteur, de 3 à 18 m** | Erreur de la phase 1, trouvée en comparant toits et laser. Règle corrigée (`33`), voir [`precision.md`](precision.md) |
+
+**Second passage : comparaison avec les vraies rues (24/12/2026).** 930 vues de rue libres (Panoramax, CC BY-SA 4.0), prises à 1 à 3 m près : on place la
+caméra de la maquette au même endroit, et `45_facades.py comparer` met les deux images côte à côte. Aucun pixel n'entre dans la maquette.
+
+| Défaut vu | Correction |
+|---|---|
+| Façades tirées au sort sur le boulevard Pomare et l'avenue du Prince Hinoi | 54 immeubles : étages, type de façade et couleurs lus sur les photos (`45`, `33`, `ue/bati.py`) |
+| Deux étages géants au Fare Tony au lieu de six | Étages comptés mur par mur, pas immeuble par immeuble (`33`) |
+| Temple de Paofai quelconque | Modelé sur les points laser et les photos (`80`) |
+| Lanternes noires de 4,7 m | Blanches, 8,4 m, au milieu des terre-pleins (`77`, `79`) |
+| Pelouses et massifs sur les terre-pleins du boulevard | Terre nue et haute bordure de béton ; herbe sèche ailleurs (`70`, `76`, `78`) |
+| Trémie du boulevard sans murs ni tunnel | Murs, muret central et bouches, posés sur le relief laser (`80`) |
+| Trottoirs sans barrières | 325 barrières blanches croisées (`77`, `79`) |
+| Rues qui plongent dans la rivière sous chaque pont : le relief ne garde que le sol | 18 tabliers, viaduc de l'ouest compris, à l'altitude vue par le laser ; lignes blanches lues au laser, bordures, voitures et lampadaires s'y posent (`84`, `maillage.py`) |
+| Passerelle du boulevard absente | Treillis blanc, escalier et rampe, à leur place au laser (`84`) |
+| Feux, bancs et bornes connus d'OpenStreetMap, absents | 125 objets, dans un fichier séparé (`83`) |
+| Voitures en travers ou à contresens | En pleine chaussée, elles suivent l'axe et le sens de circulation (`79`) |
+| Manguiers dont les feuilles touchent la chaussée | Au bord des rues, espèces au tronc dégagé, pied ramené hors de la chaussée (`76`) |
+| Ombres deux à trois fois trop sombres | Ombres débouchées zone par zone, comme un appareil photo ; réglées sur les photos (`ue/ciel.py`) |
+| Blancs jaunes l'après-midi, façades trop vives | Balance des blancs selon la hauteur du soleil, un quart de la saturation lue sur les photos retiré (`TahitiCiel.cpp`, `ue/bati.py`) |
+| Troncs lisses, branches en tuyaux, feuilles en losange | Écorce photographiée (Poly Haven, CC0), branches qui prolongent la mère, feuilles arrondies (`38`, `75`) |
+| Troncs de cocotiers plantés dans la chaussée ou contre un mur | Le laser donne la couronne : le pied se place à côté, du côté libre (`76`) |
+| Pignon aveugle percé de fenêtres | Un mur peut avoir sa propre fiche ; un seul lu pour l'instant (`45`, `33`) |
+| Lampadaires sur le trottoir de l'avenue du Prince Hinoi | Mâts à deux crosses au milieu des terre-pleins (`79`) |
+| Photos et maquette décalées de quelques degrés | Appareil photo mesuré sur la passerelle, confirmé par la place du soleil sur 319 photos (`45`) |
+
+**Troisième passage : tous les carrés (24/12/2026).** 51 carrés de 512 m sur 64, quatre vues chacun. Les treize autres sont en mer ou presque, sauf un, la montagne au sud (6_0), vu plus tard.
+
+| Défaut vu | Correction |
+|---|---|
+| Rues des hauteurs penchées en travers comme le versant | Hors du laser, la chaussée prend l'altitude relevée par la BD carto et reste à plat (`30`), mesuré dans [`precision.md`](precision.md) |
+| Grandes toiles noires au-dessus des arbres | Les câbles, réduits de loin en triangles géants par Nanite : ils en sont sortis (`ue/habillage.py`) |
+| Trémie du boulevard inondée, un bateau dedans | Mer percée là où la terre passe dessous (`60`, `70`, `79`) |
+| Route qui retombe dans l'eau à l'embouchure de la Papeava | Cinq ponts oubliés, trouvés en croisant rues, rivières et relief (`84`) |
+| Voitures à plat dans les rues en pente, ou perchées sur un talus | Couchées sur la pente ; écartées si le sol est trop raide pour une voiture garée (`79`, `TahitiHabillage.cpp`) |
+| Voitures qui se touchent, lampadaire à travers un pick-up, poteaux au ras de la chaussée | Gabarit vrai des modèles, mâts décalés (`79`) |
+| Cuves du port avec des fenêtres et un toit chiffonné | 44 cuves et 16 réservoirs : tôle ou béton, sans ouverture ; 34 toits refaits en cône ou en dôme sur les points laser (`33`) |
+| Façades au hasard hors du centre | 40 immeubles de plus lus sur les photos, 94 en tout, et 8 pignons (`45`) |
+| Gare maritime, Assemblée, Présidence et Poste quelconques | Modelées sur les points laser et des photos libres (`86`) |
+| Talus rocheux flous et étirés | Roche plaquée par le côté, à l'échelle de 7 m (`ue/sol.py`) |
+| Troncs dressés sur un sol nu dans la forêt, feuilles de buisson de 40 cm | Sous-bois sous les couronnes, feuilles deux fois plus petites et plus nombreuses (`76`, `75`) |
+| Récifs lisses comme de la pâte | Taches de corail plus petites que les pixels du satellite (`ue/sol.py`) |
+| Pontons en dalles blanches nues | Lisse de bois, joints, pieux (`78`) |
+
+**Quatrième passage : relecture de tous les carrés, à plusieurs (24/12/2026).** Des agents ont relu les images, d'autres ont corrigé les bâtiments, le sol et la forêt.
+
+| Défaut vu | Correction |
+|---|---|
+| Bosses et creux de plus de 25 cm au milieu des rues | Le laser y gardait une voiture ou manquait de points : relief lissé dans l'axe des chaussées (`30`). Sur 634 km sondés, 295 bosses et 359 creux deviennent 132 et 173 ; les autres sont des ponts, des murs ou des talus |
+| Toits percés par le terrain, fausses tours, pans dressés en lame | Le SHOM avait classé des toits entiers dans le sol, et roofer posait des pans sur des arbres : 1 214 toits repris sur le nuage brut (`31`, `33`). RMSE au contour relevé : 1,19 → 1,03 m |
+| Un ferry de 80 m et deux voiliers sur un pont | Le laser y voyait le pont : rien ne flotte plus sur une chaussée ou un tablier (`79`) |
+| Voitures l'une dans l'autre, ou à travers une clôture | Gabarit vrai de chaque modèle, contre les clôtures et contre les voisines (`79`) |
+| Voiture à cheval sur le mur de la trémie ou sur une marche | Le sol doit être plan sous toute son emprise (`79`) |
+| Vitres de voiture noires comme du plastique | Fausse profondeur : sièges, tableau de bord, volant, ciel vu au travers (`ue/habillage.py`) |
+| Grand couloir vide au nord dans les nuages | Le motif se répétait en rangs : il est déformé à grande échelle (`ue/ciel.py`) |
+| Mer violacée sous un ciel clair | Le reflet du ciel gardait la teinte donnée à la lumière du ciel : compensée (`ue/mer.py`) |
+| Lignes blanches doublées, coins de rue en crochet | Un trait déduit s'efface près d'un trait mesuré ; coins arrondis à 4,5 m (`78`) |
+| Ponts qui s'arrêtent avant la rive, bord bleuté | Tablier prolongé jusqu'à la vraie largeur de la rue, goudron dessous (`84`) |
+| Quais percés de petites flaques de terrain et de brins d'herbe | La dalle passe au-dessus du relief, rien n'y pousse (`78`, `85`) |
+| Pelouses en aplat | Vrais brins autour de la caméra, là où le sol est déjà de l'herbe (`85`, `TahitiHerbe.cpp`) |
+| Forêt pâle et trouée vue du ciel, troncs dégagés dans la pente, fleurs en pentagone | Exposition plancher en vol, couronnes à l'aire mesurée, sous-étage, pieds ancrés, vrais hibiscus (`75`, `76`, `ue/vegetation.py`, `TahitiCiel.cpp`) |
+| Feuilles jaune orangé à contre-jour | La lumière qui traverse une feuille prenait deux fois trop de rouge (`ue/vegetation.py`) |
+| Lames d'herbe de cinq centimètres de large au bord des routes en pente | Les brins cachés se repliaient dans le mauvais repère : chaque sommet connaît maintenant la place exacte de son pied (`85`, `ue/herbe.py`) |
+| Taches noires au pied des talus | La forme simplifiée du terrain, qui sert à la lumière indirecte, s'écarte de 1 m du vrai sol : les rayons partent 1 m plus haut (`DefaultEngine.ini`) |
+| Grandes ombres anguleuses sans rien pour les faire | Calculées avant l'arrivée du relief fin, elles restaient figées : elles sont refaites dès qu'il est là (`DefaultEngine.ini`) |
+| Eau en travers d'une chaussée | Le lit passe sous une dalle : l'eau n'est dessinée que là où le relief descend jusqu'à elle (`70`) |
+| Rochers blancs à facettes | Blocs érodés, à la clarté du basalte, lichen et mousse (`78`) |
+| Rues sous les arbres trop pâles | L'œil s'habitue à l'ombre, mais plus au point de brûler le trottoir au soleil (`TahitiCiel.cpp`). Les vues réglées sur les photos de 2019 ne bougent pas |
+| Types de façade tirés d'un zonage sans licence affichée | Remplacé par la carte « mode d'occupation du sol », Licence Ouverte 2.0 (`36`, [`sources.md`](sources.md)) |
+
+**Cinquième passage : seconde relecture de tous les carrés (24/12/2026, soir).** 177 vues neuves, relues par trois agents.
+
+| Défaut vu | Correction |
+|---|---|
+| Ombres bleu marine sur le goudron, soleil haut | Bleu sur rouge jusqu'à 1,7 contre 0,8 à 1,1 sur les photos. Balance reprise dans les tons sombres, au sol seulement : 0,9 à 1,2 (`TahitiCiel.cpp`) |
+| Portes et rideaux de fer en l'air dans la pente | Le pied de chaque mur est lu sur le relief : le rez-de-chaussée est le premier niveau hors de terre, une porte ne s'ouvre qu'au niveau du sol (`33`, `ue/bati.py`) |
+| Véhicules à cheval sur la bordure ou couchés dans un talus | Décalés de 1,8 m au plus : 3 200 le sont, 1 075 restent à cheval faute de place. Dévers de plus de 7° : écartés (`79`) |
+| 184 voitures dans des broussailles | Rien hors des rues là où la BD carto voit de la végétation (`79`) |
+| Blocs de béton dans la trémie, dalle sur un pont, cimes d'arbres prises pour des bateaux | Un ouvrage se cherche en eau profonde, un bateau a une hauteur de bateau (`43`). 34 bateaux au lieu de 68 |
+| Îlots de terre dans la rade | Pieds de ducs-d'albe restés dans le relief : 1 200 nœuds rendus au fond marin (`30`) |
+| Rochers sur un pont, tiret plié, cocotier à la place d'un mât, tronc sur la bordure | Écartés (`78`, `76`) |
+| Bordures et murs de soutènement en dents de scie, murets en vague sous un grillage droit | Pas de bordure au pied d'une paroi, crêtes lissées, murs en paliers (`78`) |
+| Quais qui serpentent | Redressés à 50 cm près (`78`) |
+| Terrain qui perce un tablier de pont | Le tablier passe 3 cm au-dessus, en pente douce (`84`) |
+| Talus de sable contre les murs de la trémie | Chaussée à plat d'un mur à l'autre (`80`, `32`) |
+| Talus flous ou gris-blanc, marche nette entre roche et trottoir | Détail à toutes les distances, teinte sans gris, transitions suivant le grain (`70`, `ue/sol.py`) |
+| Bavures blanches sur la chaussée | Elles venaient de la photo et des échos bruts : de près, seuls les traits redessinés restent (`70`) |
+| Feuilles trop grandes et anguleuses, cocotiers en marches d'escalier au pied creux | Tailles tirées des flores, folioles, pied enterré avec ses racines (`75`) |
+| Voitures toutes neuves, à plaque vide | Plaques illisibles, poussière, rouille, phares à réflecteurs, trois modèles de plus, couleurs comptées sur les vues de rue (`77`, `ue/habillage.py`) |
+| Tourelles de toit dans les arbres | 277 toits rabattus là où le laser ne voit pas de surface (`31`) |
+| Branches à hauteur de pare-brise | 2,4 m libres au-dessus des chaussées : 24 plantes basses au lieu de 1 900 (`76`) |
+
+**Sixième passage : troisième relecture, sur le .exe (nuit du 24 au 25/12/2026).** 177 vues, trois relecteurs. Net progrès, mais des défauts nouveaux, nés des corrections.
+
+| Défaut vu | Correction |
+|---|---|
+| Trait gris à hauteur des yeux en travers des vitrines, il suit la caméra | Un signe perdu dans le calcul du retrait quand le regard est horizontal (`ue/bati.py`) |
+| Flamboyants tout verts vus du ciel | Leurs fleurs, ramenées à leur vraie taille, se fondaient au loin : la couronne garde ses bouquets rouges (`ue/vegetation.py`) |
+| Feuilles de flamboyant en triangles empilés | Sept ou neuf paires de pennes en fuseau (`75`) |
+| Ombres du .exe encore un peu bleues, contrairement à l'essai dans l'éditeur | Tons sombres désaturés d'un quart en plus de la balance (`TahitiCiel.cpp`) |
+| Image assombrie de moitié près d'un fourgon blanc | **Corrigé en partie** : exposition plafonnée (`TahitiCiel.cpp`), la rue y reste un peu sombre |
+| Bouts de marche clairs sur les murs en paliers | Tranche à la couleur du mur (`78`) |
+| Goudron qui monte sur le pied des talus | Aucune rue au-delà de 30° de pente (`ue/sol.py`) |
+| Fond de la trémie bosselé | Sous le niveau de la mer, la matière y dessinait des coraux (`ue/sol.py`) |
+| Clignotants en boule, camions et voitures penchés, cocotier dans la bordure, bosse à l'entrée d'un pont, trottoir cerné de noir | `77`, `79`, `76`, `32`, `ue/sol.py` |
+| Feuillage jusqu'au sol sur les trottoirs | La règle des 2,4 m s'étend à 1,5 m du bord de chaussée (`76`) |
+
+**Septième passage : du volume et des enseignes (25/12/2026).** Verdict de l'utilisateur sur le .exe : « de ce que j'ai vu ça a pas l'air très complet ni
+réaliste ». Arrêt des petites retouches. Les trois manques les plus visibles d'abord : façades plates, ville trop propre, rien qui vive.
+
+| Manque | Réponse |
+|---|---|
+| Façades : des boîtes avec des fenêtres dessinées | Avancées de toit, gouttières, balcons, nez de dalle, appuis, grilles, climatiseurs, posés sur les murs mesurés sans les bouger (`87`) |
+| Appuis et balcons au mauvais endroit | Le tirage au sort des fenêtres passe en nombres entiers : la carte graphique et Python trouvent le même (`ue/bati.py`, `87`) |
+| Une porte sur chaque mur de maison | Un mur sur deux environ |
+| Commerces muets | Un mot (« PHARMACIE ») à la place réelle des commerces d'OpenStreetMap ; ni nom ni marque (`89`) |
+| Peinture au sol trop neuve | Usée par plaques, comme sur les vues de rue (`ue/habillage.py`) |
+| Lignes blanches doublées ou croisées | Une seule garde sa place (`78`) |
+| Nuit : une place brûlée, la rue d'à côté noire | Lumière des lampadaires plafonnée, faible lueur de ville partout (`ue/base.py`) |
+| Rue noire et immeubles blancs juste après un passage du jour à la nuit | Le ciel se recalcule en entier au changement d'heure, puis de nouveau par morceaux (`TahitiCiel.cpp`) |
+
+Essayé puis écarté : rustines et plaques d'égout. Les vues de rue montrent une chaussée plutôt unie.
+
 **Décisions.** (architecture revue avant de commencer)
 | Sujet | Choix | Pourquoi |
 |---|---|---|
@@ -51,7 +188,7 @@ restent à passer un par un. Le .exe n'a tourné que sur ce PC.
 | Sol | Trois textures de 8192² : couleur, classes, distance au bord de chaussée, plus des matières de détail de près | 4 096 m à 50 cm tiennent dans une texture ordinaire |
 | Couleur du sol | Sentinel-2 démêlé matière par matière, détail redonné par la brillance laser | Tout est mesuré, rien n'est peint à la main |
 | Arbres | Position, hauteur et couronne au LiDAR ; modèles Poly Haven (CC0) et cocotier fait par script | Aucune espèce n'est relevée : la forme suit une règle, marquée comme telle |
-| Façades | Matière qui dessine baies et étages, pas de géométrie | 97 % des façades sont inconnues : tout doit pouvoir s'effacer en vue Provenance |
+| Façades | Matière qui dessine baies et étages. Depuis le 25/12, le relief (balcons, avancées de toit) est posé devant, dans des maillages à part | 97 % des façades sont inconnues : tout doit pouvoir s'effacer en vue Provenance |
 | Mer | Matière d'eau maison sur le vrai fond, pas le plugin Water | Le plugin est expérimental et creuse un Landscape |
 | Import | Étapes indépendantes de quelques minutes | L'import complet dure 26 minutes |
 | Montagnes | Ombres de la photo satellite retirées avec la vraie position du soleil ce jour-là | Sinon elles restent en place quand le soleil tourne |
@@ -63,6 +200,13 @@ restent à passer un par un. Le .exe n'a tourné que sur ce PC.
 | Nuit | Éclairement calculé d'avance, une valeur par mètre, lu par toutes les matières | 3 700 vraies lampes coûteraient trop cher |
 
 **Essais ratés, et ce qu'ils ont appris.**
+- Séparer l'herbe du béton par la brillance du laser : impossible, les deux renvoient pareil. Seul le goudron s'en distingue. La place de l'herbe est déduite.
+- Retirer de la photo l'ombre des immeubles : 4 800 véhicules disparaissaient du relevé, sans gain à l'image. Abandonné.
+- Premier relevé des toits : 5 375 blocs, dont trois sur quatre étaient des bords de toit ou des branches. Il faut un toit net tout autour.
+- Traverses des poteaux parallèles à la rue : personne ne l'avait vu tant qu'ils ne portaient aucun câble.
+- Ciel par morceaux (`r.SkyLight.RealTimeReflectionCapture.TimeSlice`) : après un saut du jour à la nuit, la clarté du jour restait encore 6 s plus tard. Forcer
+  Lumen à tout recalculer n'y change rien.
+- Première photo de nuit noire : l'exposition mettait plus de 10 s à s'adapter au saut de jour à nuit. Elle s'adapte d'un coup quand on change l'heure.
 - Vues grises, sans nuages : prises avant que l'éditeur ait compilé ses matières. Il attend maintenant.
 - Murs rouges au crépuscule : le soleil couché les éclairait par en dessous. Il ne touche plus la scène sous l'horizon.
 - Nuages : premiers réglages trop denses, donc granuleux, et leur ombre éteignait toute la ville. Puis en boîtes, parce que leur coupe était la même du
@@ -75,6 +219,10 @@ restent à passer un par un. Le .exe n'a tourné que sur ce PC.
 - Quais en dents de scie : le tracé de la BD carto passe jusqu'à 4 m à côté du vrai bord. Le mur suit maintenant la marche vue par le laser.
 - Pelouses quadrillées : les matières de détail gardaient de grandes taches qui se répétaient. Elles sont filtrées.
 - Conteneurs classés en arbres : même hauteur, même brouillage du laser. Une hauteur multiple de 2,59 ou 2,90 m et un dessus plat les distinguent.
+- Lames d'herbe géantes : ni la simplification de Nanite, ni la limite de déplacement des sommets. Dans une matière, « Local » désigne le repère du paquet
+  d'instances ; celui de la touffe s'appelle « Instance ».
+- Taches noires au pied des talus : couper la lumière indirecte les agrandissait, donc le champ de distance du terrain passait au-dessus du sol. Un recul
+  de 1 m des rayons suffit, sans rien changer en ville.
 - Couper le script qui pilote l'éditeur laisse celui-ci tourner sans sortie. Il s'est figé et a gardé les fichiers du projet ouverts, même arrêté de
   force. D'où `TAHITI_PROJET`, qui permet de travailler sur une copie. Débloqué le lendemain, le travail est revenu dans `unreal/`. Ne plus mettre de délai
   autour de ces commandes.

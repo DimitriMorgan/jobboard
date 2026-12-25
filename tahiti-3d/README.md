@@ -46,23 +46,27 @@ Tout d'un coup, sans les audits :
 | 4 | `python scripts/10_audit_relief.py` puis `11_audit_relief_complement.py` | `docs/rapports/relief*` |
 | 4 bis | `python scripts/12_audit_fond_marin.py` | `docs/rapports/fond_marin.json` |
 | 5 | `python scripts/20_audit_batiments.py` | `docs/rapports/batiments*`, `echantillon_100.csv` (3 minutes, 4 Go de mémoire) |
-| 6 | `python scripts/30_relief.py` | Relief et fonds assemblés, `produits/relief_*.tif` (2 minutes, testé avec 15 Go de mémoire) |
-| 7 | `python scripts/32_terrain_gltf.py` | Tuiles de terrain et d'horizon, `produits/gltf/` |
-| 8 | `python scripts/31_toits.py emprises points archive` | Emprises, points de toit, toits déjà calculés (voir [`calculs/`](calculs/README.md)). Sans argument : recalcule tout, avec Docker, en 6 minutes |
+| 6 | `python scripts/30_relief.py` | Relief et fonds assemblés, `produits/relief_*.tif` (6 à 12 minutes, testé avec 15 Go de mémoire) |
+| 7 | `python scripts/31_toits.py emprises points archive reprises` | Emprises, points de toit, toits déjà calculés (voir [`calculs/`](calculs/README.md)), puis toits repris sur le nuage brut (15 minutes). Sans argument : recalcule tout, avec Docker |
+| 8 | `python scripts/45_facades.py` | Étages, type et couleurs de 97 façades et 8 pignons, lus sur des vues de rue libres, `produits/facades.json`. « telecharger » les vues, « planches » pour les relire, « comparer » pour mettre photo et maquette côte à côte |
 | 9 | `python scripts/33_batiments.py` | Bâtiments en tuiles de 200 m, table d'attributs pour le clic |
+| 9 bis | `python scripts/32_terrain_gltf.py` | Tuiles de terrain et d'horizon, `produits/gltf/`. Après `33` : le terrain s'abaisse sous les bâtiments |
 | 10 | `python scripts/34_precision.py` | `docs/rapports/precision.json`, `pires_ecarts.csv` |
 | 11 | `python scripts/35_usages.py` | Nom et usage des bâtiments, `produits/unreal/usages*.json`, `docs/rapports/usages.json` |
 | 12 | `python scripts/50_apercu_web.py` | Aperçu pour navigateur, `produits/apercu/`. À servir par `python -m http.server`, pas en double-cliquant |
 | 13 | `python scripts/36_sol.py` puis `37_couleurs.py` | Rues, hauteurs et brillance laser à 50 cm, couleur du sol et des toits |
 | 14 | `python scripts/73_arbres.py` | Chaque arbre : place, hauteur, largeur, `docs/rapports/arbres.json` |
 | 15 | `python scripts/39_lagon.py` puis `41_montagnes.py` | Fond et couleur du lagon, houle ; montagnes sans les ombres de la photo |
-| 16 | `python scripts/70_sol_textures.py`, `38_matieres.py`, `71_vagues.py`, `72_nuages.py` | Images pour Unreal. `38` télécharge 9 matières Poly Haven (CC0) |
+| 16 | `python scripts/70_sol_textures.py`, `38_matieres.py`, `71_vagues.py`, `72_nuages.py` | Images pour Unreal. `38` télécharge 10 matières Poly Haven (CC0) |
 | 16 bis | `python scripts/42_couronne.py` puis `43_port.py` | Image à 4 m des villes voisines ; conteneurs, grues et ouvrages du port |
-| 17 | `python scripts/75_arbres_tahiti.py` puis `76_planter.py` | 26 modèles d'arbres et de haies, plantation |
-| 17 bis | `python scripts/44_voisins.py` | Villes voisines en volumes légers, arbres jusqu'à 2,5 km autour |
-| 18 | `python scripts/78_rues.py` | Marquages, trottoirs, murs, clôtures, piscines, pontons |
-| 18 bis | `python scripts/80_monuments.py`, `81_auvents.py` | Cathédrale et ouvrages d'amarrage, d'après le laser ; auvents du centre-ville |
-| 19 | `python scripts/77_objets.py` puis `79_mobilier.py` | 42 modèles de véhicules, bateaux et mobilier, et leur pose |
+| 17 | `python scripts/84_ponts.py` puis `78_rues.py` | Ponts, viaduc et passerelle ; marquages, trottoirs, murs, clôtures, piscines, pontons, posés dessus |
+| 17 bis | `python scripts/75_arbres_tahiti.py` puis `76_planter.py` | 32 modèles d'arbres et de haies, plantation |
+| 17 quater | `python scripts/85_herbe.py` | Brins d'herbe posés autour de la caméra, là où le sol est déjà de l'herbe. À refaire après `70` ou `84` |
+| 17 ter | `python scripts/44_voisins.py` | Villes voisines en volumes légers, arbres jusqu'à 2,5 km autour |
+| 18 | `python scripts/80_monuments.py`, `82_toitures.py`, `81_auvents.py` | Cathédrale, mairie, temple de Paofai, Centre Vaima, gare maritime, Assemblée, Présidence et Poste (`86_monuments_2.py`), trémie du boulevard et ouvrages d'amarrage, d'après le laser ; climatiseurs et édicules vus sur les toits ; auvents du centre-ville |
+| 18 bis | `python scripts/87_volumes.py` puis `89_enseignes.py` | Avancées de toit, balcons, gouttières, appuis, climatiseurs ; enseignes à la place des commerces d'OpenStreetMap (ODbL, fichier à part). À refaire après `33` ou `81` |
+| 19 | `python scripts/77_objets.py` puis `79_mobilier.py` | 44 modèles de véhicules, bateaux et mobilier, et leur pose |
+| 19 bis | `python scripts/83_mobilier_osm.py` | Feux, bancs, bornes et lampadaires d'OpenStreetMap, dans un fichier séparé (ODbL) |
 | – | `python scripts/40_photos.py` | `refs/index.csv`, images de référence, `docs/couverture-photo.md` |
 
 Chaque téléchargement reprend là où il s'est arrêté et note son URL, sa date et son empreinte dans `manifeste.json`.
@@ -77,7 +81,7 @@ se refait par script, rien ne se modifie à la main dans l'éditeur.
 |---|---|---|
 | 1 | `python scripts/60_preparer_unreal.py` | Table des bâtiments, textures, surface de la mer |
 | 2 | `python scripts/63_construire.py compiler` | Code C++ |
-| 3 | `python scripts/63_construire.py importer` | Carte `/Game/Tahiti/Papeete`, par `61_importer_unreal.py`. Avec `--essai` : 1 km². Avec `--etapes=sol,mer,ciel,vegetation,bati,habillage` : seulement ces étapes, et seulement ce qui a changé |
+| 3 | `python scripts/63_construire.py importer` | Carte `/Game/Tahiti/Papeete`, par `61_importer_unreal.py`. Avec `--essai` : 1 km². Avec `--etapes=sol,terrain,mer,ciel,vegetation,bati,habillage,herbe` : seulement ces étapes, et seulement ce qui a changé |
 | 4 | `python scripts/63_construire.py exe` | `G:\Tahiti3D\ue\phase2` |
 | 5 | `python scripts/62_controle_unreal.py <Tahiti3D.exe>` | `docs/rapports/controle_unreal.json`. Avec `--images` : fluidité, une image par vue et par écran. `62_controle_unreal.py projet --vues` : photographie les vues de `docs/vues.json` sans refaire le .exe |
 

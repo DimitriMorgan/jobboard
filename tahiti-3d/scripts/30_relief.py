@@ -7,10 +7,12 @@ relief_*_source.tif donne la provenance de chaque noeud (codes : SOURCES_RELIEF 
 Le LiDAR officiel contient, surtout en bordure de levé, des puits de plusieurs dizaines de mètres dus à
 des points aberrants : ils sont retirés. Le reste est gardé tel quel. Le MNT 2013 est corrigé par les points
 cotés de la BD carto (sauf 20 % réservés au contrôle, voir 34_precision.py). Un trou est rempli par la source suivante, à laquelle on ajoute l'écart
-constaté au bord du trou, qui s'éteint avec la distance : le raccord est exact et sans marche. La terre
+constaté au bord du trou, qui s'éteint avec la distance : le raccord est exact et sans marche. Hors du laser, le MNT 2013
+est trop flou pour montrer une route taillée dans la pente : la chaussée y prend l'altitude relevée de son axe dans la BD carto. La terre
 et la mer sont traitées séparément de part et d'autre du trait de côte, pour garder les quais nets.
 Sorties : data/produits/relief_*.tif et docs/rapports/relief_assemble.json
 """
+import importlib
 import json
 import tempfile
 from pathlib import Path
@@ -26,6 +28,7 @@ from rasterio.features import rasterize
 from rasterio.transform import from_origin
 from rasterio.warp import reproject
 from scipy import ndimage as ndi
+from scipy.spatial import cKDTree
 
 from commun import (BRUT, CARRE, CARRE_X0, CARRE_Y0, COUCHES, CRS_TRAVAIL, HORIZON_NX, HORIZON_NY,
                     HORIZON_X0, HORIZON_Y0, MNT_2013, MNT_2015, MNT_MOOREA, PAS_H, PRODUITS, RAPPORTS)
@@ -38,6 +41,9 @@ FONDU_TERRE, FONDU_MER = 60, 100   # m : distance où l'écart au bord s'éteint
 # de LISIERE du bord du levé, ou de ECART_SUR partout ; la tache est étendue aux voisins à plus de ECART_SUITE.
 ECART_BASE, ECART_PENTE, ECART_SUR, ECART_SUITE, LISIERE = 6, 8, 20, 4, 25   # m
 LISSAGES = ((400, 1.0), (40, 0.35))     # m, poids de rappel : correction du 2013, d'abord large puis locale
+TALUS = 8                       # m : au-delà de cette distance d'une route posée sur le relief de 2013, il ne bouge pas
+ACCOTEMENT = 0.8                # m : la route reste à plat jusque-là, de chaque côté
+BOSSE, BOSSE_LONG, BOSSE_FENETRE = 0.2, 10, 20     # m : écart au profil médian de la rue, longueur au plus, fenêtre de la médiane
 BORD_MER, BORD_TERRE = -0.1, 0.1   # un noeud comblé reste de son côté du trait de côte
 bilan = {}
 
@@ -247,6 +253,113 @@ def cote(z, trou, terre):
     return {"terre_relevee": int(bas.sum()), "mer_abaissee": int(haut.sum())}
 
 
+def routes(z, vu, sol13):
+    """Hors du laser : chaussée à plat en travers, à l'altitude de l'axe. Là où le laser voit la route, les deux sont comparés, puis raccordés."""
+    ici = lambda p, a, ordre=1: ndi.map_coordinates(a, [CARRE_Y0 + CARRE - p[:, 1], p[:, 0] - CARRE_X0], order=ordre, mode="nearest")
+    ponts = importlib.import_module("84_ponts").PONTS
+    lisse, pleine, tout, ecarts = np.where(vu, z, 0), vu.astype("f4"), [], []
+    for _, _, q in importlib.import_module("36_sol").chaussees()[2]:
+        p, h = q[:, :2], q[:, 4]
+        if not np.isfinite(h).all():
+            continue
+        laser = ici(p, pleine) > .999
+        e = ici(p, lisse) - h
+        ecarts.append(e[laser])
+        laser &= np.abs(e) < 2                                  # au-delà : un pont, ou deux routes l'une sur l'autre
+        d = np.r_[0, np.cumsum(np.hypot(*np.diff(p, axis=0).T))]
+        if laser.any():                                         # raccord au laser, éteint en 40 m
+            loin = np.abs(d[:, None] - d[laser]).min(1)
+            h = h + np.interp(d, d[laser], e[laser]) * np.clip(1 - loin / 40, 0, 1)
+        t = np.gradient(p, axis=0)
+        t /= np.maximum(np.hypot(*t.T), 1e-9)[:, None]
+        tout.append(np.c_[p, h, t, q[:, 2:4], np.gradient(h, np.maximum(d, np.arange(len(d)) * 1e-6)), np.abs(h - ici(p, sol13)) < 8])
+    q, e = np.concatenate(tout), np.concatenate(ecarts)
+    e = -e[np.abs(e) < 20]
+    bilan["axe_des_routes_moins_laser"] = {"n": int(e.size), "biais": round(float(np.median(e)), 2), "rmse": round(float(np.sqrt((e ** 2).mean())), 2),
+                                           "a_moins_50cm": round(float((np.abs(e) < .5).mean()), 3), "a_moins_1m": round(float((np.abs(e) < 1).mean()), 3)}
+    q = q[q[:, 8] > 0]
+    for _, est, nord, long in ponts:                            # un pont n'est pas une digue
+        q = q[np.hypot(q[:, 0] - CARRE_X0 - est, q[:, 1] - CARRE_Y0 - nord) > long / 2 + 5]
+    i, j = np.nonzero(~vu)
+    x = np.c_[CARRE_X0 + j, CARRE_Y0 + CARRE - i].astype("f8")
+    _, voisins = cKDTree(q[:, :2]).query(x, k=4, distance_upper_bound=12, workers=-1)
+    somme, poids = np.zeros(len(x)), np.zeros(len(x))
+    for k in voisins.T:                                         # au carrefour, moyenne des routes qui s'y croisent
+        la = np.nonzero(k < len(q))[0]
+        s = q[k[la]]
+        d = x[la] - s[:, :2]
+        long, travers = (d * s[:, 3:5]).sum(1), d[:, 1] * s[:, 3] - d[:, 0] * s[:, 4]
+        bon = (np.abs(long) < 1.6) & (travers < s[:, 5] + ACCOTEMENT) & (travers > -s[:, 6] - ACCOTEMENT)
+        la, s, long, travers = la[bon], s[bon], long[bon], travers[bon]
+        w = 1 / (.3 + np.abs(long) + .3 * np.abs(travers))
+        np.add.at(somme, la, w * (s[:, 2] + long * np.clip(s[:, 7], -.4, .4)))
+        np.add.at(poids, la, w)
+    r = np.full(z.shape, np.nan, "f4")
+    bon = poids > 0
+    r[i[bon], j[bon]] = (somme[bon] / poids[bon])
+    n = np.isfinite(r).astype("f4")
+    flou = ndi.gaussian_filter(np.where(n > 0, r, 0), 1.2) / np.maximum(ndi.gaussian_filter(n, 1.2), 1e-6)
+    return np.where(n > 0, flou, np.nan).astype("f4")
+
+
+def bosses(z, vu):
+    """Chaussées vues au laser, petits trous compris : une bosse ou un creux de quelques mètres de long n'est pas la rue, mais une voiture, un muret ou un caniveau
+    resté dans les points. La chaussée y reprend son profil en long, médiane sur 20 m. Les ponts sont laissés à 84_ponts.py."""
+    ponts = importlib.import_module("84_ponts").PONTS
+    lignes, n = [], 0
+    for _, _, q in importlib.import_module("36_sol").chaussees()[2]:
+        d = np.r_[0, np.cumsum(np.hypot(*np.diff(q[:, :2], axis=0).T))]
+        u = np.arange(0, d[-1], .5)
+        if len(u) < 2 * BOSSE_FENETRE:
+            continue
+        p = np.c_[np.interp(u, d, q[:, 0]) - CARRE_X0, CARRE_Y0 + CARRE - np.interp(u, d, q[:, 1])]          # colonne, ligne
+        t = np.gradient(p, axis=0)
+        t /= np.maximum(np.hypot(*t.T), 1e-9)[:, None]
+        g, dr = np.interp(u, d, q[:, 2]), np.interp(u, d, q[:, 3])
+        o = np.arange(-6, 6.01, .5)
+        x = p[:, None] + np.c_[t[:, 1], -t[:, 0]][:, None] * o[None, :, None]
+        dans = (o < g[:, None] - .2) & (o > -dr[:, None] + .2)
+        c = [x[..., 1], x[..., 0]]
+        h = ndi.map_coordinates(z, c, order=1, mode="nearest")
+        dans &= ndi.map_coordinates(vu.astype("f4"), c, order=1, mode="constant") > .999
+        for _, est, nord, long in ponts:
+            dans &= np.hypot(x[..., 0] - est, CARRE - x[..., 1] - nord) > long / 2 + 5
+        m = ndi.median_filter(h, size=(2 * BOSSE_FENETRE + 1, 1), mode="nearest")
+        m = ndi.gaussian_filter1d(m, 3, axis=0, mode="nearest")
+        e = h - m
+        num, k = ndi.label((np.abs(e) > BOSSE) & dans)
+        bon = np.r_[False, [s[0].stop - s[0].start <= 2 * BOSSE_LONG and np.abs(e[s][num[s] == i + 1]).max() > 1.25 * BOSSE for i, s in enumerate(ndi.find_objects(num))]].astype(bool)
+        n += int(bon.sum())
+        zone = ndi.binary_dilation(bon[num], iterations=3) & dans
+        lignes.append(np.c_[x[zone], m[zone]])
+    s = np.concatenate(lignes)
+    i, j = np.nonzero(ndi.binary_dilation(np.isin(np.arange(z.size).reshape(z.shape), np.unique(np.rint(s[:, 1]).astype(int).clip(0, z.shape[0] - 1) * z.shape[1]
+                                                                                             + np.rint(s[:, 0]).astype(int).clip(0, z.shape[1] - 1)))))
+    d, k = cKDTree(s[:, :2]).query(np.c_[j, i], k=6, distance_upper_bound=.75, workers=-1)
+    w = np.where(np.isfinite(d), 1 / (d + .1), 0)
+    bon = w.sum(1) > 0
+    r = z.copy()
+    r[i[bon], j[bon]] = ((w * np.r_[s[:, 2], 0][k]).sum(1)[bon] / w.sum(1)[bon]).astype("f4")
+    bouge = np.abs(r - z) > .05
+    bilan["bosses_de_chaussee_retirees"] = {"nombre": n, "noeuds": int(bouge.sum())}
+    ecart = np.where(bouge, r - z, np.where(ndi.binary_dilation(bouge, iterations=3), np.nan, 0)).astype("f4")     # raccord sur 3 m
+    ecart = diffuser(ecart, np.isnan(ecart))
+    return z + ecart, np.abs(ecart) > .05
+
+
+def ouvrages(z):
+    """Ducs-d'albe et coffres d'amarrage : une butte de moins de 100 m² hors de l'eau, au milieu de plus de 8 m de fond, n'est pas du relief.
+    Le bloc lui-même vient du nuage de points (43_port.py)."""
+    lab, _ = ndi.label(z > 0, np.ones((3, 3)))
+    r = np.zeros(z.shape, bool)
+    for k, f in enumerate(ndi.find_objects(lab), 1):
+        f = tuple(slice(max(x.start - 6, 0), x.stop + 6) for x in f)
+        m = lab[f] == k
+        if m.sum() < 100 and np.median(z[f][ndi.binary_dilation(m, iterations=5) & ~ndi.binary_dilation(m, iterations=2)]) < -8:
+            r[f] |= ndi.binary_dilation(m, iterations=4)
+    return r
+
+
 def pilote(a13, T13, cotier, facade, terres):
     g = Grille(CARRE_X0, CARRE_Y0, CARRE, CARRE, 1)
     lidar = g.fichier(MNT_2015, Resampling.nearest)     # noeuds et mailles coïncident : aucune interpolation
@@ -260,6 +373,9 @@ def pilote(a13, T13, cotier, facade, terres):
     d = ndi.distance_transform_edt(~vu)
     num, n = ndi.label(~vu)
     petit = np.r_[False, ndi.maximum(d, num, range(1, n + 1)) <= PETIT_TROU][num]
+    # Terre ou mer : comme ses voisins s'ils sont d'accord. Le fond d'une trémie est sous le niveau de la mer.
+    a_terre, en_mer = (ndi.binary_dilation(vu & c, iterations=2) for c in (terre, ~terre))
+    terre = np.where(petit & (a_terre != en_mer), a_terre, terre)
     z = lidar.copy()
     for zone in (terre, ~terre):
         v = np.where(vu & zone, lidar, np.nan).astype("f4")
@@ -268,11 +384,22 @@ def pilote(a13, T13, cotier, facade, terres):
 
     # Grands trous
     z = combler(z, boucher_bords(sol13, terre), terre, FONDU_TERRE)
+    src[(src == 0) & terre] = 3
+    route = routes(lidar, vu, z)
+    pose = np.isfinite(route) & terre & (route > BORD_TERRE)
+    ecart = np.where(pose, route - z, np.where(vu | ~terre | (ndi.distance_transform_edt(~pose) > TALUS), 0, np.nan)).astype("f4")
+    z += diffuser(ecart, np.isnan(ecart))
+    src[pose] = 7
+    z, bouge = bosses(z, vu | petit)
+    src[bouge] = 2
     fond, proche, _ = fond_marin(g, ~terre, cotier, facade)
     z = combler(z, boucher_bords(fond, ~terre), ~terre, FONDU_MER)
-    src[(src == 0) & terre], src[(src == 0) & proche] = 3, 4
+    src[(src == 0) & proche] = 4
     src[src == 0] = 5
-    bilan["pilote"] = {"noeuds": z.size, "noeuds_lidar_aberrants_retires": rejets, "terre": int(terre.sum()), "sans_valeur": int(np.isnan(z).sum()),
+    butte = ouvrages(z)
+    z = np.where(butte, diffuser(np.where(butte, np.nan, z).astype("f4"), butte), z)
+    terre, vu, src = terre & ~butte, vu & ~butte, np.where(butte, 2, src)
+    bilan["pilote"] = {"noeuds": z.size, "noeuds_d_ouvrages_en_mer_retires": int(butte.sum()), "noeuds_lidar_aberrants_retires": rejets, "terre": int(terre.sum()), "sans_valeur": int(np.isnan(z).sum()),
                        "bornes": [round(float(z.min()), 2), round(float(z.max()), 2)],
                        "part_par_source": {int(k): round(float((src == k).mean()), 4) for k in np.unique(src)},
                        "part_par_source_a_terre": {int(k): round(float((src[terre] == k).mean()), 4) for k in np.unique(src)},

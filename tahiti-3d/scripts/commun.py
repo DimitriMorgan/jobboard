@@ -33,7 +33,8 @@ HORIZON_NX, HORIZON_NY = 16384, 8192
 # Codes de provenance, gravés dans relief_source.tif et dans les maillages
 SOURCES_RELIEF = {1: "LiDAR 2015", 2: "interpolé entre points LiDAR (sous un bâtiment, petit trou)",
                   3: "MNT 2013 recalé", 4: "MNT côtier SHOM corrigé", 5: "MNT de façade SHOM corrigé",
-                  6: "Copernicus GLO-30 (intérieur de Moorea)"}
+                  6: "Copernicus GLO-30 (intérieur de Moorea)", 7: "axe des routes de la BD carto (altitude relevée)"}
+CODE_RELIEF = 36                  # la provenance d'un sommet du sol est écrite dans son rouge : code x 36
 
 MNT_2015 = BRUT / "mnt-idv-tht-2015-0.tiff"
 MNT_2013 = BRUT / "mnt-idv-tht-2013-0.tiff"
@@ -79,8 +80,6 @@ SERVICES = {nom: BD_CARTO + str(n) for nom, n in {
     "recifs": TEFENUA + "Trait_De_Cote/FeatureServer/0",
     "tahiti_heritage": TEFENUA + "Articles_Tahiti_Heritage_vue/FeatureServer/0",
     "antennes_mobiles": TEFENUA + "Infrastructures_de_telecommunications/FeatureServer/2",
-    "pga_zonage": TEFENUA + "Zonage_PGA_vue_test/FeatureServer/6",
-    "pga_prescriptions": TEFENUA + "Zonage_PGA_vue_test/FeatureServer/7",
     "emprises_ortho": TEFENUA + "orthomosaique_BD_Raster_diffusion/FeatureServer/0",
     "scenes_ortho": TEFENUA + "orthomosaique_BD_Raster_diffusion/FeatureServer/1",
     "scenes_pleiades": TEFENUA + "Catalogue_UIA_Polyn%C3%A9sie_fran%C3%A7aise/FeatureServer/0",

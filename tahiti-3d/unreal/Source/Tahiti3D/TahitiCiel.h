@@ -21,6 +21,8 @@ public:
 	/** Heure locale, de 0 à 24. */
 	void Regler(double Nouvelle);
 	double Heure() const { return Actuelle; }
+	/** Hauteur de l'œil au-dessus du terrain, en m : elle décide du plancher d'exposition. */
+	void Elever(double Metres);
 	/** Hauteur au-dessus de l'horizon et azimut depuis le nord géographique, en degrés. Même calcul que scripts/ue/ciel.py. */
 	static FVector2D Soleil(double Heure);
 
@@ -34,6 +36,18 @@ private:
 	TObjectPtr<class APostProcessVolume> Exposition;
 	UPROPERTY()
 	TObjectPtr<class USkyAtmosphereComponent> Atmosphere;
+	/** Vitesse à laquelle l’image s’éclaircit ou s’assombrit, en crans par seconde. */
+	void Adapter(float Montee, float Descente);
+	/** Recalcule le ciel en entier à chaque image, ou par morceaux : moins cher, mais la clarté du jour y traîne une fois la nuit tombée. */
+	static void CielEntier(bool bEntier);
+	/** L'heure ne change plus : l'œil et le ciel reprennent leur allure. */
+	void Reposer();
+	/** EV100 sous lequel l'exposition automatique ne descend pas. */
+	float Plancher() const;
+	void Doser();
+	double EnVol = 0;		// 0 : dans la rue ; 1 : au-dessus des toits
+	FTimerHandle Repos;
 	float ExpositionMin = 10.5f, ExpositionBiais = 0, Ozone = 0;
 	double Saturation = 1;
+	float Ombres = 1.f;		// contraste local des ombres, en plein jour
 };

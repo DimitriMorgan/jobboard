@@ -14,7 +14,7 @@ import unreal
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from commun import PRODUITS  # noqa: E402
-from ue import bati, ciel, habillage, mer, sol, vegetation  # noqa: E402
+from ue import bati, ciel, habillage, herbe, mer, sol, vegetation  # noqa: E402
 from ue.base import DOSSIER, collection, dire, eal, enregistrer, importer, mel, poser  # noqa: E402
 
 ESSAI = os.environ.get("TAHITI_ESSAI") == "1"
@@ -86,7 +86,15 @@ def tuiles():
 
 CIEL = (unreal.DirectionalLight, unreal.SkyAtmosphere, unreal.SkyLight, unreal.PostProcessVolume, unreal.VolumetricCloud, unreal.ExponentialHeightFog)
 FAIRE = {"sol": lambda acteurs, pipe: sol.faire(), "mer": mer.faire, "ciel": ciel.faire, "vegetation": vegetation.faire, "habillage": habillage.faire,
-         "bati": lambda acteurs, pipe: bati.faire(acteurs, pipe, tuiles(), regler)}
+         "herbe": herbe.faire,
+         "terrain": lambda acteurs, pipe: [bati.refaire(g, {"Terrain": unreal.load_asset(f"{DOSSIER}/{m}")}, champ, pipe, tuiles(), regler)
+                                           for g, m, champ in (("terrain", "MI_Sol_Pilote", 1), ("horizon", "MI_Sol_Horizon", 0))],
+         "bati": lambda acteurs, pipe: bati.refaire("bati", bati.matieres(), 1, pipe, tuiles(), regler)}
+
+
+def est_tuile(a):
+    """Tuile de terrain ou de bâtiments. Un pont porte aussi l'étiquette Sol, pour qu'on marche dessus, mais vient de l'habillage."""
+    return (a.actor_has_tag("Sol") or a.actor_has_tag("Bati")) and not a.actor_has_tag("etape_habillage")
 
 
 def etapes(noms):
@@ -96,15 +104,6 @@ def etapes(noms):
     acteurs = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
     assert niveau.load_level(f"{DOSSIER}/Papeete"), "carte absente : lancer l'import complet"
     tous = acteurs.get_all_level_actors()
-    presentes = {a.get_actor_label() for a in tous if a.actor_has_tag("Sol") or a.actor_has_tag("Bati")}
-    for t, genre, etiquette in tuiles():            # une tuile importée mais absente de la carte est reposée
-        nom = Path(t["fichier"]).stem
-        if nom not in presentes:
-            maillage = unreal.load_asset(f"{DOSSIER}/{genre}/{nom}") if eal.does_asset_exist(f"{DOSSIER}/{genre}/{nom}") else None
-            assert maillage, f"tuile {nom} absente : lancer l'import complet"
-            poser(acteurs, maillage, nom, unreal.Vector(*t["position_unreal_cm"]), etiquette)
-            presentes.add(nom)
-            dire("reposée :", nom)
     # Unreal ne distingue pas les majuscules : sans préfixe, l'étape « sol » effacerait les tuiles « Sol »
     for a in tous:
         if any(a.actor_has_tag("etape_" + e) for e in noms) or ("ciel" in noms and isinstance(a, CIEL)) or ("mer" in noms and a.get_actor_label() == "Mer"):
@@ -112,7 +111,17 @@ def etapes(noms):
     for e in noms:
         FAIRE[e](acteurs, pipeline_maillage())
         dire(f"étape {e} : {time.time() - debut:.0f} s")
-    n = sum(a.actor_has_tag("Sol") or a.actor_has_tag("Bati") for a in acteurs.get_all_level_actors())
+    attendues = {Path(t["fichier"]).stem: (t, genre, etiquette) for t, genre, etiquette in tuiles()}
+    presentes = {a.get_actor_label(): a for a in acteurs.get_all_level_actors() if est_tuile(a)}
+    for nom in presentes.keys() - attendues.keys():         # les bâtiments d'une tuile ont pu tous passer dans la voisine
+        acteurs.destroy_actor(presentes[nom])
+        dire("retirée :", nom)
+    for nom in attendues.keys() - presentes.keys():         # nouvelle, ou importée mais absente de la carte
+        t, genre, etiquette = attendues[nom]
+        assert eal.does_asset_exist(f"{DOSSIER}/{genre}/{nom}"), f"tuile {nom} pas encore importée : ajouter l'étape {genre}"
+        poser(acteurs, unreal.load_asset(f"{DOSSIER}/{genre}/{nom}"), nom, unreal.Vector(*t["position_unreal_cm"]), etiquette)
+        dire("posée :", nom)
+    n = sum(est_tuile(a) for a in acteurs.get_all_level_actors())
     assert n == len(tuiles()), f"{n} tuiles sur la carte au lieu de {len(tuiles())} : rien n'est enregistré"
     niveau.save_current_level()
     verifier()
@@ -135,7 +144,7 @@ def main():
     assert niveau.new_level(f"{DOSSIER}/Papeete"), "carte non créée"
 
     pipe = pipeline_maillage()
-    for e in ("mer", "ciel", "vegetation", "habillage"):       # avant les tuiles : une erreur se voit tout de suite
+    for e in ("mer", "ciel", "vegetation", "habillage", "herbe"):       # avant les tuiles : une erreur se voit tout de suite
         FAIRE[e](acteurs, pipe)
     acteurs.spawn_actor_from_class(unreal.PlayerStart, unreal.Vector(0, 0, 30000))
     liste = tuiles()

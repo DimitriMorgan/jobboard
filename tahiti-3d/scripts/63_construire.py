@@ -2,7 +2,7 @@
 
 Usage : python scripts/63_construire.py compiler            le code C++
         python scripts/63_construire.py importer [--essai]  tout (--essai : 1 km²), une demi-heure
-        python scripts/63_construire.py importer --etapes=sol,mer,ciel    seulement ces étapes, sans toucher aux tuiles
+        python scripts/63_construire.py importer --etapes=sol,mer,ciel    seulement ces étapes (terrain et bati : seulement les tuiles qui ont changé)
         python scripts/63_construire.py exe [dossier]       le .exe, dans G:\\Tahiti3D\\ue par défaut
 Le détail s'enregistre dans G:\\Tahiti3D\\ue\\journaux.
 """

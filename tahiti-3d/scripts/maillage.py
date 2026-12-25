@@ -163,10 +163,9 @@ def ecrire_glb(chemin, parties, extras=None):
     j += b" " * (-len(j) % 4)
     b = b"".join(blocs)
     chemin.parent.mkdir(parents=True, exist_ok=True)
-    with open(chemin, "wb") as f:
-        f.write(struct.pack("<III", 0x46546C67, 2, 28 + len(j) + len(b)))
-        f.write(struct.pack("<II", len(j), 0x4E4F534A) + j)
-        f.write(struct.pack("<II", len(b), 0x004E4942) + b)
+    tout = struct.pack("<III", 0x46546C67, 2, 28 + len(j) + len(b)) + struct.pack("<II", len(j), 0x4E4F534A) + j + struct.pack("<II", len(b), 0x004E4942) + b
+    if not chemin.exists() or chemin.read_bytes() != tout:        # un fichier inchangé garde sa date : Unreal ne le réimporte pas
+        chemin.write_bytes(tout)
 
 
 def lire_glb(chemin):
@@ -245,7 +244,7 @@ def _ranger(bas, haut, nx, ny):
 
 
 class Sol:
-    """Altitude exacte du terrain affiché, à l'endroit voulu : sol(n x 2, en est et nord) -> n altitudes. NaN hors du pilote."""
+    """Altitude exacte du terrain affiché, ou du tablier d'un pont, à l'endroit voulu : sol(n x 2, en est et nord) -> n altitudes. NaN hors du pilote."""
     PAS = 8.
 
     def __init__(self):
@@ -257,7 +256,20 @@ class Sol:
         self.t = np.concatenate(t)
         self.n = int(CARRE // self.PAS) + 1
         case = lambda a: np.clip((a - (CARRE_X0, CARRE_Y0)) // self.PAS, 0, self.n - 1).astype(np.int64)
+        f = PRODUITS / "unreal" / "ponts.npz"                      # 84_ponts.py : sur un pont, le tablier remplace le sol
+        self.ponts = dict(np.load(f)) if f.exists() else None
         self.rangees = _ranger(case(self.t[:, :, :2].min(1)), case(self.t[:, :, :2].max(1)), self.n, self.n)
 
     def __call__(self, p):
-        return _altitudes_rangees(np.asarray(p, "f8"), self.t, *self.rangees, CARRE_X0, CARRE_Y0, self.PAS, self.n, self.n)
+        p = np.asarray(p, "f8")
+        z = _altitudes_rangees(p, self.t, *self.rangees, CARRE_X0, CARRE_Y0, self.PAS, self.n, self.n)
+        if self.ponts is None or not len(p):
+            return z
+        n, m = CARRE * 2, self.ponts["maille"]
+        j, i = np.floor((p[:, 0] - CARRE_X0) * 2).astype("i8"), np.floor((CARRE_Y0 + CARRE - p[:, 1]) * 2).astype("i8")
+        k = i * n + j
+        w = np.minimum(np.searchsorted(m, k), len(m) - 1)
+        sur = (m[w] == k) & (i >= 0) & (i < n) & (j >= 0) & (j < n)
+        centre = np.c_[CARRE_X0 + (j[sur] + .5) / 2, CARRE_Y0 + CARRE - (i[sur] + .5) / 2]
+        z[sur] = np.fmax(z[sur], self.ponts["z"][w[sur]] + ((p[sur] - centre) * self.ponts["pente"][w[sur]]).sum(1))
+        return z

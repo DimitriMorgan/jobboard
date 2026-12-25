@@ -44,7 +44,7 @@ TConstArrayView<FTahitiSource> UTahitiDonnees::SourcesBati()
 	return Liste;
 }
 
-// L'ordre suit SOURCES_RELIEF dans scripts/commun.py (codes 1 à 6).
+// L'ordre suit SOURCES_RELIEF dans scripts/commun.py (codes 1 à 7).
 TConstArrayView<FTahitiSource> UTahitiDonnees::SourcesSol()
 {
 	static const FTahitiSource Liste[] = {
@@ -54,6 +54,7 @@ TConstArrayView<FTahitiSource> UTahitiDonnees::SourcesSol()
 		{TEXT("Fond marin, carte côtière"), FColor(0x86, 0xa9, 0xbd)},
 		{TEXT("Fond marin, carte du large"), FColor(0x66, 0x85, 0xa0)},
 		{TEXT("Moorea, relief satellite"), FColor(0xb7, 0xa7, 0xcb)},
+		{TEXT("Rue des hauteurs, altitude relevée sur photo aérienne"), FColor(0xd9, 0xa0, 0xa0)},
 	};
 	return Liste;
 }

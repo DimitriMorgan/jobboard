@@ -9,6 +9,7 @@
 #include "TahitiCiel.h"
 #include "TahitiControleur.h"
 #include "TahitiHabillage.h"
+#include "TahitiHerbe.h"
 
 ATahitiModeJeu::ATahitiModeJeu()
 {
@@ -27,6 +28,7 @@ void ATahitiModeJeu::StartPlay()
 		}
 	}
 	GetWorld()->SpawnActor<ATahitiHabillage>();
+	GetWorld()->SpawnActor<ATahitiHerbe>();
 	GetWorld()->SpawnActor<ATahitiCiel>();
 	Super::StartPlay();
 }

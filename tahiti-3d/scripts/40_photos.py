@@ -11,6 +11,7 @@ import json
 import re
 import sys
 import time
+from urllib.parse import unquote
 
 import geopandas as gpd
 import numpy as np
@@ -19,7 +20,7 @@ import requests
 import shapely
 from shapely.geometry import LineString, Point, box
 
-from commun import (BATI, CRS_BATI, DONNEES, OVERTURE, PHOTOS, PILOTE, RACINE, RAPPORTS,
+from commun import (BATI, BRUT, CRS_BATI, DONNEES, OVERTURE, PHOTOS, PILOTE, RACINE, RAPPORTS,
                     TAHITI_MOOREA)
 from commun import CRS_TRAVAIL as CRS
 
@@ -29,7 +30,7 @@ INV_RUE = DONNEES / "travail" / "panoramax.gpkg"
 INV_COMMONS = DONNEES / "travail" / "commons.json"
 PANORAMAX = "https://api.panoramax.xyz/api/search"
 COMMONS = "https://commons.wikimedia.org/w/api.php"
-AGENT = {"User-Agent": "tahiti-3d/0.1 (inventaire de photos de reference)"}
+AGENT = {"User-Agent": "photo-inventory/1.0"}
 
 PAS_RUE = 12         # une photo de rue tous les 12 m suffit comme référence
 PORTEE_REPERE = 120  # au-delà, une façade est trop petite dans une photo à 360°
@@ -244,6 +245,10 @@ def selection(g, vues_reperes):
 
 
 # ---------------------------------------------------------------- étapes
+def titre_commons(url):
+    return unquote(str(url)).split("/File:")[-1].replace("_", " ")
+
+
 def usage(licence):
     l = (licence or "").upper()
     if re.search(r"PUBLIC|CC0|\bPD\b", l) or re.fullmatch(r"CC BY \d\.\d.*", l):
@@ -276,6 +281,12 @@ def construire_index():
         c.loc[c.licence.isna() | (c.licence == ""), "fichier"] = ""  # sans licence lue, le lien seul
         c["usage"] = c.licence.map(usage)
         t = pd.concat([t, c.drop(columns="titre")], ignore_index=True)
+    f = BRUT / "monuments" / "manifeste.json"                             # photos regardées pour 80 et 86, choisies à la main
+    if f.exists():
+        m = pd.DataFrame([{"fichier": "monuments/" + n, "source": "Wikimedia Commons", "url": x["page"], "auteur": x["auteur"], "licence": x["licence"],
+                           "date": x["date"], "sujet": x["desc"][:300], "usage": "référence visuelle", "image": x["image"]}
+                          for n, x in json.loads(f.read_text(encoding="utf-8")).items() if x["licence"]])
+        t = pd.concat([t, m[~m.url.map(titre_commons).isin(set(t.url.map(titre_commons)))]], ignore_index=True)
     INDEX.parent.mkdir(exist_ok=True)
     t.to_csv(INDEX, index=False, encoding="utf-8")
     print("index :", len(t), "photos, dont", (t.fichier != "").sum(), "à télécharger")
