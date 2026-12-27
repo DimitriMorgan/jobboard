@@ -1,8 +1,12 @@
 {
- "feu_tricolore": 12,
- "lampadaire": 13,
- "lanterne_double": 23,
+ "lampadaire": 12,
+ "lanterne_double": 22,
  "banc": 51,
- "borne": 27,
+ "borne": 23,
+ "dans_la_chaussee": {
+  "ranges_au_bord": 17,
+  "devant_la_cloture": 0,
+  "retires": 8
+ },
  "source": "© contributeurs OpenStreetMap, ODbL, via Overture Maps"
 }

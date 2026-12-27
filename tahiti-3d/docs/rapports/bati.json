@@ -1,0 +1,52 @@
+{
+ "objets": {
+  "affichettes": 576,
+  "antenne": 1246,
+  "antenne_de_toit": 1259,
+  "boites": 354,
+  "cables_m": 20416,
+  "chaise": 1575,
+  "coffret": 8506,
+  "fresques": 29,
+  "habit_a": 685,
+  "habit_b": 703,
+  "hublot": 8505,
+  "jardiniere": 703,
+  "linge_a": 514,
+  "linge_b": 453,
+  "linge_c": 502,
+  "nattes": 132,
+  "parabole": 1043,
+  "parabole_de_toit": 998,
+  "plante_a": 1609,
+  "plante_b": 628,
+  "stores": 112,
+  "table": 528,
+  "tags_mur": 13,
+  "tags_muret": 9
+ },
+ "refuses": {
+  "store_trop_bas": 259,
+  "store_chaussee": 53,
+  "store_batiment": 6,
+  "store_objet_debout": 10,
+  "objets_hors_carre_sol_chaussee_ou_passants": 488
+ },
+ "instances": 27554,
+ "murets_sur_rue_km": 31.4,
+ "pans_aveugles_sur_rue_km": 33.7,
+ "triangles_bati": 269216,
+ "triangles_tags": 1538,
+ "controle": {
+  "hors_du_carre": 0,
+  "sur_la_chaussee": 37,
+  "a_moins_de_4_m_du_sol_et_30_cm_de_la_chaussee": 0,
+  "distance_au_batiment_max_m": 1.18,
+  "sous_le_sol": 0,
+  "bas_les_plus_saillants": "coffret 0,17 m, boîtes aux lettres 0,21 m, hublot 0,10 m",
+  "objets_a_hauteur_de_passant": 17298,
+  "dont_a_moins_de_46_cm_d_un_passant": 0,
+  "stores_hauteur_libre_min_m": 2.17,
+  "stores_chaussee_min_m": 0.47
+ }
+}

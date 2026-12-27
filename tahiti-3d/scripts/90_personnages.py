@@ -1,9 +1,10 @@
-"""Passants : seize personnages de la bibliothèque Microsoft Rocketbox (licence MIT), prêts à marcher en grand nombre dans Unreal.
+"""Passants : dix-sept personnages de la bibliothèque Microsoft Rocketbox (licence MIT), prêts à marcher en grand nombre dans Unreal.
 
 Unreal anime mal soixante squelettes sur un petit processeur. Ici chaque personnage devient un maillage simple ; la place de ses os à chaque instant est
 cuite dans une image (vie_poses.bin), et la matière M_Passant déplace les sommets. Le bassin est remis à la hauteur des jambes, pour que les pieds touchent le sol.
-Usage : python scripts/90_personnages.py [telecharger] [personnages]      (les deux par défaut ; 1 Go à télécharger la première fois, puis 9 min)
-Les fichiers téléchargés sont lus par un Python isolé (-I). Sorties : data/produits/modeles/passants/*.glb et *.png, Content/Donnees/vie_poses.bin, docs/rapports/personnages.json
+Les mouvements que Rocketbox ne donne pas ici (assis, au téléphone, devant un étal...) sont calculés par gestes.py ; zones à teinter, chapeaux et paréos : tenues.py.
+Usage : python scripts/90_personnages.py [telecharger] [personnages] [nom...]      (les deux par défaut ; 1 Go à télécharger la première fois, puis 9 min)
+Les fichiers téléchargés sont lus par un Python isolé (-I). Sorties : data/produits/modeles/passants/*.glb, *.png et passants.json, Content/Donnees/vie_poses.bin, docs/rapports/personnages.json
 """
 import hashlib
 import json
@@ -24,6 +25,8 @@ import scipy.ndimage as ndi  # noqa: E402
 from PIL import Image, ImageFilter  # noqa: E402
 from scipy.spatial import cKDTree  # noqa: E402
 
+import gestes as G  # noqa: E402
+import tenues as H  # noqa: E402
 from commun import DONNEES, PRODUITS, PROJET_UE, RAPPORTS  # noqa: E402
 from maillage import ecrire_glb  # noqa: E402
 
@@ -34,31 +37,31 @@ DEPOT = "microsoft/Microsoft-Rocketbox"
 # Marques, textes et dessins à effacer (image de 2048, gauche haut droite bas) : « tissu » reprend l'étoffe voisine, à tant de pixels plus bas ; « flou » efface les coutures de poche qui imitent une marque
 HAUT_GAUCHE, HAUT_DROITE = (110, 95, 300, 300), (1780, 95, 1980, 300)
 PERSONNAGES = {
-    # nom : (dossier, préfixe, femme, bronzage de la peau, retouches)
-    "f01": ("Adults/Female_Adult_01", "f001", True, 0., [("flou", (110, 1240, 310, 1430)), ("flou", (1710, 1240, 1910, 1430))]),
-    "f03": ("Adults/Female_Adult_03", "f003", True, .75, [("tissu", (515, 725, 690, 915), (170, 0))]),
-    "f08": ("Adults/Female_Adult_08", "f008", True, .55, [("tissu", (870, 960, 1200, 1270), -760), ("flou", (110, 1270, 300, 1440)), ("flou", (1610, 1270, 1800, 1440))]),
-    "f13": ("Adults/Female_Adult_13", "f019", True, .15, []),
-    "f17": ("Adults/Female_Adult_17", "f006", True, 0., [("flou", (1060, 1110, 1160, 1200)), ("flou", (1170, 1540, 1290, 1620))]),
-    "ff2": ("Adults/Female_Party_02", "f022", True, .5, [("tissu", (530, 595, 650, 700), 110), ("flou", (130, 1090, 320, 1230)), ("flou", (1740, 1090, 1930, 1230))]),
-    "m01": ("Adults/Male_Adult_01", "m002", False, .35, []),
-    "m08": ("Adults/Male_Adult_08", "m014", False, .8, []),
-    "m09": ("Adults/Male_Adult_09", "m017", False, .7, [("tissu", (890, 1070, 1200, 1400), -850), ("flou", (1080, 1600, 1260, 1720)), ("tissu", (170, 1480, 270, 1740), (150, 0)), ("flou", HAUT_GAUCHE), ("flou", HAUT_DROITE)]),
-    "m11": ("Adults/Male_Adult_11", "m001", False, .1, [("flou", HAUT_GAUCHE), ("flou", HAUT_DROITE)]),
-    "m12": ("Adults/Male_Adult_12", "m007", False, 0., [("flou", HAUT_GAUCHE), ("flou", HAUT_DROITE)]),
-    "m14": ("Adults/Male_Adult_14", "m012", False, .2, []),
-    "m16": ("Adults/Male_Adult_16", "m019", False, 0., [("tissu", (870, 1060, 1230, 1530), -870), ("flou", HAUT_GAUCHE), ("flou", HAUT_DROITE), ("flou", (640, 1820, 720, 1920)), ("flou", (1330, 1820, 1410, 1920))]),
-    "fs2": ("Professions/Sports_Female_02", "f013", True, .65, []),
-    "ms4": ("Professions/Sports_Male_04", "m026", False, .6, []),
-    "mw1": ("Professions/Wood_Male_01", "m110", False, .35, [("flou", (110, 95, 280, 280)), ("flou", (1780, 95, 1950, 280))]),
+    # nom : (dossier, préfixe, femme, pieds nus dans les chaussures, retouches)
+    "f01": ("Adults/Female_Adult_01", "f001", True, True, [("flou", (110, 1240, 310, 1430)), ("flou", (1710, 1240, 1910, 1430))]),
+    "f02": ("Adults/Female_Adult_02", "f002", True, True, [("flou", (170, 1132, 290, 1216)), ("flou", (1758, 1132, 1878, 1216))]),
+    "f03": ("Adults/Female_Adult_03", "f003", True, True, [("tissu", (515, 725, 690, 915), (170, 0))]),
+    "f08": ("Adults/Female_Adult_08", "f008", True, False, [("tissu", (870, 960, 1200, 1270), -760), ("flou", (110, 1270, 300, 1440)), ("flou", (1610, 1270, 1800, 1440)), ("flou", (1058, 1668, 1110, 1738)), ("flou", (1912, 816, 1956, 856))]),
+    "f13": ("Adults/Female_Adult_13", "f019", True, False, []),
+    "f17": ("Adults/Female_Adult_17", "f006", True, True, [("flou", (1060, 1110, 1160, 1200)), ("flou", (1170, 1540, 1290, 1620))]),
+    "ff2": ("Adults/Female_Party_02", "f022", True, True, [("tissu", (530, 595, 650, 700), 110), ("flou", (130, 1090, 320, 1230)), ("flou", (1740, 1090, 1930, 1230))]),
+    "m01": ("Adults/Male_Adult_01", "m002", False, False, []),
+    "m08": ("Adults/Male_Adult_08", "m014", False, False, [("flou", (150, 14, 236, 70)), ("flou", (115, 140, 275, 240)), ("flou", (1805, 145, 1935, 248))]),
+    "m09": ("Adults/Male_Adult_09", "m017", False, False, [("tissu", (890, 1070, 1200, 1400), -850), ("flou", (1080, 1600, 1260, 1720)), ("tissu", (170, 1480, 270, 1740), (150, 0)), ("flou", HAUT_GAUCHE), ("flou", HAUT_DROITE)]),
+    "m11": ("Adults/Male_Adult_11", "m001", False, False, [("flou", HAUT_GAUCHE), ("flou", HAUT_DROITE)]),
+    "m12": ("Adults/Male_Adult_12", "m007", False, False, [("flou", HAUT_GAUCHE), ("flou", HAUT_DROITE)]),
+    "m14": ("Adults/Male_Adult_14", "m012", False, False, [("flou", (146, 16, 222, 66))]),
+    "m16": ("Adults/Male_Adult_16", "m019", False, False, [("tissu", (870, 1060, 1230, 1530), -870), ("flou", HAUT_GAUCHE), ("flou", HAUT_DROITE), ("flou", (640, 1820, 720, 1920)), ("flou", (1330, 1820, 1410, 1920)), ("tissu", (985, 845, 1065, 925), (-90, 0)), ("flou", (505, 1580, 607, 1668)), ("flou", (1441, 1580, 1543, 1668))]),
+    "fs2": ("Professions/Sports_Female_02", "f013", True, False, []),
+    "ms4": ("Professions/Sports_Male_04", "m026", False, False, []),
+    "mw1": ("Professions/Wood_Male_01", "m110", False, False, [("flou", (110, 95, 280, 280)), ("flou", (1780, 95, 1950, 280))]),
 }
 A = "Assets/Animations/"
 MARCHES = {True: A + "all_animations_max_motextr_xy/f_walk_neutral_01.max.fbx", False: A + "all_animations_max_motextr_xy/m_walk_neutral_01.max.fbx"}
 ATTENTES = {True: A + "all_animations_max_motextr_static/f_idle_neutral_01.max.fbx", False: A + "all_animations_max_motextr_static/m_idle_neutral_01.max.fbx"}
 CONVERSATION = A + "all_animations_max_motextr_static/m_gestic_talk_neutral_01.max.fbx"
 PAR_SECONDE = 10                        # poses par seconde, debout ; la marche garde ses 30
-OS = ["Pelvis", "Spine", "Spine1", "Spine2", "Neck", "Head"] + [f"{c} {o}" for c in "LR" for o in ("Clavicle", "UpperArm", "Forearm", "Hand", "Thigh", "Calf", "Foot", "Toe0",
-     *(f"Finger{d}{p}" for d in range(5) for p in ("", "1")))]
+OS = G.OS
 # Repère de Rocketbox (y vers le haut, visage vers z) -> repère local d'Unreal : x devant, y à droite, z en haut
 VERS_UE = np.array([[0, 0, 1], [-1, 0, 0], [0, 1, 0]], "f8")
 
@@ -238,6 +241,17 @@ def silhouette(chemin):
     noms = [nom[a] for a, b, _ in liens if o.get(a, [""])[0] == "Material"]
     coins, quoi = np.array(coins), np.array(quoi)
     garde = ~(np.array([n.endswith("opacity") for n in noms])[quoi] & (cils[k[coins]].mean(1) > .2))          # sans cils : le visage est effacé
+    # L'intérieur de la bouche prend le ton des lèvres : pas de dents, pas de jour entre les lèvres. Sa place dans l'image sert aux objets portés (tenues.py)
+    u = U[coins].mean(1) * (1, -1) + (0, 1)
+    bouche = np.array([n.endswith("head") for n in noms])[quoi] & np.where(u[:, 1] > .80, u[:, 0] < .205, (u[:, 1] > .60) & (u[:, 0] < .13))
+    if "Wood_Male" in str(chemin):
+        bouche &= (u[:, 1] > .81) | (u[:, 0] < .085)
+    nuque = np.array([n.endswith("head") for n in noms])[quoi] & (P[k[coins]].mean(1)[:, 2] < -3)
+    bouche &= ~nuque                                         # des mèches de la nuque ont leur place tout contre celle de la bouche ; un coin qui déborde sur les matières des objets est rentré
+    c = coins[nuque].ravel()
+    c = c[(U[c, 1] < 1 - H.COIN[1] / 1024 + .003) & (U[c, 0] < (H.COIN[2] + 5) / 1024)]
+    U[c, 0] = (H.COIN[2] + 5) / 1024
+    U[coins[bouche]] = (.5, 1 - 860 / 2048)
     return P, N, U, k, coins[garde], quoi[garde], noms, W, R, T
 
 
@@ -245,17 +259,11 @@ def silhouette(chemin):
 def adapter(Rm, Tm, R0, T0, W, P, marche):
     """Le mouvement d'un squelette donné à un autre : mêmes orientations, longueurs du personnage. Rend les matrices de peau (images x os x 3 x 4) et la vitesse de marche."""
     i = {n: k for k, n in enumerate(OS)}
-    def accroche(n):                                         # l'os qui porte celui-ci, dans le corps et non dans le fichier
-        c, _, q = n.partition(" ")
-        if not q:
-            return OS[OS.index(n) - 1] if n != "Pelvis" else None
-        return {"Clavicle": "Spine2", "UpperArm": f"{c} Clavicle", "Forearm": f"{c} UpperArm", "Hand": f"{c} Forearm", "Thigh": "Pelvis", "Calf": f"{c} Thigh", "Foot": f"{c} Calf",
-                "Toe0": f"{c} Foot"}.get(q) or (f"{c} {q[:-1]}" if len(q) == 8 else f"{c} Hand")
     jambe = lambda T: sum(np.linalg.norm(T[..., i[a], :] - T[..., i[b], :], axis=-1).mean() for a, b in (("L Thigh", "L Calf"), ("L Calf", "L Foot")))
     T = np.zeros_like(Tm)
     T[:, 0] = Tm[:, 0] * (jambe(T0) / jambe(Tm))
     for n in OS[1:]:
-        k, p = i[n], i[accroche(n)]
+        k, p = i[n], i[G.accroche(n)]
         T[:, k] = T[:, p] + np.einsum("nij,j->ni", Rm[:, p], R0[p].T @ (T0[k] - T0[p]))
     S = np.einsum("nkij,kjl->nkil", Rm, R0.transpose(0, 2, 1))
     D = T - np.einsum("nkij,kj->nki", S, T0)
@@ -285,9 +293,11 @@ def adapter(Rm, Tm, R0, T0, W, P, marche):
     return np.concatenate([VERS_UE @ S @ VERS_UE.T, (D @ VERS_UE.T)[..., None]], -1), vitesse, {"glissement_median_cm_s": round(glisse, 1), "sous_le_sol_max_cm": round(float(-q[:, :, 1].min()), 2)}
 
 
-def boucler(Rm, Tm, duree, pas):
-    """Extrait un mouvement debout qui revient sans saut à son début : fondu sur la dernière seconde."""
+def boucler(Rm, Tm, duree, pas, depart=0.):
+    """Extrait un mouvement debout qui revient sans saut à son début : fondu sur la dernière seconde. depart : en secondes, s'il en reste assez."""
     n = min(int(duree * 30), len(Rm) - 31)
+    d = min(int(depart * 30), len(Rm) - 31 - n)
+    Rm, Tm = Rm[d:], Tm[d:]
     f = np.clip((np.arange(n + 1) - (n - 30)) / 30, 0, 1)
     f = f * f * (3 - 2 * f)
     R, T = Rm[:n + 1].copy(), Tm[:n + 1].copy()
@@ -311,8 +321,10 @@ def peau(a):
     return ndi.gaussian_filter(ndi.median_filter(p, 5), 2)
 
 
-def images(nom, d, prefixe, bronzage, retouches):
-    """Textures réduites à 1024 au plus, sans marque ; la peau de Rocketbox est claire, celle des passants de Papeete moins souvent."""
+def images(nom, d, prefixe, pieds_nus, retouches, corps):
+    """Textures réduites à 1024 au plus, sans marque ; vêtements, peau et cheveux y sont gris, et leurs zones dans T_*_zones : la couleur de chacun vient de l'application.
+    corps : U, k, coins, quoi, noms, W et P du personnage."""
+    U, k, coins, quoi, noms, W, P = corps
     t = SOURCE / "Assets/Avatars" / d / "Textures"
     for f in sorted(t.glob(f"{prefixe}_*.tga")):
         genre = f.stem[len(prefixe) + 1:]
@@ -320,8 +332,8 @@ def images(nom, d, prefixe, bronzage, retouches):
         if genre == "body_color":
             i = i.convert("RGB")
             assert i.size == (2048, 2048)
-            for quoi, r, *ecart in retouches:
-                if quoi == "flou":
+            for facon, r, *ecart in retouches:
+                if facon == "flou":
                     morceau = i.crop(r).filter(ImageFilter.GaussianBlur(11))
                 else:
                     dx, dy = ecart[0] if isinstance(ecart[0], tuple) else (0, ecart[0])
@@ -333,34 +345,79 @@ def images(nom, d, prefixe, bronzage, retouches):
         if genre == "head_color":
             assert i.size == (2048, 2048)
             i = Image.fromarray(np.uint8(255 * np.clip(effacer_visage(np.asarray(i.convert("RGB"), "f4") / 255, nom), 0, 1)))
+        if genre == "body_normal":                           # ni broderie ni lettre en creux sous une marque effacée
+            i, u = i.convert("RGB"), i.width / 2048
+            for _, c, *_ in retouches:
+                c = [round(v * u) for v in c]
+                i.paste(i.crop(c).filter(ImageFilter.GaussianBlur(11 * u)), c[:2])
         if genre == "head_normal":                           # les plis des lèvres et des paupières aussi : il ne reste que le relief du maillage
             a = np.asarray(i.convert("RGB"), "f4")
             u = i.width / 2048
             m = zone(a.shape, [v * u for v in VISAGE], .16)[..., None]
             i = Image.fromarray(np.uint8(np.clip(a * (1 - m) + ndi.gaussian_filter(a, (60 * u, 60 * u, 0)) * m, 0, 255)))
-        if "color" in genre and "opacity" not in genre:
+        if genre in ("body_color", "head_color"):
             a = np.asarray(i.convert("RGB"), "f4") / 255
-            p = peau(a)[..., None]
-            a = np.clip(a * (1 - p * bronzage) + a * (.66, .53, .44) * p * bronzage, 0, 1)
-            if genre == "body_color":                        # l'alpha dit où est l'étoffe : M_Passant en change la teinte. Jamais 0, qu'Unreal prendrait pour du vide
-                a = np.concatenate([a, 1 - .75 * p], 2)
-            i = Image.fromarray(np.uint8(255 * a))
-        taille = {"body": 1024, "head": 1024, "opacity": 512}[genre.split("_")[0]]
-        if genre == "head_normal":
-            taille = 512
-        i = i.convert("RGBA" if genre in ("body_color", "opacity_color") else "RGB")
+            p, partie = peau(a), next(m for m, x in enumerate(noms) if x.endswith(genre[:4]))
+            pieces, parts, plein = H.ilots(U, coins[quoi == partie], k, W, 2048)
+            z = np.zeros((2048, 2048, 4), "f4")              # haut, bas, peau, cheveux
+            if genre == "body_color":
+                z[..., 0], z[..., 1], z[..., 2] = H.zones_corps(a, p, pieces, parts, plein, pieds_nus, nom in H.TOUT_TISSU)
+            else:
+                z[..., 1], z[..., 2], z[..., 3] = H.zones_tete(a, p, nom, plein, OEIL_MW1 if nom == "mw1" else OEIL)
+            a = H.lineaire(a)
+            for c, (nuance, clairs) in enumerate(((.12, .8), (.15, .8), (1., .5), (.3, .45))):
+                a = H.unir(a, z[..., c], plein, nuance, clairs)
+            petit = lambda x, n: x.reshape(n, 2048 // n, n, 2048 // n, -1).mean((1, 3))
+            a, z = H.srvb(petit(a, 1024)), petit(z, 512)
+            if genre == "head_color":
+                a = raccorder_cou(a, z, nom, U, P[k], coins, quoi, noms)
+                H.coin(a, z, np.ones((1024, 1024, 3), "f4"))
+            z[..., 3] = z[..., 3].clip(.004, 1)              # Unreal repeint les pixels tout à fait transparents d'un PNG
+            Image.fromarray(np.uint8(255 * z.clip(0, 1) + .5), "RGBA").save(SORTIE / f"T_{nom}_{genre[:4]}_zones.png")
+            Image.fromarray(np.uint8(255 * a + .5)).save(SORTIE / f"T_{nom}_{genre}.png")
+            continue
+        taille = {"body": 1024, "head": 512, "opacity": 512}[genre.split("_")[0]]
+        i = i.convert("RGBA" if genre == "opacity_color" else "RGB")
         if "opacity" in genre:                               # les bords transparents prennent la couleur des mèches : pas de liseré
             a = np.asarray(i, "f4")
             w = a[..., 3:] / 255
             flou = lambda x: ndi.gaussian_filter(x, (12, 12, 0))
             c = np.where(w > .5, a[..., :3], flou(a[..., :3] * w) / np.maximum(flou(w), 1e-3))
+            c = 255 * H.srvb(H.unir(H.lineaire(c / 255), np.ones(c.shape[:2], "f4"), w[..., 0] > .5, .3, .45))
             i = Image.fromarray(np.uint8(np.clip(np.concatenate([c, a[..., 3:]], 2), 0, 255)), "RGBA")
         i = i.resize((min(taille, i.width), min(taille, i.height)), Image.LANCZOS)
+        if genre == "head_normal":
+            a = np.asarray(i, "f4").copy() / 255
+            H.coin(np.ones((1024, 1024, 3), "f4"), np.ones((512, 512, 4), "f4"), a)
+            i = Image.fromarray(np.uint8(255 * a + .5))
         i.save(SORTIE / f"T_{nom}_{genre}.png")
 
 
-# Le visage dans l'image de la tête, la même pour tous (2048) : gauche, haut, droite, bas ; puis l'œil, et la barbe du bûcheron, qui descend plus bas
-VISAGE, BARBE, OEIL = (690, 390, 1358, 985), 1150, (395, 1730, 730, 2048)
+def raccorder_cou(a, z, nom, U, P, coins, quoi, noms):
+    """La peau du cou prend peu à peu le ton de celle du buste : chaque image a été ramenée au gris de son côté, la couture se verrait. a : image de la tête (1024) ; celle du corps est déjà écrite."""
+    corps = [np.asarray(Image.open(SORTIE / f"T_{nom}_body_{x}.png"), "f4") / 255 for x in ("color", "zones")]
+    tete, buste = (np.unique(coins[quoi == next(m for m, x in enumerate(noms) if x.endswith(g))]) for g in ("head", "body"))
+    d, j = cKDTree(P[buste]).query(P[tete])
+    i = np.flatnonzero(d < .05)
+    j = j[i]
+    ou = lambda c, n: np.clip(((U[c] * (1, -1) + (0, 1)) * n).astype(int), 0, n - 1).T
+    (x, y), (u, v) = ou(tete[i], 1024), ou(buste[j], 1024)
+    ici, la = (H.lineaire(ndi.uniform_filter(m[..., :3], (7, 7, 1))) for m in (a, corps[0]))
+    bon = (z[y // 2, x // 2, 2] > .8) & (corps[1][v // 2, u // 2, 2] > .8)
+    if bon.sum() < 8:                                        # col fermé : rien à raccorder
+        return a
+    ecart = np.log(la[v[bon], u[bon]] / ici[y[bon], x[bon]].clip(1e-3)).clip(-.7, .7)
+    Y, X = np.mgrid[4:1024:8, 4:1024:8]
+    d2 = (X[..., None] - x[bon]) ** 2 + (Y[..., None] - y[bon]) ** 2
+    w = 1 / (d2 + 400.)
+    champ = (w @ ecart / w.sum(-1, keepdims=True)) * np.clip(1.08 - np.sqrt(d2.min(-1)) / 170, 0, 1)[..., None] ** 1.5
+    champ = ndi.zoom(champ, (8, 8, 1), order=1)
+    peau_ = np.repeat(np.repeat(z[..., 2:3], 2, 0), 2, 1)
+    return H.srvb(H.lineaire(a) * np.exp(champ * peau_))
+
+
+# Le visage dans l'image de la tête, la même pour tous (2048) : gauche, haut, droite, bas ; la barbe du bûcheron descend plus bas ; l'œil est un disque (centre et rayon) : autour, ce sont déjà des mèches
+VISAGE, BARBE, OEIL, OEIL_MW1 = (690, 390, 1358, 985), 1150, (539, 1909, 122), (387, 1468, 122)
 
 
 def zone(forme, r, bord):
@@ -397,7 +454,8 @@ def effacer_visage(a, nom):
         creux += f * np.exp(-((X - x) / rx) ** 2 - ((Y - y) / ry) ** 2)
     k = (m * (1 - meche))[..., None]
     a = a * (1 - k) + np.clip(fond * (1 - creux[..., None]) + grain, 0, 1) * k
-    o = zone(a.shape, (180, 1250, 580, 1650) if nom == "mw1" else OEIL, .02)[..., None] > 0              # le globe de l'œil : même ton, à l'ombre
+    x, y, r = OEIL_MW1 if nom == "mw1" else OEIL
+    o = ((X - x) ** 2 + (Y - y) ** 2 < r * r)[..., None]     # le globe de l'œil : même ton, à l'ombre
     return np.where(o, fond[570, 1024] * .62, a).astype("f4")
 
 
@@ -412,57 +470,98 @@ def contour(ecart):
 
 
 # ---------------------------------------------------------------- un personnage
-def personnages():
+def sources():
+    """Les cinq mouvements enregistrés : la marche et l'attente de chacun, la parole."""
+    return {s: mouvement(SOURCE / f) for s, f in MARCHES.items()}, {s: mouvement(SOURCE / f) for s, f in ATTENTES.items()}, mouvement(SOURCE / CONVERSATION)
+
+
+def mouvements(corps, femme, rang, marche, calme, paroles, seuls=G.GESTES):
+    """Toutes les poses d'un personnage, dans l'ordre de gestes.GESTES : les poses, (première ligne, durée, vitesse) et un contrôle par geste."""
+    pas = 30 // PAR_SECONDE
+    al = np.random.default_rng(900 + rang)
+    style = al.uniform(.55, .95) if femme else al.uniform(.80, 1.30), al.uniform(-1.5, 3.5), al.uniform(-3, 6), al.uniform(.6, 1.5)
+    extrait = lambda duree: boucler(*calme[femme], duree, pas, al.uniform(0, 20))
+    lignes, bandes, notes = [], [], {}
+    for geste in seuls:
+        if geste.startswith("assis") or geste == "attable":
+            Rm, _ = boucler(*paroles, 14, pas, 4.) if geste == "assis_parle" else extrait(11)
+            q, v, note = asseoir(corps, Rm, geste, 90 + rang)
+        else:
+            if geste.startswith("marche"):
+                Rm, Tm = marche[femme]
+                Rm = G.ancrer(corps, G.allure(corps, Rm, Tm, style), Tm)
+                if geste != "marche":
+                    Rm, Tm = getattr(G, geste)(corps, Rm, Tm, np.linspace(0, 1, len(Rm)))
+                    Rm[-1] = Rm[0]                           # le dernier instant est le premier
+            elif geste in ("attend", "parle"):
+                Rm, Tm = boucler(*(calme[femme] if geste == "attend" else paroles), 14 if geste == "attend" else 20, pas)
+            else:
+                Rm, Tm = G.debout(corps, geste, *extrait(11))
+            q, v, note = adapter(Rm, Tm, corps.R0, corps.T0, corps.W, corps.P, geste.startswith("marche"))
+        bandes.append((sum(map(len, lignes)), len(q) - 1, v))
+        lignes.append(q)
+        notes[geste] = note
+    return np.concatenate(lignes).astype("<f2"), bandes, notes       # lignes x os x 3 x 4
+
+
+def lire_corps(d):
+    P, N, U, k, coins, quoi, noms, W, R0, T0 = silhouette(SOURCE / "Assets/Avatars" / d / "Export" / f"{d.split('/')[1]}.fbx")
+    oublies = W.sum(1) < .01                                 # un sommet oublié suit son voisin
+    if oublies.any():
+        W[oublies] = W[~oublies][cKDTree(P[~oublies]).query(P[oublies])[1]]
+    W /= W.sum(1, keepdims=True)
+    W4, code = quatre_os(W)
+    return P, N, U, k, coins, quoi, noms, W, code, G.Corps(R0, T0, W4, P)
+
+
+def personnages(seuls=()):
     SORTIE.mkdir(parents=True, exist_ok=True)
-    marche = {s: mouvement(SOURCE / f) for s, f in MARCHES.items()}
-    attente = {s: boucler(*mouvement(SOURCE / f), 14, 30 // PAR_SECONDE) for s, f in ATTENTES.items()}
-    parle = boucler(*mouvement(SOURCE / CONVERSATION), 20, 30 // PAR_SECONDE)
+    enregistres = sources()
+    H.etoffes(SORTIE / "T_etoffes.png")
     bilan, tetes, blocs = {}, [], []
-    for nom, (d, prefixe, femme, bronzage, retouches) in PERSONNAGES.items():
-        P, N, U, k, coins, quoi, noms, W, R0, T0 = silhouette(SOURCE / "Assets/Avatars" / d / "Export" / f"{d.split('/')[1]}.fbx")
-        seuls = W.sum(1) < .01                               # un sommet oublié suit son voisin
-        if seuls.any():
-            W[seuls] = W[~seuls][cKDTree(P[~seuls]).query(P[seuls])[1]]
-        W /= W.sum(1, keepdims=True)
-        # Quatre os par sommet, au plus : « numéro + poids » dans un seul nombre
-        o = np.argsort(-W, 1)[:, :4]
-        w = np.take_along_axis(W, o, 1)
-        w /= w.sum(1, keepdims=True)
-        code = (o + np.minimum(w, .999)).astype("f4")
-        W4 = np.zeros_like(W)
-        np.put_along_axis(W4, o, w, 1)
-        lignes, bandes, notes = [], [], {}
-        for (Rm, Tm), m, c in ((marche[femme], True, "marche"), (attente[femme], False, "attente"), (parle, False, "parle")):
-            q, v, note = adapter(Rm, Tm, R0, T0, W4, P, m)
-            bandes.append((sum(map(len, lignes)), len(q) - 1, v))
-            lignes.append(q)
-            notes[c] = note
-        poses = np.concatenate(lignes).astype("<f2")                 # lignes x os x 3 x 4
+    for rang, (nom, (d, prefixe, femme, pieds_nus, retouches)) in enumerate(PERSONNAGES.items()):
+        if seuls and nom not in seuls:
+            continue
+        P, N, U, k, coins, quoi, noms, W, code, corps = lire_corps(d)
+        R0, T0 = corps.R0, corps.T0
+        poses, bandes, notes = mouvements(corps, femme, rang, *enregistres)
         # Maillage : un sommet par position, normale et place dans l'image
         parties = []
         V = P @ VERS_UE.T / 100
+        gl = lambda a: a[:, [0, 2, 1]]
+        numero = {x: next((m for m, y in enumerate(noms) if y.endswith(x)), -1) for x in ("body", "head")}
+        ajouts = H.objets(nom, femme, P, U, k, coins, quoi, numero["head"], numero["body"], W, R0, T0)
+        couvert = H.cacher_sous_pareo(P, k, coins, W, T0) & (femme and nom not in H.SANS_PAREO) & (quoi == numero["body"])
         for m in np.unique(quoi):
-            c = coins[quoi == m].reshape(-1)
-            cle = np.c_[k[c], np.round(U[c] * 8192), np.round(N[c] * 64)].astype("i8")
+            c, etat = coins[quoi == m].reshape(-1), np.repeat(couvert[quoi == m] * H.SOUS_PAREO, 3)
+            cle = np.c_[k[c], np.round(U[c] * 8192), np.round(N[c] * 64), etat].astype("i8")
             _, premier, tri = np.unique(cle, axis=0, return_index=True, return_inverse=True)
-            c = c[premier]
+            c, etat = c[premier], etat[premier]
             n = N[c] @ VERS_UE.T
             s = k[c]
-            gl = lambda a: a[:, [0, 2, 1]]
-            parties.append({"nom": noms[m].split("_")[-1], "sommets": gl(V[s]), "triangles": tri.reshape(-1, 3), "normales": gl(n), "uv": np.c_[U[c][:, 0], 1 - U[c][:, 1]], "uv1": code[s][:, :2], "uv2": code[s][:, 2:]})
+            x = {"nom": noms[m].split("_")[-1], "sommets": gl(V[s]), "triangles": tri.reshape(-1, 3), "normales": gl(n), "uv": np.c_[U[c][:, 0], 1 - U[c][:, 1]], "uv1": code[s][:, :2] + np.c_[64. * etat, 0 * etat], "uv2": code[s][:, 2:]}
+            if m == numero["head"]:
+                Po, No, Uo, To, Wo, etat = ajouts
+                co = quatre_os(Wo)[1]
+                x["triangles"] = np.r_[x["triangles"], To + len(s)]
+                x |= {c: np.r_[x[c], y] for c, y in (("sommets", gl(Po @ VERS_UE.T / 100)), ("normales", gl(No @ VERS_UE.T)), ("uv", Uo), ("uv1", co[:, :2] + np.c_[64. * etat, 0 * etat]), ("uv2", co[:, 2:]))}
+            parties.append(x)
         ecrire_glb(SORTIE / f"{nom}.glb", parties)
-        images(nom, d, prefixe, bronzage, retouches)
-        tetes.append((nom, femme, poses.shape, bandes, float(V[:, 2].max())))
+        images(nom, d, prefixe, pieds_nus, retouches, (U, k, coins, quoi, noms, W, P))
+        haut = float(V[:, 2].max())
+        tetes.append((nom, femme, poses.shape, bandes, haut, sum(1 << e - 1 for e in range(1, 8) if (ajouts[5] == e).any()) | H.FLEURI * (nom in H.FLEURIS)))
         blocs.append(poses.tobytes())
-        bilan[nom] = {"source": d, "triangles": len(coins), "taille_m": round(float(np.ptp(V[:, 2])), 2), "vitesse_marche_m_s": round(bandes[0][2] / 100, 2), **notes}
+        bilan[nom] = {"source": d, "triangles": len(coins), "triangles_objets": len(ajouts[3]), "taille_m": round(float(np.ptp(V[:, 2])), 2), "vitesse_marche_m_s": round(bandes[0][2] / 100, 2), **notes}
         print(nom, json.dumps(bilan[nom], ensure_ascii=False), flush=True)
-    # « TPOS », version, nombre, os ; puis par personnage nom, femme, lignes, trois mouvements (première ligne, durée en lignes, m/s) ; puis les poses en demi-flottants, os par os
+    if seuls:
+        return
+    # « TPOS », version, nombre, os, mouvements ; puis par personnage nom, femme, lignes, hauteur, objets qu'il peut porter, et ses mouvements (première ligne, durée en lignes, m/s) ; puis les poses en demi-flottants, os par os
     sortie = PROJET_UE / "Content" / "Donnees" / "vie_poses.bin"
     sortie.parent.mkdir(parents=True, exist_ok=True)
     with open(sortie, "wb") as f:
-        f.write(struct.pack("<4s3I", b"TPOS", 1, len(tetes), len(OS)))
-        for nom, femme, forme, bandes, h in tetes:
-            f.write(struct.pack("<8s2If", nom.encode(), int(femme), forme[0], h) + b"".join(struct.pack("<2If", a, n, v / 100) for a, n, v in bandes))
+        f.write(struct.pack("<4s4I", b"TPOS", 2, len(tetes), len(OS), len(G.GESTES)))
+        for nom, femme, forme, bandes, h, porte in tetes:
+            f.write(struct.pack("<8s2IfI", nom.encode(), int(femme), forme[0], h, porte) + b"".join(struct.pack("<2If", a, n, v / 100) for a, n, v in bandes))
         for b in blocs:
             f.write(b)
     sortie.with_name("licence_rocketbox.txt").write_bytes((SOURCE / "LICENSE.md").read_bytes())             # la licence MIT accompagne l'application
@@ -470,6 +569,31 @@ def personnages():
     (RAPPORTS / "personnages.json").write_text(json.dumps(r, indent=1, ensure_ascii=False), encoding="utf-8")
 
 
+def quatre_os(W):
+    """Quatre os par sommet, au plus : leurs poids, et « numéro + poids » dans un seul nombre."""
+    o = np.argsort(-W, 1)[:, :4]
+    w = np.take_along_axis(W, o, 1)
+    w /= w.sum(1, keepdims=True)
+    W4 = np.zeros_like(W)
+    np.put_along_axis(W4, o, w, 1)
+    return W4, (o + np.minimum(w, .999)).astype("f4")
+
+
+def asseoir(corps, Rm, geste, graine):
+    """Poses assises, prêtes à écrire, et leur contrôle : semelles et assise, en cm."""
+    R, T = G.assoir(corps, Rm, geste, graine)
+    S, D = G.matrices(corps, R, T)
+    V = G.poser(corps, R[::7], T[::7])
+    pieds = corps.W[:, [G.I[f"{c} {o}"] for c in "LR" for o in ("Foot", "Toe0")]].sum(1) > .9
+    siege = (corps.W[:, 0] > .5) & (corps.P[:, 1] < corps.T0[0, 1])
+    note = {"semelles_cm": [round(float(x), 1) for x in (V[:, pieds, 1].min(1).min(), V[:, pieds, 1].min(1).max())], "assise_cm": round(float(np.percentile(V[:, siege, 1], 1)), 1)}
+    return np.concatenate([VERS_UE @ S @ VERS_UE.T, (D @ VERS_UE.T)[..., None]], -1), 0., note
+
+
 if __name__ == "__main__":
-    for e in sys.argv[1:] or ("telecharger", "personnages"):
-        {"telecharger": telecharger, "personnages": personnages}[e]()
+    demandes = sys.argv[1:] or ["telecharger", "personnages"]
+    if "telecharger" in demandes:
+        telecharger()
+    noms_ = [x for x in demandes if x in PERSONNAGES]           # quelques-uns seulement : pour essayer, sans écrire vie_poses.bin
+    if "personnages" in demandes or noms_:
+        personnages(noms_)

@@ -231,7 +231,255 @@
    "ecart_au_laser_m": 0.01
   }
  ],
- "endroits_recouverts": 35,
+ "endroits_recouverts": 16,
+ "bouts": [
+  {
+   "est": 1189,
+   "nord": 3009,
+   "marche_cm": 7,
+   "marche_max_cm": 81
+  },
+  {
+   "est": 1107,
+   "nord": 3084,
+   "marche_cm": 12,
+   "marche_max_cm": 78
+  },
+  {
+   "est": 273,
+   "nord": 1141,
+   "marche_cm": 6,
+   "marche_max_cm": 88
+  },
+  {
+   "est": 309,
+   "nord": 1183,
+   "marche_cm": 5,
+   "marche_max_cm": 15
+  },
+  {
+   "est": 329,
+   "nord": 1178,
+   "marche_cm": 6,
+   "marche_max_cm": 392
+  },
+  {
+   "est": 318,
+   "nord": 1178,
+   "marche_cm": 5,
+   "marche_max_cm": 140
+  },
+  {
+   "est": 319,
+   "nord": 1163,
+   "marche_cm": 625,
+   "marche_max_cm": 634
+  },
+  {
+   "est": 287,
+   "nord": 1164,
+   "marche_cm": 714,
+   "marche_max_cm": 720
+  },
+  {
+   "est": 3357,
+   "nord": 3071,
+   "marche_cm": 15,
+   "marche_max_cm": 77
+  },
+  {
+   "est": 764,
+   "nord": 1189,
+   "marche_cm": 6,
+   "marche_max_cm": 24
+  },
+  {
+   "est": 782,
+   "nord": 1196,
+   "marche_cm": 6,
+   "marche_max_cm": 294
+  },
+  {
+   "est": 644,
+   "nord": 1331,
+   "marche_cm": 7,
+   "marche_max_cm": 10
+  },
+  {
+   "est": 665,
+   "nord": 1335,
+   "marche_cm": 6,
+   "marche_max_cm": 9
+  },
+  {
+   "est": 647,
+   "nord": 1319,
+   "marche_cm": 5,
+   "marche_max_cm": 9
+  },
+  {
+   "est": 670,
+   "nord": 1324,
+   "marche_cm": 6,
+   "marche_max_cm": 85
+  },
+  {
+   "est": 2870,
+   "nord": 1135,
+   "marche_cm": 6,
+   "marche_max_cm": 10
+  },
+  {
+   "est": 2861,
+   "nord": 1147,
+   "marche_cm": 8,
+   "marche_max_cm": 11
+  },
+  {
+   "est": 2821,
+   "nord": 1097,
+   "marche_cm": 11,
+   "marche_max_cm": 18
+  },
+  {
+   "est": 2831,
+   "nord": 1099,
+   "marche_cm": 7,
+   "marche_max_cm": 12
+  },
+  {
+   "est": 2746,
+   "nord": 1410,
+   "marche_cm": 6,
+   "marche_max_cm": 8
+  },
+  {
+   "est": 2755,
+   "nord": 1404,
+   "marche_cm": 10,
+   "marche_max_cm": 23
+  },
+  {
+   "est": 2004,
+   "nord": 2406,
+   "marche_cm": 14,
+   "marche_max_cm": 66
+  },
+  {
+   "est": 1994,
+   "nord": 2399,
+   "marche_cm": 15,
+   "marche_max_cm": 56
+  },
+  {
+   "est": 1929,
+   "nord": 2590,
+   "marche_cm": 31,
+   "marche_max_cm": 67
+  },
+  {
+   "est": 1939,
+   "nord": 2593,
+   "marche_cm": 15,
+   "marche_max_cm": 77
+  },
+  {
+   "est": 1979,
+   "nord": 2456,
+   "marche_cm": 18,
+   "marche_max_cm": 39
+  },
+  {
+   "est": 1968,
+   "nord": 2452,
+   "marche_cm": 22,
+   "marche_max_cm": 55
+  },
+  {
+   "est": 3989,
+   "nord": 487,
+   "marche_cm": 16,
+   "marche_max_cm": 34
+  },
+  {
+   "est": 4019,
+   "nord": 501,
+   "marche_cm": 14,
+   "marche_max_cm": 41
+  },
+  {
+   "est": 2170,
+   "nord": 726,
+   "marche_cm": 9,
+   "marche_max_cm": 48
+  },
+  {
+   "est": 2179,
+   "nord": 731,
+   "marche_cm": 11,
+   "marche_max_cm": 55
+  },
+  {
+   "est": 3154,
+   "nord": 443,
+   "marche_cm": 9,
+   "marche_max_cm": 14
+  },
+  {
+   "est": 3161,
+   "nord": 458,
+   "marche_cm": 14,
+   "marche_max_cm": 32
+  },
+  {
+   "est": 2429,
+   "nord": 530,
+   "marche_cm": 10,
+   "marche_max_cm": 14
+  },
+  {
+   "est": 2424,
+   "nord": 518,
+   "marche_cm": 4,
+   "marche_max_cm": 14
+  },
+  {
+   "est": 1784,
+   "nord": 3158,
+   "marche_cm": 7,
+   "marche_max_cm": 171
+  },
+  {
+   "est": 1803,
+   "nord": 3163,
+   "marche_cm": 21,
+   "marche_max_cm": 137
+  },
+  {
+   "est": 305,
+   "nord": 251,
+   "marche_cm": 11,
+   "marche_max_cm": 223
+  },
+  {
+   "est": 296,
+   "nord": 235,
+   "marche_cm": 18,
+   "marche_max_cm": 62
+  },
+  {
+   "est": 3318,
+   "nord": 3057,
+   "marche_cm": 9,
+   "marche_max_cm": 239
+  },
+  {
+   "est": 288,
+   "nord": 1142,
+   "marche_cm": 14,
+   "marche_max_cm": 109
+  }
+ ],
  "mailles_de_peinture": 747,
- "triangles": 25038
+ "triangles": 33882
 }

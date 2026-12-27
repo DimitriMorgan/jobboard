@@ -170,17 +170,18 @@ def cadre(c):
 
 
 def collection():
-    """Réglages lus par toutes les matières : Provenance (0 ou 1) et Nuit (0 à 1)."""
+    """Réglages lus par toutes les matières : Provenance (0 ou 1), Nuit (0 à 1, plus entre chien et loup), et la part de foyers, de bureaux et de vitrines
+    éclairés à cette heure (TahitiCiel.cpp)."""
     chemin = f"{DOSSIER}/MPC_Tahiti"
     c = unreal.load_asset(chemin) if eal.does_asset_exist(chemin) else outils.create_asset(
         "MPC_Tahiti", DOSSIER, unreal.MaterialParameterCollection, unreal.MaterialParameterCollectionFactoryNew())
     p = list(c.get_editor_property("scalar_parameters"))
     noms = [str(x.get_editor_property("parameter_name")) for x in p]
-    for nom in ("Provenance", "Nuit"):
+    for nom, defaut in (("Provenance", 0.), ("Nuit", 0.), ("Foyers", .4), ("Bureaux", .2), ("Vitrines", .5)):
         if nom not in noms:
             x = unreal.CollectionScalarParameter()
             x.set_editor_property("parameter_name", nom)
-            x.set_editor_property("default_value", 0.0)
+            x.set_editor_property("default_value", defaut)
             p.append(x)
     if len(p) != len(noms):
         c.set_editor_property("scalar_parameters", p)
@@ -189,24 +190,35 @@ def collection():
 
 
 LAMPES = """
+[branch] if (Nuit <= 0.0) { return 0.0; }
+// Lux au sol, calculés d'avance (96_nuit.py) : RVB ce qui reste allumé, alpha les vitrines du soir. Un mur lit le sol à 1,50 m devant lui.
 float2 Uv = (P.xy + N.xy * 150.0 - Coin.xy) / Taille.xy;
 float2 Bord = abs(Uv - 0.5);
-float L = Texture2DSampleLevel(Carte, CarteSampler, Uv, 0).r;
-// Lux au sol. L'œil lisse les écarts : une place très éclairée n'éblouit pas, et la lueur de la ville laisse deviner une rue sans lampe
-L = L * L * 32.0;
-L = 14.0 * L / (L + 10.0) + 0.35;
-return float3(1.0, 0.80, 0.58) * L / 3.14159 * Nuit * step(max(Bord.x, Bord.y), 0.5)
-       * lerp(0.15, 1.0, pow(saturate(N.z * 0.5 + 0.5), 2.0));                                  // la lumière tombe d'en haut
+float Soiree = saturate((Vitrines - 0.28) / 0.34);
+float4 L = Texture2DSampleLevel(Carte, CarteSampler, Uv, 0);
+float3 E = 48.0 * (L.rgb * L.rgb + L.a * L.a * Soiree * float3(1.0, 0.87, 0.72));
+float Recu = 1.0;
+[branch] if (N.z < 0.97)
+{
+    // D'où vient-elle ? La lumière monte vers sa lampe : la pente de l'image, lue vers le dehors du mur, donne la direction et la hauteur
+    float2 Pas = float2(N.x < 0.0 ? -250.0 : 250.0, N.y < 0.0 ? -250.0 : 250.0) / Taille.xy;
+    float4 A = Texture2DSampleLevel(Carte, CarteSampler, Uv + float2(Pas.x, 0.0), 0), B = Texture2DSampleLevel(Carte, CarteSampler, Uv + float2(0.0, Pas.y), 0);
+    float2 Loin = 48.0 * (float2(A.g * A.g, B.g * B.g) + float2(A.a * A.a, B.a * B.a) * 0.87 * Soiree);
+    float3 Vers = normalize(float3(clamp(Loin - E.g, -E.g, E.g) / (E.g + 0.4) * float2(N.x < 0.0 ? -1.7 : 1.7, N.y < 0.0 ? -1.7 : 1.7), 1.0));
+    Recu = 0.75 * saturate(dot(N, Vers) * 0.85 + 0.15) / max(Vers.z, 0.5) + 0.25 * (0.6 + 0.4 * N.z);
+}
+return E * Recu / 3.14159 * Nuit * step(max(Bord.x, Bord.y), 0.5);
 """
 
 
 def lampes(m, y=4200):
-    """Lumière des lampadaires reçue ici, à multiplier par la couleur de l'objet. Une image (79_mobilier.py) remplace des milliers de lampes."""
+    """Lumière des lampadaires reçue ici, à multiplier par la couleur de l'objet. Une image (96_nuit.py) remplace des milliers de lampes."""
     c = cadre(PILOTE)
-    carte = texture(TRAVAIL_UE / "sol" / "T_Lampes.png", f"{DOSSIER}/Sol", "masques")
+    carte = texture(TRAVAIL_UE / "sol" / "T_Nuit_Lumieres.png", f"{DOSSIER}/Sol", "detail")
     e = {"P": (noeud(m, unreal.MaterialExpressionWorldPosition, -1800, y), ""), "N": (noeud(m, unreal.MaterialExpressionVertexNormalWS, -1800, y + 100), ""),
-         "Carte": (noeud(m, unreal.MaterialExpressionTextureObject, -1800, y + 200, texture=carte, sampler_type=unreal.MaterialSamplerType.SAMPLERTYPE_MASKS), ""),
-         "Nuit": (noeud(m, unreal.MaterialExpressionCollectionParameter, -1800, y + 400, collection=collection(), parameter_name="Nuit"), "")}
+         "Carte": (noeud(m, unreal.MaterialExpressionTextureObject, -1800, y + 200, texture=carte, sampler_type=unreal.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR), ""),
+         "Nuit": (noeud(m, unreal.MaterialExpressionCollectionParameter, -1800, y + 400, collection=collection(), parameter_name="Nuit"), ""),
+         "Vitrines": (noeud(m, unreal.MaterialExpressionCollectionParameter, -1800, y + 900, collection=collection(), parameter_name="Vitrines"), "")}
     for i, n in enumerate(("Coin", "Taille")):
         e[n] = (noeud(m, unreal.MaterialExpressionConstant4Vector, -1800, y + 500 + 150 * i, constant=unreal.LinearColor(*c[n])), "")
     return hlsl(m, LAMPES, e, x=-1300, y=y, nom="Lampadaires"), ""

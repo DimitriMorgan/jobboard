@@ -3,7 +3,7 @@
 - terrain/ : carré du pilote, tuiles de 512 m, erreur visée 10 cm.
 - horizon/ : Tahiti, Moorea et les fonds, tuiles de 8192 m, erreur visée de 1 m près de Papeete à 4 m au loin.
 Les deux maillages partagent leur bord : pas de fissure. Les quais, étalés sur 1 m par la grille, sont
-redressés sur leur tracé (BD carto), avec les hauteurs du LiDAR à 2-4 m de part et d'autre.
+redressés sur le mur que construit 78_rues.py, avec les hauteurs du LiDAR à 2-4 m de part et d'autre.
 Sous un bâtiment, le sol n'est pas mesuré et ne se voit pas : il y est tenu sous le toit (à lancer après 33_batiments.py). Le relief, lui, ne bouge pas.
 Entre les murs de la trémie du boulevard Pomare, la chaussée est mise à plat (80_monuments.py).
 Chaque sommet porte son code de provenance (SOURCES_RELIEF) dans le rouge de COLOR_0, multiplié par CODE_RELIEF.
@@ -22,8 +22,10 @@ from rasterio.transform import from_origin
 from scipy import ndimage as ndi
 
 import maillage as m
-from commun import (CARRE, CARRE_X0, CARRE_Y0, CODE_RELIEF, COUCHES, CRS_TRAVAIL, HORIZON_NX, HORIZON_NY, HORIZON_X0,
+from commun import (CARRE, CARRE_X0, CARRE_Y0, CODE_RELIEF, CRS_TRAVAIL, HORIZON_NX, HORIZON_NY, HORIZON_X0,
                     HORIZON_Y0, ORIGINE, PAS_H, PRODUITS, RAPPORTS, TUILE)
+
+R = importlib.import_module("78_rues")                  # les murs de quai
 
 ERREUR_PILOTE = 0.10
 ERREUR_HORIZON_TERRE = (1.0, 4.0)   # m : de près, de loin. 1 m tous les 5 km, soit un tiers de pixel vu de Papeete
@@ -31,6 +33,7 @@ ERREUR_HORIZON_MER = 0.04           # part de la profondeur
 TUILE_H, TUILE_GLB_H = 128, 1024                        # en mailles de 8 m
 SOUS_TOIT = 0.3                                         # m : garde entre le sol caché et le toit, plus que l'erreur du maillage
 QUAI_PORTEE = 2.0                                       # m : largeur corrigée de part et d'autre d'un quai
+SOUS_DALLE = 0.06                                       # m : garde entre le sol caché et la dalle d'un quai
 SORTIE = PRODUITS / "gltf"
 
 
@@ -74,39 +77,31 @@ def tenir_sous_les_toits(z):
     return r, {"noeuds_abaisses": int((r < z).sum()), "de_plus_d_un_metre": int((r < z - 1).sum())}
 
 
-def raidir_quais(z, xy):
-    """Rend (est, nord, altitude) corrigés des noeuds proches d'un quai.
+def raidir_quais(z, xy, murs):
+    """Rend (est, nord, altitude) corrigés des noeuds proches d'un mur de quai, et leur rangée : 1 contre le mur côté terre, -1 côté eau, 0 plus loin.
 
-    Le tracé est coupé en tronçons de 5 m. Un tronçon compte si le LiDAR voit la terre d'un côté et la mer
-    de l'autre, entre 2 et 4 m. Les noeuds à moins de QUAI_PORTEE prennent l'altitude franche de leur côté,
-    et la rangée la plus proche est amenée sur le tracé."""
-    c = gpd.read_file(COUCHES, layer="constructions_lineaires", where="sous_categorie = 'QUAI'").to_crs(CRS_TRAVAIL)
-    cadre = shapely.box(CARRE_X0 + 10, CARRE_Y0 + 10, CARRE_X0 + CARRE - 10, CARRE_Y0 + CARRE - 10)
-    ligne = shapely.segmentize(shapely.intersection(shapely.union_all(shapely.force_2d(c.geometry.values)), cadre), 5.0)
-    troncons = []
-    for l in shapely.get_parts(ligne):
-        q = shapely.get_coordinates(l)
-        troncons.append(np.c_[q[:-1], q[1:]])
-    q = np.concatenate(troncons)
-    q = q[np.hypot(q[:, 2] - q[:, 0], q[:, 3] - q[:, 1]) > 0.05]
+    Le mur est celui que 78_rues.py construit, posé sur la marche vue par le laser : le tracé de la BD carto passe jusqu'à 4 m à côté, et le terrain
+    redressé dessus sortait de l'eau devant le mur. Les noeuds à moins de QUAI_PORTEE prennent l'altitude franche de leur côté, juste sous la dalle
+    côté terre, et la rangée la plus proche est amenée au mur."""
+    q = np.concatenate([np.c_[k["bord"][:-1], k["bord"][1:]] for k in murs])
+    mer = np.concatenate([k["mer"][:-1] + k["mer"][1:] for k in murs])
+    haut = np.concatenate([np.minimum(k["sol"][:-1], k["sol"][1:]) for k in murs]) - SOUS_DALLE
+    bout = np.concatenate([np.arange(len(k["bord"]) - 1) % (len(k["bord"]) - 2) == 0 for k in murs])
+    creux = []                                          # un angle où l'eau entre dans la terre : les faces du terrain y couperaient au plus court, par l'eau
+    for k in murs:
+        n = np.arange(len(k["bord"]) - 1)
+        i0, i1 = np.maximum(n - 2, 0), np.minimum(n + 3, len(n))
+        creux.append(((k["mer"][i1] - k["mer"][i0]) * (k["bord"][i1] - k["bord"][i0])).sum(1) < -.5)
+    creux = np.concatenate(creux)
     u = (q[:, 2:] - q[:, :2]) / np.hypot(q[:, 2] - q[:, 0], q[:, 3] - q[:, 1])[:, None]
-    g = np.c_[-u[:, 1], u[:, 0]]                        # vers la gauche du tracé
+    g = np.c_[-u[:, 1], u[:, 0]]                        # vers la gauche du mur
     milieu = (q[:, :2] + q[:, 2:]) / 2
-
-    def niveau(cote):
-        v = []
-        for t in (-1.5, 0, 1.5):
-            for d in (2, 3, 4):
-                p = milieu + cote * d * g + t * u
-                v.append(z[np.rint(CARRE_Y0 + CARRE - p[:, 1]).astype(int), np.rint(p[:, 0] - CARRE_X0).astype(int)])
-        return np.median(v, 0)
-    gauche, droite = niveau(1), niveau(-1)
-    haut, bas = np.maximum(gauche, droite), np.minimum(gauche, droite)
-    bon = (haut > 0.3) & (bas < -0.5)
-    cote = np.where(gauche > droite, 1, -1)
-    longueur = {"tracee_m": round(float(np.hypot(*(q[:, 2:] - q[:, :2]).T).sum())),
-                "redressee_m": round(float(np.hypot(*(q[bon, 2:] - q[bon, :2]).T).sum()))}
-    q, u, g, haut, bas, cote = (a[bon] for a in (q, u, g, haut, bas, cote))
+    cote = np.where((g * mer).sum(1) > 0, -1, 1)        # 1 : la terre est à gauche
+    v = [z[np.rint(CARRE_Y0 + CARRE - y[:, 1]).astype(int), np.rint(y[:, 0] - CARRE_X0).astype(int)]
+         for y in (milieu - (cote * d)[:, None] * g + t * u for t in (-1.5, 0, 1.5) for d in (2, 3, 4))]
+    large = np.median(v, 0)
+    bas, a_sec = np.minimum(large, -.6), large > 0           # un mur qui dépasse son coin entre dans la terre : on n'y creuse pas
+    longueur = {"redressee_m": round(float(np.hypot(*(q[:, 2:] - q[:, :2]).T).sum())), "murs": len(murs)}
     seg = shapely.linestrings(q.reshape(-1, 2, 2))
 
     pres = ndi.binary_dilation(rasterize_lignes(seg, z.shape), np.ones((5, 5)))
@@ -122,7 +117,10 @@ def raidir_quais(z, xy):
     a, b, t, perp, d = (v[ordre] for v in (a, b, t, perp, d))
     premier = np.r_[True, a[1:] != a[:-1]]
     a, b, t, perp, d = (v[premier] for v in (a, b, t, perp, d))
-    k = np.abs(np.abs(perp) - d) < 0.35                 # pas au-delà d'un bout de quai
+    k = (np.abs(np.abs(perp) - d) < 0.35) | ~bout[b]    # pas au-delà d'un bout de quai
+    dalle = rasterize([d for d, _ in R.dalles_de_quai(murs)], z.shape, transform=from_origin(CARRE_X0 - .5, CARRE_Y0 + CARRE + .5, 1, 1), dtype="uint8") > 0
+    coin = ~dalle & (ndi.minimum_filter(z, 3) < -.3)            # mais le creux entre deux murs, au bord de l'eau et hors de toute dalle, est bien de l'eau
+    k &= (perp > 0) | ~a_sec[b] | coin[i[a], j[a]]
     a, b, t, perp, d = (v[k] for v in (a, b, t, perp, d))
     i, j = i[a], j[a]
     terre = perp > 0
@@ -132,9 +130,18 @@ def raidir_quais(z, xy):
     contact = np.where(terre, ndi.binary_dilation(camp < 0, np.ones((3, 3)))[i, j],
                        ndi.binary_dilation(camp > 0, np.ones((3, 3)))[i, j])
     P = p[a].copy()
-    ecart = np.where(terre, .01, -.02)[:, None] * cote[b][:, None] * g[b]
+    # Côté terre, le sol s'arrête 45 cm derrière le mur, 1 m dans un angle, caché par le couronnement et la dalle : posé contre lui, il ressortait devant
+    ecart = np.where(terre, .45 + .55 * creux[b], -.02)[:, None] * cote[b][:, None] * g[b]
     P[contact] = (q[b, :2] + t[:, None] * u[b] + ecart)[contact]
-    return (i, j), np.c_[P, np.where(terre, haut[b], bas[b])], longueur
+    return (i, j), np.c_[P, np.where(terre, haut[b], bas[b])], np.where(contact, np.where(terre, 1, -1), 0), longueur
+
+
+def tenir_sous_les_quais(z, murs):
+    """Sous la dalle d'un quai, le sol ne se voit pas : il reste juste dessous. Au-delà de 40 cm au-dessus, c'est un muret ou une borne : il garde sa place."""
+    niveau = rasterize(R.dalles_de_quai(murs), z.shape, fill=np.nan, transform=from_origin(CARRE_X0 - .5, CARRE_Y0 + CARRE + .5, 1, 1), dtype="float32") - SOUS_DALLE
+    k = (z > niveau) & (z < niveau + .4)
+    print(f"{int(k.sum())} noeuds du sol ramenés sous la dalle des quais")
+    return np.where(k, niveau, z).astype(z.dtype)
 
 
 def rasterize_lignes(seg, forme):
@@ -217,10 +224,11 @@ def pilote(z, src):
     for tr in ((0, slice(None)), (n, slice(None)), (slice(None), 0), (slice(None), n)):
         z[tr] = np.interp(b, b[::PAS_H], z[tr][::PAS_H])
     xy = lambda i, j: np.stack([CARRE_X0 + np.asarray(j, "f8"), CARRE_Y0 + n - np.asarray(i, "f8")], 1)
-    (qi, qj), q, longueur = raidir_quais(z, xy)
+    murs = R.murs_de_quai()
+    (qi, qj), q, rangee, longueur = raidir_quais(z, xy, murs)
     z = sous_les_ponts(importlib.import_module("80_monuments").creuser_la_tremie(z))
     pente = pentes(z, 1)                                # avant de baisser le sol caché : l'éclairage du sol visible ne change pas
-    z, sous = tenir_sous_les_toits(z)
+    z, sous = tenir_sous_les_toits(tenir_sous_les_quais(z, murs))
     forcer = np.zeros(z.shape, bool)
     forcer[qi, qj] = True
     forcer = ndi.binary_dilation(forcer, np.ones((3, 3)))
@@ -229,17 +237,20 @@ def pilote(z, src):
     tuiles = m.triangles(e, TUILE)
 
     X = np.stack(np.broadcast_arrays(CARRE_X0 + b[None, :], CARRE_Y0 + n - b[:, None], z.astype("f8")), -1).copy()
-    origine = X[qi, qj].copy()
+    origine = np.c_[X[qi, qj, :2], q[:, 2]]
     X[qi, qj] = q
-    # Un sommet déplacé ne doit retourner aucun triangle ; sinon il reste à sa place
-    deplace = np.zeros(z.shape, bool)
-    deplace[qi, qj] = True
+    # Un sommet déplacé ne doit retourner aucun triangle, sauf ceux aplatis contre le mur, qu'il cache ; sinon il reste à sa place, côté terre d'abord :
+    # un sommet laissé au large ferait sortir la terre devant le mur
+    deplace, contre = np.zeros(z.shape, bool), np.zeros(z.shape, "i1")
+    deplace[qi, qj], contre[qi, qj] = True, rangee
     pres = np.concatenate([t[deplace[t[..., 0], t[..., 1]].any(1)] for t in tuiles.values()])
-    for _ in range(20):
+    for _ in range(40):
         a = X[pres[..., 0], pres[..., 1]]
         aire = (a[:, 1, 0] - a[:, 0, 0]) * (a[:, 2, 1] - a[:, 0, 1]) - (a[:, 1, 1] - a[:, 0, 1]) * (a[:, 2, 0] - a[:, 0, 0])
-        faux = pres[aire * np.sign(np.median(aire)) < -1e-3].reshape(-1, 2)    # aplati sur la ligne : sans gravité
-        faux = faux[deplace[faux[:, 0], faux[:, 1]]]
+        bouge, rang = deplace[pres[..., 0], pres[..., 1]], contre[pres[..., 0], pres[..., 1]]
+        faux = (aire * np.sign(np.median(aire)) < -1e-3) & bouge.any(1) & ~(bouge & (rang != 0)).all(1)
+        terre = bouge & (rang == 1)
+        faux = pres[faux[:, None] & np.where(terre.any(1)[:, None], terre, bouge)]
         if not len(faux):
             break
         deplace[faux[:, 0], faux[:, 1]] = False

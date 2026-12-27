@@ -139,7 +139,7 @@ float Mp = Masques.a;
     float Mc = Texture2DSampleLevel(MasquesT, MasquesTSampler, UvS + float2(Cp.x - Cp.y, Cp.x + Cp.y) * 7.07107 / Taille.xy, 0).a;
     Mp = lerp(Mp, step(0.30, Mc) * max(Mc, 0.41), Fin);
 }
-float Pave = smoothstep(0.20, 0.40, Mp) * (1.0 - Rue) * (1.0 - Herbe) * Plat;
+float Pave = smoothstep(0.20, 0.40, Mp) * (1.0 - Rue) * (1.0 - Herbe) * Plat * Ville;
 float Joint = 1.0 - smoothstep(0.03, 0.10, min(Ba.x, Ba.y));
 float Hasard = frac(sin(dot(Ia, float2(12.9898, 78.233))) * 43758.5453);
 float3 Brique = lerp(float3(0.150, 0.140, 0.126), float3(0.170, 0.066, 0.052), smoothstep(0.65, 0.85, Mp));
@@ -154,6 +154,65 @@ float Trottoir = smoothstep(-Large - Net, -Large + Net, Bord) * (1.0 - Rue) * (1
 C = lerp(C, float3(0.078, 0.074, 0.069) * lerp(Goudron.rgb * 2.0, 1.0, Loin), Trottoir * 0.85);
 C *= 1.0 - 0.18 * Soin * saturate(1.5 - abs(Bord + Large) / max(Net, 0.04)) * saturate(0.06 / Net) * Plat * (1.0 - Herbe) * smoothstep(0.10, 0.03, Masques.a) * Ville;    // terre tassée au pied
 N = lerp(N, NGoudron * 0.8, Trottoir);
+
+// Usure de la chaussée (95_chaussee.py) : deux bandes polies par voie, l'huile entre les deux, des fissures dans les petites rues. Déduit, sauf la place des voies.
+float Poli = 0.0;
+float2 Sens2 = Trafic.ba * 2.0 - 1.0, Va = normalize(float2(sqrt(saturate(0.5 + 0.5 * Sens2.x)), (Sens2.y > 0.0 ? -1.0 : 1.0) * sqrt(saturate(0.5 - 0.5 * Sens2.x))) + 1e-4);     // sens de la rue, y vers le sud
+float Empreinte = max(fwidth(P.x), fwidth(P.y));                // cm par pixel
+[branch] if ((Rue > 0.01 || Trottoir > 0.01) && Distance < 25000.0)
+{
+    float2 Travers = float2(-Va.y, Va.x);
+    float Etroit = abs(dot(ddx(P.xy), Travers)) + abs(dot(ddy(P.xy), Travers));                  // cm par pixel, en travers de la rue
+    float Tn = Texture2DSampleGrad(TerreT, TerreTSampler, P.yx / 1370.0, ddx(P.yx) / 1370.0, ddy(P.yx) / 1370.0).g - 0.5;       // des taches d'un à dix mètres
+    float Lat = Voie * 250.0 + Tn * 12.0, Voit = saturate(1.6 - Etroit / 28.0);
+    float Ecart2 = (Lat - 76.0) / 27.0, Bande = exp(-Ecart2 * Ecart2) * Voit, Huile = exp(-Lat * Lat / 676.0) * Voit;
+    float Passage = Trafic.r * Rue * (0.85 + Tn);
+    Poli = saturate(Bande * Passage);
+    C *= 1.0 + 0.12 * Poli - 0.15 * Huile * Passage - 0.10 * smoothstep(110.0, 190.0, Lat) * Passage + (0.35 * Tn) * (Rue + Trottoir) * (1.0 - Loin);
+    Poli *= 1.0 - Provenance;
+    [branch] if (Distance < 7000.0)
+    {
+        // Fissures : par plaques, là où l'on roule peu : les vues de rue montrent des grands axes unis ; elles se suivent en mailles de 40 cm à un mètre
+        float Zf = smoothstep(0.10, 0.22, Texture2DSampleGrad(TerreT, TerreTSampler, P.xy / 5300.0 + 0.37, ddx(P.xy) / 5300.0, ddy(P.xy) / 5300.0).g - 0.5) * (Rue * saturate(1.3 - 2.0 * Trafic.r) + 0.5 * Trottoir) * saturate(1.8 - Empreinte / 1.5);
+        [branch] if (Zf > 0.02)
+        {
+            float2 q = (P.xy + 14.0 * (float2(Goudron.g, TerreD.g) - 0.5)) / 78.0, c0 = floor(q);
+            float d1 = 9.0, d2 = 9.0;
+            for (uint i = 0; i < 9; i++)
+            {
+                float2 c = c0 + float2(i % 3, i / 3) - 1.0;
+                float2 v = c + frac(sin(float2(dot(c, float2(127.1, 311.7)), dot(c, float2(269.5, 183.3)))) * 43758.5453) - q;
+                float d = dot(v, v);
+                if (d < d1) { d2 = d1; d1 = d; } else if (d < d2) { d2 = d; }
+            }
+            float Ecart_ = (sqrt(d2) - sqrt(d1)) * 39.0;           // cm jusqu'à la fissure
+            C *= 1.0 - 0.62 * Zf * (1.0 - smoothstep(0.35, 0.8 + Empreinte, Ecart_));
+        }
+    }
+}
+// Feuilles tombées : le long des bordures et sous les arbres, sur tout ce qui est dur
+[branch] if (Ville > 0.5 && Distance < 4500.0 && Trafic.g > 0.03)
+{
+    float Sol_ = saturate(Rue + Trottoir + Pave + Mineral) * Plat, Pied = exp(-max(Bord, 0.0) * 2.2) * Rue * ABordure, Reste = 0.10 * (1.0 - Rue) + 0.02 * Rue * (1.0 - Poli);
+    float Combien = saturate(Trafic.g * (0.55 * Pied + Reste * 1.3)) * Sol_ * saturate(1.7 - Empreinte / 1.7);
+    [branch] if (Combien > 0.004)
+        for (int e = 0; e < 2; e++)
+        {
+            float Pf = e ? 7.0 : 11.5;
+            float2 q = (e ? P.yx + 3.7 : P.xy) / Pf, c = floor(q);
+            float4 h = frac(sin(float4(dot(c, float2(127.1, 311.7)), dot(c, float2(269.5, 183.3)), dot(c, float2(419.2, 371.9)), dot(c, float2(73.7, 157.3))) + e * 1.7) * 43758.5453);
+            float2 v = q - c - 0.5 - 0.22 * (h.xy - 0.5);
+            float s0 = sin(h.z * 6.2832), c0 = cos(h.z * 6.2832);
+            v = float2(v.x * c0 - v.y * s0, v.x * s0 + v.y * c0) * Pf;                                  // cm
+            float Lf = Pf * 0.33 * (0.7 + 0.5 * h.y), Forme = 1.0 - abs(v.x) / Lf;                                 // une amande
+            float Feuille = step(h.w, Combien) * smoothstep(0.0, max(Empreinte, 0.25), Lf * 0.42 * sqrt(saturate(Forme)) * saturate(Forme * 1.6) - abs(v.y));
+            float3 Tf = h.x < 0.45 ? float3(0.150, 0.078, 0.030) : h.x < 0.75 ? float3(0.075, 0.042, 0.020) : h.x < 0.92 ? float3(0.270, 0.170, 0.045) : float3(0.080, 0.105, 0.030);
+            C = lerp(C, Tf * (0.75 + 0.5 * h.y) * (1.0 - 0.35 * exp(-v.y * v.y * 60.0)), Feuille);
+            N = lerp(N, float3(v.y * c0, v.y * s0, 0.0) * 0.35, Feuille);
+            Poli *= 1.0 - Feuille;
+        }
+}
+N *= 1.0 - 0.55 * Poli;
 N *= 1.0 - 0.6 * Pave;
 // L'usure sombre du caniveau, puis la bordure de béton, larges de 20 cm
 C *= lerp(1.0, 0.72, smoothstep(-0.05, 0.10, Bord) * (1.0 - smoothstep(0.15, 0.55, Bord)) * ABordure * (1.0 - Loin * 0.7));
@@ -165,7 +224,14 @@ C = lerp(C, float3(0.55, 0.55, 0.52) * lerp(1.0, G.g * 2.0, 0.6), Trait * 0.45 *
 
 // Versants lointains : grain et relief de la canopée relevée au laser
 float Foret = Versant * saturate((Couleur.g / max(Couleur.r, 0.001) - 1.15) / 0.35) * step(300.0, P.z);
-C *= lerp(1.0, CanopeeD * 2.0, Foret);
+float Large_ = 0.0;
+[branch] if (Foret > 0.01 && Distance > 25000.0)
+{
+    // De loin, des couronnes de huit mètres se fondent en un vert lisse : le même motif, quatre fois plus grand et tourné, garde les bosquets et les creux. Sa moyenne est 1 : la teinte mesurée reste.
+    float2 q = float2(P.x * 0.819 + P.y * 0.574, P.y * 0.819 - P.x * 0.574) / 117000.0;
+    Large_ = (CanopeeT.SampleGrad(CanopeeTSampler, q, ddx(q), ddy(q)).g * 2.0 - 1.0) * smoothstep(25000.0, 90000.0, Distance);
+}
+C *= lerp(1.0, CanopeeD * 2.0 * (1.0 + 2.2 * Large_), Foret);
 // Les bandes étroites du satellite exagèrent le vert : ramené à ce que voit un appareil photo. Gris, terres et fond marin ne bougent pas.
 C += max(0.0, C.g - C) * float3(0.42, 0.0, 0.0) * step(0.0, P.z);
 // Touffes, mottes et rigoles d'un à quinze mètres, déduites là où le laser n'a rien vu (70_sol_textures.py)
@@ -173,8 +239,15 @@ float2 Pli = lerp(N.xy * (1.0 - Loin) + (Zones.ba - 0.502) * 2.0 * PENTE_BOSSES 
 
 // Petits fonds : le satellite y voit des taches de 10 m. Pâtés de corail et sable, plus petits que ses pixels, ajoutés par-dessus (déduits) ; la teinte moyenne ne change pas.
 float Fond = saturate(-P.z / 50.0 - 0.6) * saturate(1.0 + P.z / 900.0) * (1.0 - Rue);              // la trémie du boulevard Pomare est sous le niveau de la mer, au sec
-float Pate = smoothstep(-0.02, 0.05, CanopeeD.g - 0.5 + 0.30 * (Roche.g - 0.5)) * Fond * smoothstep(0.72, 0.86, NM.z);
-C *= lerp(1.0, lerp(1.16, 0.62, Pate), Fond);
+float Pate = 0.0;
+[branch] if (Fond > 0.01)
+{
+    // Trois tailles mêlées, vingt mètres, huit et un, sur des grilles tournées : une seule faisait une peau de léopard, répétée tous les 50 m
+    float2 q = float2(P.x * 0.643 - P.y * 0.766, P.x * 0.766 + P.y * 0.643) / 61000.0;
+    Pate = smoothstep(-0.02, 0.05, CanopeeD.g - 0.5 + 1.3 * (CanopeeT.SampleGrad(CanopeeTSampler, q, ddx(q), ddy(q)).g - 0.5) + 0.10 * (Roche.g - 0.5));
+    C *= lerp(1.0, lerp(1.28, 0.62, Pate), Fond);                                                       // moyenne : 1
+    Pate *= Fond * smoothstep(0.72, 0.86, NM.z);
+}
 Pli = lerp(Pli, NRoche.xy * 0.8, Pate);
 
 // Quais et tombants sous l'eau : béton et roche couverts d'algues, jamais du sable
@@ -183,6 +256,8 @@ C *= lerp(1.0, float3(0.10, 0.13, 0.12), saturate((0.75 - NM.z) / 0.3) * saturat
 Rugosite = lerp(lerp(max(G.a, 0.80), 0.92, Loin), 0.95, Foret);
 // L'herbe et la terre se font de l'ombre à elles-mêmes : à contre-jour, le reflet rasant d'une surface lisse les blanchissait plus que le soleil ne les éclaire
 Reflet = lerp(0.05, 0.35, saturate(Rue + 0.5 * (Mineral * (1.0 - Raide) + Trottoir + Pave)) * (1.0 - Foret));
+Rugosite = lerp(Rugosite, 0.50, 0.5 * Poli);                                // le caillou poli renvoie le soleil bas, le reste du goudron non
+Reflet = lerp(Reflet, 0.50, Poli);
 float3 Haut = NM, Creux = float3(Pli, 0.0) + Cassures;
 // Rivières : de l'eau basse au milieu du lit, des galets qui affleurent vers les bords. Déduit, sauf le tracé ; le relief ne bouge pas.
 float Pixel = max(fwidth(P.x), fwidth(P.y));                    // cm : sous un pixel, galets et rides s'effacent
@@ -244,7 +319,7 @@ def compresser(t, format_):
     return t
 
 
-def matiere_sol(mpc, g, sol, pilote, cote, zones, vagues, canopee, couronne):
+def matiere_sol(mpc, g, sol, pilote, cote, zones, vagues, canopee, couronne, voies, trafic):
     m = refaire_matiere("M_Sol")
     m.set_editor_property("tangent_space_normal", False)        # normales données dans le repère de la scène
     c = communs(m, mpc)
@@ -254,6 +329,10 @@ def matiere_sol(mpc, g, sol, pilote, cote, zones, vagues, canopee, couronne):
     bord = lire_texture(m, "Bord", (uv, ""), cote, "detail", y=-900, parametre=False)
     bord.set_editor_property("sampler_type", unreal.MaterialSamplerType.SAMPLERTYPE_LINEAR_GRAYSCALE)
     e["Cote"] = (bord, "R")
+    voie = lire_texture(m, "Voies", (uv, ""), voies, "detail", y=-1400, parametre=False)
+    voie.set_editor_property("sampler_type", unreal.MaterialSamplerType.SAMPLERTYPE_LINEAR_GRAYSCALE)
+    e["Voie"] = (voie, "R")
+    e["Trafic"] = (lire_texture(m, "Trafic", (uv, ""), trafic, "detail", y=-1600, parametre=False), "RGBA")
     e["Zones"] = (lire_texture(m, "Zones", (uv, ""), zones, "detail", y=-1200, parametre=False), "RGBA")
     e["Vagues"] = (noeud(m, unreal.MaterialExpressionTextureObject, -1200, -1500, texture=vagues,
                          sampler_type=unreal.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR), "")
@@ -281,6 +360,7 @@ def matiere_sol(mpc, g, sol, pilote, cote, zones, vagues, canopee, couronne):
     u = uv_grain(m, c, 25600, 2900)
     e["CanopeeD"] = (lire_texture(m, "Canopee", (u, ""), canopee[0], "detail", y=2900, parametre=False), "RGB")
     e["NCanopee"] = (lire_texture(m, "CanopeeN", (u, ""), canopee[1], "normale", y=3150, parametre=False), "RGB")
+    e["CanopeeT"] = (noeud(m, unreal.MaterialExpressionTextureObject, -1200, -2500, texture=canopee[0], sampler_type=t.SAMPLERTYPE_LINEAR_COLOR), "")
     e["Distance"] = (noeud(m, unreal.MaterialExpressionPixelDepth, -1200, 3400), "")
     e["Ville"] = (noeud(m, unreal.MaterialExpressionScalarParameter, -1200, 3500, parameter_name="Ville", default_value=1.0), "")
     e["Versant"] = (noeud(m, unreal.MaterialExpressionScalarParameter, -1200, 3600, parameter_name="Versant", default_value=0.0), "")
@@ -318,7 +398,7 @@ float Ton = lerp(1.0, 0.94 + 0.12 * B.h(float2(floor(Bande), 7.0)), Net), Recouv
 float Age = smoothstep(0.25, 0.75, B.n(P.xy / 2700.0));
 float Coule = smoothstep(0.50, 0.85, B.n(Lp / float2(62.0, 1300.0)) * 0.6 + B.n(Lp / float2(23.0, 700.0)) * 0.4);
 float Crasse = smoothstep(0.42, 0.66, B.n(P.xy / 900.0) * 0.45 + B.n(P.xy / 260.0) * 0.30 + TerreD.g * 0.25) * (0.45 + 0.55 * Age);
-C *= lerp(lerp(1.06, float3(0.80, 0.79, 0.76), Crasse), Ton * (1.0 - 0.22 * Recouvre) * lerp(1.06, float3(0.84, 0.64, 0.50), Coule * (0.10 + 0.80 * Age)), Pente);
+C *= lerp(lerp(1.025, float3(0.905, 0.900, 0.885), Crasse), Ton * (1.0 - 0.22 * Recouvre) * lerp(1.035, float3(0.84, 0.64, 0.50), Coule * (0.10 + 0.80 * Age)), Pente);
 Rugosite = lerp(0.88, lerp(0.42, 0.62, TerreD.r) + 0.2 * Coule * Age, Pente);
 Reflet = lerp(0.3, 0.55, Pente);
 Normale = normalize(NM + Cote * cos(Travers * 6.2831853) * 0.45 * Pente * Fin * (1.0 - Provenance));
@@ -352,12 +432,13 @@ def faire():
     couleur_sol = compresser(couleur_sol, comp.TC_BC7)          # le format courant fausse de 9 % la teinte des verts sombres
     # Le masque partage deux couleurs par carré de 2 m entre distance, herbe et marquage : le bord du goudron y sautait de 30 cm. Il a son image, non compressée.
     cote, zones = compresser(texture(s / "T_Sol_Bord.png", d, "detail"), comp.TC_GRAYSCALE), texture(s / "T_Sol_Zones.png", d, "detail")
+    voies, trafic = compresser(texture(s / "T_Sol_Voies.png", d, "detail"), comp.TC_GRAYSCALE), texture(s / "T_Sol_Trafic.png", d, "detail")
     vagues = texture(TRAVAIL_UE / "mer" / "T_Vagues_Vent.png", f"{DOSSIER}/Mer", "detail")
     canopee = texture(s / "T_Canopee_D.png", d, "detail"), texture(s / "T_Canopee_N.png", d, "normale")
     horizon = texture(s / "T_Horizon_Couleur.png", d)
     couronne = texture(s / "T_Couronne.png", d)
     g = grains()
-    sol = matiere_sol(mpc, g, couleur_sol, masques, cote, zones, vagues, canopee, couronne)
+    sol = matiere_sol(mpc, g, couleur_sol, masques, cote, zones, vagues, canopee, couronne, voies, trafic)
     toit = matiere_toit(mpc, g, toits)
     instance("MI_Sol_Pilote", sol, {"Photo": couleur_sol, "Masques": masques}, cadre(PILOTE), {"Ville": 1.0, "Versant": 0.0})
     instance("MI_Sol_Horizon", sol, {"Photo": horizon, "Masques": masques}, cadre(LARGE), {"Ville": 0.0, "Versant": 1.0})

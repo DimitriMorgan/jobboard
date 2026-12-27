@@ -12,10 +12,13 @@ import json
 import sys
 from concurrent.futures import ProcessPoolExecutor
 
+import geopandas as gpd
 import numpy as np
 import shapely
 from scipy import ndimage as ndi
 from scipy.ndimage import maximum_filter1d, minimum_filter1d, uniform_filter1d
+from scipy.sparse import diags
+from scipy.sparse.linalg import splu
 from scipy.spatial import cKDTree
 
 from commun import CARRE, CARRE_X0, CARRE_Y0, ORIGINE, PRODUITS, RAPPORTS
@@ -30,12 +33,19 @@ BANDE, VIDE = .50, .60          # passage piéton : bandes de 50 cm, espacées d
 SOULEVE = .012                  # m au-dessus du goudron ; la matière rapproche en plus les lignes de l'œil avec la distance
 BORDURE_L, BORDURE_H = .15, .07
 MURET_L, MURET_H = .22, .33                 # bordure des terre-pleins du boulevard Pomare, d'après les vues de rue de 2019
+ECART_BORD = .12                            # m : une bordure lissée ne s'écarte pas plus du bord relevé
 EST_TERRE = 227410                          # plus à l'est, les terre-pleins sont en herbe
 # Devant le temple Siloama, la photo montre un muret à balustres : modelé dans 80_monuments.py, à la place du mur ordinaire
 SANS_MUR = shapely.Polygon([(226695.4, 8058482.6), (226738.8, 8058502.8), (226735.4, 8058510.1), (226692.0, 8058489.9)]).buffer(1.2)
 MURS = [((.62, .59, .53), 5), ((.55, .50, .41), 3), ((.36, .35, .33), 4), ((.66, .65, .62), 4), ((.52, .43, .28), 1), ((.42, .27, .20), 1), ((.36, .42, .33), 1)]
 HAUTEUR = {"MUR": 1.8, "CLOTURE": 1.6, "HAIE": 1.7}       # faute de mesure
 PANNEAU = 2.0
+
+
+# Plates-formes au-dessus de l'eau : niveau et contour (est - 225500, nord - 8057000) lus dans les points laser de 2015. 33_batiments.py y pose ses murs
+PLATES_FORMES = [(1.30, [(2182.3, 3189.3), (2183.5, 3188.5), (2188.8, 3189.3), (2190.6, 3181.2), (2190.6, 3178.6), (2193.7, 3178.6), (2192.5, 3183.5), (2191.4, 3190.2),
+                         (2200.2, 3192.5), (2199.4, 3195.8), (2199.0, 3199.4), (2198.5, 3201.0), (2197.6, 3200.2), (2194.9, 3200.1), (2194.9, 3204.0), (2185.0, 3201.8), (2185.5, 3196.0), (2181.8, 3194.8)]),
+                 (1.45, [(1681.8, 3616.2), (1677.6, 3621.6), (1679.0, 3623.4), (1680.2, 3624.4), (1680.0, 3627.1), (1682.3, 3628.4), (1685.2, 3627.5), (1689.2, 3621.7)])]
 
 
 def lire(grille, e, n, ordre=1):
@@ -96,11 +106,54 @@ def passages(liste):
             r.append((*p[m], *t, g[m], d[m], float(np.clip((z - a + 1) * PAS, 2.5, 4.)), f[i]))
             note[max(0, i - 12):i + 13] = 0
     r = np.array(sorted(r, key=lambda x: -x[-1]))
-    garde = []
+    garde, formes = [], []
     for x in r:                 # deux tronçons se recouvrent au carrefour : le plus net l'emporte
-        if all(np.hypot(*(x[:2] - y[:2])) > 5 for y in garde):
+        t = x[2:4] * x[6] / 2
+        n = np.array([-x[3], x[2]])
+        f = shapely.Polygon([x[:2] - t - n * x[5], x[:2] + t - n * x[5], x[:2] + t + n * x[4], x[:2] - t + n * x[4]])
+        if all(np.hypot(*(x[:2] - y[:2])) > 5 and f.intersection(h).area < 1 for y, h in zip(garde, formes)):
             garde.append(x)
+            formes.append(f)
     return np.array(garde)
+
+
+class HorsRue:
+    """Un objet au bord de la rue ne se plante ni dans la chaussée finale, ni derrière une clôture : à moins de `loin` mètres du bord il s'y range, sinon il n'existe pas."""
+    def __init__(self):
+        self.rue = shapely.from_wkb((S.SORTIE / "chaussee.wkb").read_bytes())
+        shapely.prepare(self.rue)
+        self.bord = shapely.boundary(self.rue)
+        g = S.couche("constructions_lineaires")
+        self.murs = shapely.STRtree(shapely.force_2d(g.geometry[g.sous_categorie.isin(["MUR", "CLOTURE", "HAIE"])].values))
+        self.compte = {"ranges_au_bord": 0, "devant_la_cloture": 0, "retires": 0}
+
+    def __call__(self, x, jeu=.5, loin=3., cloture=False):
+        x = np.asarray(x, "f8")
+        p = shapely.Point(x)
+        dedans = shapely.contains(self.rue, p)
+        if dedans or cloture:
+            b = shapely.get_coordinates(shapely.shortest_line(p, self.bord))[1]
+            d = np.hypot(*(b - x))
+        if dedans:
+            if d > loin or d < 1e-6:
+                self.compte["retires"] += 1
+                return None
+            x = b + (b - x) / d * jeu
+            if shapely.dwithin(self.rue, shapely.Point(x), .6 * jeu):          # une langue de trottoir trop étroite, ou l'autre côté d'un angle
+                self.compte["retires"] += 1
+                return None
+            self.compte["ranges_au_bord"] += 1
+        elif cloture and .3 < d < 6:
+            trait = shapely.LineString([x, b])
+            k = self.murs.query(trait, "intersects")
+            if len(k):
+                e = d - max(trait.line_locate_point(q) if q.geom_type == "Point" else 0. for m in self.murs.geometries[k] for q in shapely.get_parts(trait.intersection(m)))
+                if e < .45:                                                # pas la place entre la clôture et la rue
+                    self.compte["retires"] += 1
+                    return None
+                x = b + (x - b) / d * (e - .25)
+                self.compte["devant_la_cloture"] += 1
+        return x
 
 
 def lignes(liste, zebres):
@@ -155,8 +208,10 @@ def sans_doublons(traits, ecart=.7):
 
 
 def voies(liste, zebres, traits):
-    """Lignes discontinues entre les voies des grands axes, là où le laser n'a vu aucune peinture : déduit. Nombre de voies : largeur mesurée
-    entre les bords, à raison de 3,3 m par voie. Rien aux carrefours ni aux passages piétons."""
+    """Lignes discontinues entre les voies des grands axes, là où le laser n'a vu aucune peinture : déduit. Nombre de voies : celui que suivent les voitures
+    (88_vie.py), d'après la largeur mesurée entre les bords et le sens de la rue. Rien aux carrefours ni aux passages piétons."""
+    g_ = S.couche("routes")
+    traces, unique = shapely.STRtree(shapely.force_2d(g_.geometry.values)), g_.sens.isin(["UNIQUE_NUM", "UNIQUE_INVNUM"]).values
     peint = np.concatenate(traits)
     vu = cKDTree(peint)
     pres = cKDTree(zebres[:, :2])
@@ -173,7 +228,8 @@ def voies(liste, zebres, traits):
         if len(p) < 2 * 24 / PAS:
             continue
         g, d = (ndi.uniform_filter1d(x, 61, mode="nearest") for x in (g, d))
-        nb = int(np.clip(round(float(np.median(g + d)) / 3.3), 1, 4))
+        w = float(np.median(g + d))
+        nb = int(np.clip(w / 3., 1, 3)) if unique[traces.nearest(shapely.Point(p[len(p) // 2]))] else 4 if w >= 12 else 2
         for k in range(1, nb):
             q = p + n * ((g + d) * k / nb - d)[:, None]
             for a in range(int(12 / PAS), len(p) - int(15 / PAS), int(9 / PAS)):
@@ -260,10 +316,49 @@ def peindre(tas, sol, zebres, traits):
         u, v = q[-1] - q[len(q) // 2], q[len(q) // 2] - q[0]
         if len(q) < 20 and (u[0] * v[1] - u[1] * v[0]) ** 2 > .1 * (u @ u) * (v @ v):          # un tiret ne se plie pas : l'axe relevé fait là un angle vif
             continue
+        q = np.linspace(q[0], q[-1], len(q)) if len(q) < 9 else q
         for p in couper(q):
             _, n = normales(p)
             b = [p + n * TRAIT / 2, p - n * TRAIT / 2]
             ruban(tas, "Marquage", b, [sol(x) + SOULEVE for x in b], HAUT, longueurs(p), (0, TRAIT), (255, 255, 255, 255))
+
+
+def tendre(anneau, murs):
+    """Le bord relevé ondule d'une maille à l'autre. Courbe la plus tendue à moins de ECART_BORD de lui : ce qui ondule sur moins de 20 m s'efface, une rue qui
+    tourne garde sa courbe. Un coin de rue, ou un bord contre un mur, ne bouge pas."""
+    c = shapely.get_coordinates(anneau)
+    if anneau.length < 16:
+        return c
+    n, pas = int(anneau.length / PAS), 6
+    s = longueurs(c)
+    p = np.stack([np.interp(np.arange(n) * s[-1] / n, s, x) for x in c.T], 1)
+    a, b = p - np.roll(p, pas, 0), np.roll(p, -pas, 0) - p
+    coin = maximum_filter1d(np.abs(np.arctan2(a[:, 0] * b[:, 1] - a[:, 1] * b[:, 0], (a * b).sum(1))), 7, mode="wrap") > .40
+    coin[murs.query(shapely.points(p), predicate="dwithin", distance=ECART_BORD + .03)[0]] = True
+    if coin.all():
+        return c
+    un = np.ones(n)
+    D = diags([un[1:], -2 * un, un[1:], [1.], [1.]], [-1, 0, 1, n - 1, 1 - n], shape=(n, n))
+    B = D.T @ diags(np.where(coin, 1e-4, 1.)) @ D * (22 / (2 * np.pi)) ** 4 / PAS ** 4
+    poids = np.where(coin, 1e4, 1.)
+    for _ in range(12):
+        q = splu((B + diags(poids)).tocsc()).solve(poids[:, None] * p)
+        d = np.hypot(*(q - p).T)
+        if d.max() < ECART_BORD:
+            break
+        poids = np.clip(poids * np.maximum(d / (.9 * ECART_BORD), 1) ** 2, 0, 1e4)
+    q = p + (q - p) * np.minimum(1, ECART_BORD / np.maximum(d, 1e-9))[:, None]
+    q = shapely.get_coordinates(shapely.simplify(shapely.LineString(np.r_[q, q[:1]]), .01))
+    return q if shapely.LinearRing(q).is_valid else c
+
+
+def lisser(contour):
+    """Tous les bords de chaussée, îlots compris."""
+    murs, r = shapely.STRtree(np.concatenate([gpd.read_file(PRODUITS / f"{f}.gpkg").geometry.values for f in ("batiments", "batiments_osm")])), []
+    for p in shapely.get_parts(contour):
+        q = shapely.Polygon(tendre(p.exterior, murs), [tendre(i, murs) for i in p.interiors])
+        r.append(q if q.is_valid else shapely.make_valid(q))
+    return shapely.union_all(r)
 
 
 def chaussee():
@@ -288,7 +383,7 @@ def chaussee():
     coins = [c for c in shapely.get_parts(u.buffer(4.5, quad_segs=6).buffer(-4.5, quad_segs=6).difference(u)) if .3 < c.area < 22 and c.length < 32 and not creux.contains(c)]
     u = shapely.union_all([u, *(c.buffer(.02) for c in coins)])
     u = u.buffer(-.8, quad_segs=4).buffer(.8, quad_segs=4).union(u.buffer(-1.4).buffer(1.41))      # et les saillies d'un tronçon à l'autre s'émoussent
-    return u, shapely.union_all(rues).buffer(.4)
+    return lisser(u), shapely.union_all(rues).buffer(.4)
 
 
 def pomare():
@@ -322,7 +417,7 @@ def border(tas, sol, contour, rues, zebres):
     haute = terre_pleins(contour)
     haute = shapely.union_all(haute[en_terre(haute)]).buffer(.3)
     shapely.prepare(haute)
-    trait = shapely.intersection(shapely.intersection(shapely.simplify(contour, .05).boundary, rues), S.CARRE_BOITE.buffer(-1))      # au-delà, pas de sol précis
+    trait = shapely.intersection(shapely.intersection(shapely.simplify(contour, .02).boundary, rues), S.CARRE_BOITE.buffer(-1))      # au-delà, pas de sol précis
     (S.SORTIE / "bordures.wkb").write_bytes(trait.wkb)                                  # 79_mobilier.py en écarte les voitures
     total = 0
     for l in shapely.get_parts(shapely.line_merge(shapely.multilinestrings([x for x in shapely.get_parts(trait) if x.geom_type == "LineString"]))):
@@ -335,7 +430,9 @@ def border(tas, sol, contour, rues, zebres):
             s = np.unique(np.r_[s, [.35, .7, 1.05], l.length - np.array([.35, .7, 1.05])])
             rampe = np.clip(np.minimum(s, l.length - s) / 1.05, .06, 1)
         q = shapely.get_coordinates(shapely.line_interpolate_point(l, s))
-        for p, baisse in ((q[a:b][i:i + 61], rampe[a:b][i:i + 61]) for a, b in au_plat(sol, q) for i in range(0, b - a - 1, 60)):
+        z = sol(q)
+        droit = np.nan_to_num(np.clip(ndi.gaussian_filter1d(z, 2.5, mode="wrap" if l.is_ring else "nearest") - z, -.05, .05))           # posée au cordeau : le dessus ne suit pas les bosses du sol
+        for p, baisse, cale in ((q[a:b][i:i + 61], rampe[a:b][i:i + 61], droit[a:b][i:i + 61]) for a, b in au_plat(sol, q) for i in range(0, b - a - 1, 60)):
             _, n = normales(p)
             if contour.contains(shapely.Point(p[len(p) // 2] + n[len(p) // 2] * .3)):
                 n = -n                      # vers le trottoir
@@ -344,7 +441,7 @@ def border(tas, sol, contour, rues, zebres):
             L_, H_ = (MURET_L, MURET_H) if muret else (BORDURE_L, BORDURE_H)
             b = p + n * L_
             z0, z1 = sol(p), sol(b)
-            h = np.maximum(z0, z1) + H_ * baisse
+            h = np.maximum(z0, z1) + (H_ + cale) * baisse
             n3 = np.c_[n, np.zeros(len(n))]
             loin = pres.query(p)[0]
             jaune = (loin > 6.5) & (loin < 13)
@@ -438,10 +535,10 @@ def soutenement(tas, sol, p):
     return True
 
 
-def plateau(tas, nom, forme, z, rvba, bas=None, matiere_flanc=None):
-    """Surface plane au contour donné. bas : altitude du pied des flancs, s'il y en a."""
+def plateau(tas, nom, forme, z, rvba, bas=None, matiere_flanc=None, dessous=False, mini=.5):
+    """Surface plane au contour donné. bas : altitude du pied des flancs, s'il y en a. dessous : la face du bas se voit. mini : les miettes plus petites (m²) sont laissées."""
     for p in shapely.get_parts(forme):
-        if p.geom_type != "Polygon" or p.area < .5:
+        if p.geom_type != "Polygon" or p.area < mini:
             continue
         t = shapely.get_coordinates(shapely.get_parts(shapely.constrained_delaunay_triangles(p))).reshape(-1, 4, 2)[:, :3]
         s = np.c_[t.reshape(-1, 2), np.full(len(t) * 3, z)]
@@ -450,6 +547,8 @@ def plateau(tas, nom, forme, z, rvba, bas=None, matiere_flanc=None):
         b = t[:, 2] - t[:, 0]
         f = np.where((a[:, 0] * b[:, 1] - a[:, 1] * b[:, 0] < 0)[:, None], f[:, ::-1], f)
         tas.ajouter(nom, s, f, np.tile(HAUT, (len(s), 1)), s[:, :2] - s[0, :2], rvba)
+        if dessous:
+            tas.ajouter(nom, s - [0, 0, z - bas], f[:, ::-1], np.tile(-HAUT, (len(s), 1)), s[:, :2] - s[0, :2], rvba)
         if bas is None:
             continue
         for r in [p.exterior, *p.interiors]:
@@ -486,12 +585,35 @@ def habiller_ponton(tas, f, haut, relief):
                 plateau(tas, "Muret", shapely.Point(pieu).buffer(.17, quad_segs=3), haut + 1.5, (150, 148, 142, 255), -6.)
 
 
+def plates_formes(tas, relief):
+    """Tablier de béton, poutre de rive et pieux jusqu'au fond, un tous les 3 m. Contour et niveau relevés ; épaisseur, poutre et pieux déduits."""
+    beton, mouille = (76, 73, 66, 255), (30, 33, 25, 255)
+    for z, c in PLATES_FORMES:
+        f = shapely.Polygon(np.array(c) + (225500, 8057000))
+        plateau(tas, "Muret", f, z, beton, z - .22, dessous=True)
+        plateau(tas, "Muret", f.buffer(-.12).difference(f.buffer(-.42)), z - .2, beton, z - .55, dessous=True)
+        r = shapely.get_coordinates(shapely.minimum_rotated_rectangle(f))[:4]
+        u, v = r[1] - r[0], r[3] - r[0]
+        k, l = (int(np.ceil((np.hypot(*x) - .54) / 3)) for x in (u, v))
+        q = np.array([r[0] + u * (.27 + (np.hypot(*u) - .54) * i / k) / np.hypot(*u) + v * (.27 + (np.hypot(*v) - .54) * j / l) / np.hypot(*v) for i in range(k + 1) for j in range(l + 1)])
+        rive = f.buffer(-.27)
+        q = np.concatenate([q[shapely.contains_xy(rive.buffer(.02), *q.T)], points(rive.exterior, 3.)])
+        q = q[[not i or np.hypot(*(q[:i] - q[i]).T).min() > 1.2 for i in range(len(q))]]
+        for p, fond in zip(q, lire(relief, q[:, 0], q[:, 1])):
+            if fond < z - .8:
+                rond = shapely.Point(p).buffer(.15, quad_segs=3)
+                plateau(tas, "Muret", rond, z - .3, beton, max(.35, fond - .2), mini=0)
+                if fond < .35:
+                    plateau(tas, "Muret", rond.buffer(.012), .35, mouille, fond - .6, mini=0)
+    return len(PLATES_FORMES)
+
+
 def surfaces(tas, sol):
     """Piscines (catégorie 2 de la BD carto : les deux piscines municipales y sont nommées) et pontons."""
     g = S.couche("constructions_surfaciques")
     bati = S.lire("bati")
-    n = {"piscines": 0, "pontons": 0, "pontons_hauteur_laser": 0}
     relief = S.relief()
+    n = {"piscines": 0, "pontons": 0, "pontons_hauteur_laser": 0, "plates_formes": plates_formes(tas, relief)}
     dessus = relief + np.nan_to_num(np.array(S.lire("hauteur")))
     for categorie, genre, f in zip(g.categorie, g.sous_categorie, g.geometry):
         if not S.CARRE_BOITE.buffer(-5).contains(f):
@@ -501,7 +623,9 @@ def surfaces(tas, sol):
             if bati[int((CARRE_Y0 + CARRE - c.y) / S.PAS), int((c.x - CARRE_X0) / S.PAS)]:
                 continue                    # sous un toit
             z = sol(np.concatenate([shapely.get_coordinates(f.buffer(.4)), [[c.x, c.y]]]))
+            dans = shapely.get_coordinates(shapely.segmentize(f.buffer(-.3), 1.)) if not f.buffer(-.3).is_empty else shapely.get_coordinates(f)
             haut = float(np.percentile(z, 70)) + .10
+            haut = max(haut, min(float(np.percentile(sol(dans), 97)) + .15, haut + .40))          # le terrain ne perce pas l'eau, sauf bassin posé en travers d'une pente
             plateau(tas, "Muret", f.buffer(.45, join_style="mitre").difference(f), haut, (165, 160, 148, 255), float(z.min()) - .3)
             plateau(tas, "Piscine", f, haut - .12, (255, 255, 255, 255))
             n["piscines"] += 1
@@ -547,15 +671,25 @@ def rive(l, z, pas):
     return p, n, d, haut, np.where(np.isnan(d), 9, bas), np.where(plat, talus, 5)
 
 
-def quais(tas):
-    """Mur et couronnement de béton, là où le relief montre la terre d'un côté et l'eau de l'autre, au bord d'un quai tracé dans la BD carto."""
-    g, z, total, dalles = S.couche("constructions_lineaires"), S.relief(), 0, []
+def est_une_digue(z, bord, mer):
+    """De l'eau des deux côtés et un talus de plus de 3 m vers le large : une digue d'enrochement, pas un mur de quai, même si la BD carto la range dans les quais."""
+    o = np.arange(-16, 4.1, .5)
+    q = lire(z, bord[:, :1] + mer[:, :1] * o, bord[:, 1:] + mer[:, 1:] * o)
+    haut = np.percentile(q[:, (o > -8) & (o <= 0)], 90, axis=1) - .5
+    a = np.array([np.flatnonzero(x[o <= 2] > h).max(initial=0) for x, h in zip(q, haut)])
+    pente = np.array([(x[k:] < 0).argmax() * .5 if (x[k:] < 0).any() else 9 for x, k in zip(q, a)])
+    return np.median(pente) >= 3 and (q[:, o < -6].min(1) < .2).mean() > .8
+
+
+def rives_de_port(z):
+    """Là où le relief montre la terre d'un côté et l'eau de l'autre, au bord d'un quai tracé dans la BD carto. Un morceau continu, un point par mètre :
+    bord, direction de l'eau, dessus du couronnement, niveau de la dalle derrière, pied du mur, largeur de la dalle, digue ou non."""
+    g = S.couche("constructions_lineaires")
     traces = [(l, True) for l in shapely.get_parts(shapely.line_merge(shapely.union_all(shapely.force_2d(g[g.sous_categorie == "QUAI"].geometry.values))))]
     # Ailleurs sur le rivage, une marche franche est un quai qui n'a pas été saisi comme tel
     cote = shapely.intersection(shapely.union_all(shapely.force_2d(S.couche("rivage").geometry.values)), S.CARRE_BOITE.buffer(-10))
     cote = shapely.difference(cote, shapely.buffer(shapely.union_all([l for l, _ in traces]), 9))
     traces += [(l, False) for l in shapely.get_parts(shapely.line_merge(cote))]
-    beton, vieux, algue, dalle = (92, 89, 82, 255), (74, 71, 64, 255), (30, 33, 25, 255), (60, 58, 53, 255)
     for l, saisi in traces:
         if l.length < 6 or not S.CARRE_BOITE.buffer(-9).contains(l):
             continue
@@ -586,23 +720,166 @@ def quais(tas):
             bosse = np.where((o <= large[:, None] + .5) & (derriere < pave[:, None] + .4), derriere, -9).max(1) + .03
             pave = np.maximum(pave, ndi.gaussian_filter1d(ndi.maximum_filter1d(np.maximum(bosse, pave), 7, mode="nearest"), 1.5, mode="nearest"))
             h = np.maximum(h, pave + .10)
-            for i in range(0, len(k) - 1, 60):
-                s = slice(i, i + 61)
-                q, w, y, sol_, v = bord[s], m[s], h[s], pave[s], np.clip(ndi.minimum_filter1d(bas[k], 5)[s], -5, -.6) - .4
-                if len(q) < 2:
-                    continue
-                u, n3 = longueurs(q), np.c_[w, np.zeros(len(w))]
-                nez, face, dos, fond = q + w * .16, q + w * .08, q - w * .42, q - w * np.maximum(large[s], .8)[:, None]
-                total += u[-1]
-                dalles.append(shapely.make_valid(shapely.Polygon(np.r_[nez, fond[::-1]])))
-                un = np.ones(len(q))
-                ruban(tas, "Muret", [dos, nez], [y, y], HAUT, u, (1., 1.6), beton)
-                ruban(tas, "Muret", [fond, dos], [sol_, sol_], HAUT, u, (1., 5.6), dalle)
-                ruban(tas, "Muret", [nez, nez], [y - .30, y], n3, u, (1., 1.3), beton)
-                ruban(tas, "Muret", [face, nez], [y - .30, y - .30], -HAUT, u, (1., 1.1), beton)
-                ruban(tas, "Muret", [face, face], [.3 * un, y - .30], n3, u, (un, 1. + y), vieux)
-                ruban(tas, "Muret", [face, face], [v, .3 * un], n3, u, (un, 1. - v), algue)
-                ruban(tas, "Muret", [dos, dos], [sol_ - .1, y], -n3, u, (1., 1.3), beton)
+            yield {"bord": bord, "mer": m, "haut": h, "sol": pave, "bas": np.clip(ndi.minimum_filter1d(bas[k], 5), -5, -.6) - .4, "large": np.maximum(large, .8),
+                   "saisi": saisi, "digue": saisi and est_une_digue(z, bord, m)}
+
+
+def franchir(z, a, b, n):
+    """Le quai continue-t-il de a à b ? Terre haute d'un côté, eau de l'autre, et une marche franche : une cale de mise à l'eau descend en pente douce et reste ouverte."""
+    L = np.hypot(*(b - a))
+    t = np.array([-(b - a)[1], (b - a)[0]]) / L
+    t = t * np.sign(t @ n) if abs(t @ n) > .2 else t
+    p, o = a + (b - a) * np.linspace(0, 1, max(int(L), 2) + 1)[:, None], np.arange(-6, 6.1, .5)
+    q = lire(z, p[:, :1] + t[0] * o, p[:, 1:] + t[1] * o)
+    terre, eau = q[:, o < -1].max(1), q[:, o > 1].min(1)
+    marche = np.array([max(((x < .3) & (x > -.7)).sum() * .5, .5) for x in q])
+    return np.mean((terre > .35) & (eau < -.6)) > .75 and np.median(marche) <= 2.5 and np.mean(marche > 4) < .3
+
+
+def sans_crochet(k):
+    """Un mur ne revient pas sur ses pas : les points où il tourne de plus de 110° d'un coup et les boucles de moins de 12 m sont ôtés, sinon la dalle passerait côté eau."""
+    p, garde, i = k["bord"], list(range(len(k["bord"]))), 1
+    while i < len(garde) - 1:
+        u, v = p[garde[i]] - p[garde[i - 1]], p[garde[i + 1]] - p[garde[i]]
+        if u @ v < -.35 * np.hypot(*u) * np.hypot(*v):
+            del garde[i]
+            i = max(i - 1, 1)
+        else:
+            i += 1
+    s = shapely.linestrings(np.stack([p[garde[:-1]], p[garde[1:]]], 1))
+    L, fin = np.r_[0, np.cumsum(shapely.length(s))], -1
+    for a, b in sorted(zip(*shapely.STRtree(s).query(s, predicate="intersects"))):
+        if b > a + 1 and a > fin and L[b] - L[a] < 12:
+            garde[a + 1:b + 1], fin = [None] * (b - a), b
+    garde = [i for i in garde if i is not None]
+    return {c: x[garde] if isinstance(x, np.ndarray) and len(x) == len(p) else x for c, x in k.items()}
+
+
+def murs_de_quai(z=None):
+    """Les murs de quai, sans les digues. Deux morceaux que le tracé sépare (retour d'une jetée, encoche d'un ponton) mais que le relief montre d'un seul tenant sont réunis."""
+    z = S.relief() if z is None else z
+    murs = [sans_crochet(k) for k in rives_de_port(z) if not k["digue"]]
+    cles = ("bord", "mer", "haut", "sol", "bas", "large")
+    eau = lambda k, c: k["mer"][:12].mean(0) if c == 0 else k["mer"][-12:].mean(0)
+
+    def bout(k, c):                                                                     # où va le mur à ce bout, sur 8 m
+        m = min(8, len(k["bord"]) - 1)
+        t = k["bord"][0] - k["bord"][m] if c == 0 else k["bord"][-1] - k["bord"][-1 - m]
+        return t / np.hypot(*t)
+
+    while True:
+        bouts = [(i, c) for i in range(len(murs)) for c in (0, -1)]
+        P = np.array([murs[i]["bord"][c] for i, c in bouts])
+        paires = sorted((np.hypot(*(P[u] - P[v])), u, v) for u, v in cKDTree(P).query_pairs(25))
+        for d, u, v in paires:
+            (i, a), (j, b) = bouts[u], bouts[v]
+            if i == j or min(bout(murs[i], a) @ (P[v] - P[u]), bout(murs[j], b) @ (P[u] - P[v])) < -.3 * d:                   # il reviendrait sur ses pas
+                continue
+            if not franchir(z, P[u], P[v], eau(murs[i], a) + eau(murs[j], b)):
+                continue
+            A = {c: murs[i][c][::-1] if a == 0 else murs[i][c] for c in cles}                  # A finit au raccord, B y commence
+            B = {c: murs[j][c][::-1] if b == -1 else murs[j][c] for c in cles}
+            for _ in range(8):                                                                      # un crochet au bout, là où la jetée cachait le bord : on le coupe
+                if len(A["bord"]) > 10 and (A["bord"][-1] - A["bord"][-3]) @ (B["bord"][0] - A["bord"][-1]) < 0:
+                    A = {c: x[:-1] for c, x in A.items()}
+                if len(B["bord"]) > 10 and (B["bord"][0] - B["bord"][2]) @ (A["bord"][-1] - B["bord"][0]) < 0:
+                    B = {c: x[1:] for c, x in B.items()}
+            d = np.hypot(*(B["bord"][0] - A["bord"][-1]))
+            f = np.linspace(0, 1, max(int(round(d)), 1) + 1)[1:-1, None]
+            lien = lambda c: A[c][-1] * (1 - f) + B[c][0] * f if A[c].ndim == 2 else (A[c][-1] * (1 - f) + B[c][0] * f)[:, 0]
+            r = {c: np.concatenate([A[c], lien(c), B[c]]) for c in cles}
+            garde = np.r_[True, np.hypot(*np.diff(r["bord"], axis=0).T) > .05]
+            r = sans_crochet({c: x[garde] for c, x in r.items()} | {"saisi": True})
+            _, m = normales(r["bord"])
+            r["mer"] = m * np.sign((m * r["mer"]).sum(1).mean())
+            # Au raccord, le laser a vu la jetée plutôt que le bord : la dalle y prend le niveau du quai derrière elle, et passe d'un morceau à l'autre sans marche
+            k, o = slice(max(len(A["bord"]) - 20, 0), len(A["bord"]) + len(f) + 20), np.arange(2.5, 6.1, .5)
+            q = np.median(lire(z, r["bord"][k, :1] - r["mer"][k, :1] * o, r["bord"][k, 1:] - r["mer"][k, 1:] * o), 1)
+            r["sol"][k] = np.maximum(r["sol"][k], ndi.gaussian_filter1d(ndi.median_filter(q, 9, mode="nearest"), 3, mode="nearest") + .03)
+            r["haut"][k] = np.maximum(r["haut"][k], r["sol"][k] + .14)
+            for c in ("haut", "sol"):
+                r[c][k] = ndi.gaussian_filter1d(r[c], 2.5, mode="nearest")[k]
+            r["large"][k] = np.maximum(r["large"][k], 3.)
+            murs = [m for q, m in enumerate(murs) if q not in (i, j)] + [r]
+            break
+        else:
+            for i, k in enumerate(murs):                                                                # un mur qui s'arrête juste avant le coin d'un autre va jusqu'à lui
+                for c in (0, -1):
+                    p, t = k["bord"][c], bout(k, c)
+                    lignes = [shapely.LineString(m["bord"]) for j, m in enumerate(murs) if j != i]
+                    d = shapely.distance(shapely.Point(p), shapely.intersection(shapely.LineString([p, p + 12 * t]), lignes))
+                    d = np.nanmin(np.r_[d, np.inf])
+                    if 1 < d < 12 and franchir(z, p, p + t * d, eau(k, c)):
+                        n = int(np.ceil(d))
+                        plus = {x: np.repeat(k[x][[c]], n, 0) for x in cles} | {"bord": p + t * np.linspace(d / n, d, n)[:, None]}
+                        for x in cles:
+                            k[x] = np.concatenate([plus[x][::-1], k[x]] if c == 0 else [k[x], plus[x]])
+            return [k for k in murs if k["saisi"] or len(k["bord"]) > 14]                        # quelques mètres de mur supposés, seuls sur un rivage naturel : non
+
+
+def digues(z):
+    return [k for k in rives_de_port(z) if k["digue"]]
+
+
+def dalles_de_quai(murs):
+    """Emprise de la dalle entre deux points du bord, et son niveau : 32_terrain_gltf.py tient le terrain juste dessous."""
+    for k in murs:
+        a, b = k["bord"] + k["mer"] * .08, k["bord"] - k["mer"] * k["large"][:, None]
+        yield from zip(shapely.make_valid(shapely.polygons(np.stack([a[:-1], a[1:], b[1:], b[:-1]], 1))), (k["sol"][:-1] + k["sol"][1:]) / 2)
+
+
+def avancer(k, sol):
+    """Dans un angle rentrant, un triangle du terrain coupe au plus court et perce le mur. Là, le mur avance de quelques décimètres : combien, à chaque point.
+    Au-delà, c'est de la terre qui affleure devant le quai : elle reste."""
+    o = np.arange(.08, .81, .06)
+
+    def besoin(b, w):
+        perce = np.stack([np.nan_to_num(sol(b + w * x), nan=-9.) > -.15 for x in o], 1)
+        n = np.where(perce.any(1), o[len(o) - 1 - perce[:, ::-1].argmax(1)], 0.)
+        return np.where(perce[:, -1], 0., n)
+    b, w = k["bord"], k["mer"]
+    n, m = besoin(b, w), besoin((b[:-1] + b[1:]) / 2, (w[:-1] + w[1:]) / 2)
+    d = np.maximum(n, np.maximum(np.r_[0, m], np.r_[m, 0]))
+    return np.maximum(d, ndi.gaussian_filter1d(ndi.maximum_filter1d(d, 3), 1.))
+
+
+def quais(tas, sol):
+    """Mur et couronnement de béton des quais, dalle derrière."""
+    total, dalles = 0, []
+    beton, vieux, algue, dalle = (92, 89, 82, 255), (74, 71, 64, 255), (30, 33, 25, 255), (60, 58, 53, 255)
+    for k in murs_de_quai():
+        pousse = avancer(k, sol)[:, None]
+        k = k | {"bord": k["bord"] + k["mer"] * pousse, "large": k["large"] + pousse[:, 0]}
+        for i in range(0, len(k["bord"]) - 1, 60):
+            q, w, y, sol_, v, large = (k[c][i:i + 61] for c in ("bord", "mer", "haut", "sol", "bas", "large"))
+            u, n3 = longueurs(q), np.c_[w, np.zeros(len(w))]
+            nez, face, dos, fond = q + w * .16, q + w * .08, q - w * .42, q - w * large[:, None]
+            total += u[-1]
+            dalles.append(shapely.make_valid(shapely.Polygon(np.r_[nez, fond[::-1]])))
+            un = np.ones(len(q))
+            ruban(tas, "Muret", [dos, nez], [y, y], HAUT, u, (1., 1.6), beton)
+            ruban(tas, "Muret", [fond, dos], [sol_, sol_], HAUT, u, (1., 5.6), dalle)
+            ruban(tas, "Muret", [nez, nez], [y - .30, y], n3, u, (1., 1.3), beton)
+            ruban(tas, "Muret", [face, nez], [y - .30, y - .30], -HAUT, u, (1., 1.1), beton)
+            ruban(tas, "Muret", [face, face], [.3 * un, y - .30], n3, u, (un, 1. + y), vieux)
+            ruban(tas, "Muret", [face, face], [v, .3 * un], n3, u, (un, 1. - v), algue)
+            ruban(tas, "Muret", [dos, dos], [sol_ - .1, y], -n3, u, (1., 1.3), beton)
+            # Derrière la dalle, un raccord en pente jusque sous le terrain : ni marche à pic, ni jour sous la dalle
+            chute = np.clip(sol_ - np.fmin(sol(fond - w * .4), sol(fond - w * 1.)), 0, 6)
+            pas = np.where(chute > .8, .05, .5 + chute)
+            pied = fond - w * pas[:, None]
+            nor = np.c_[-w * np.minimum(chute / pas, 8)[:, None], np.ones(len(w))]
+            ruban(tas, "Muret", [pied, fond], [np.fmin(sol(pied), sol_) - .12, sol_], nor / np.linalg.norm(nor, axis=1)[:, None], u, (1., 1.5), dalle)
+        for c, s in ((0, -1), (-1, 1)):                     # un bout de quai est fermé
+            p, w, h, z, large = (k[x][c] for x in ("bord", "mer", "haut", "sol", "large"))
+            t = np.array([w[1], -w[0]])
+            t *= np.sign(t @ (k["bord"][c] - k["bord"][c - s])) or 1
+            o = np.r_[-large, np.linspace(-large, -.42, 6)[1:], -.42, .08, .16]
+            haut = np.r_[np.full(6, z), h, h, h]
+            q, bas = p + w * o[:, None], np.full(9, k["bas"][c])
+            bas[:7] = np.fmin(np.nanmin([sol(q[:7] + t * d) for d in (.1, .4)], 0) - .3, z - .3)
+            bas[8] = h - .3
+            ruban(tas, "Muret", [q, q], [bas, haut], np.r_[t, 0], o + large, (1., 2.), vieux)
     (S.SORTIE / "quais.wkb").write_bytes(shapely.union_all(dalles).wkb)                  # 85_herbe.py n'y sème rien
     return total
 
@@ -619,12 +896,19 @@ def rochers(sol, rng):
             if k.any():
                 q = p[k] + n[k] * (rang * .85 + rng.uniform(-.3, .3, k.sum()))[:, None] + rng.uniform(-.25, .25, (k.sum(), 2))
                 r.append(np.c_[q, sol(q)])
+    for k in digues(z):                 # le tracé suit le pied du talus : les blocs montent vers la crête
+        p = points(shapely.LineString(k["bord"]), .85)
+        n = k["mer"][cKDTree(k["bord"]).query(p)[1]]
+        for o in np.arange(-3.7, 1.3, .8):
+            q = p + n * (o + rng.uniform(-.3, .3, len(p)))[:, None] + rng.uniform(-.25, .25, (len(p), 2))
+            r.append(np.c_[q, sol(q)])
     r = np.concatenate(r)
     i, j = ((S.CARRE_Y0 + S.CARRE - r[:, 1]) / S.PAS).astype(int), ((r[:, 0] - S.CARRE_X0) / S.PAS).astype(int)
     routes = np.array(S.lire("routes")) >= 2
     if sol.ponts is not None:
         routes.ravel()[sol.ponts["maille"]] = True
     libre = ~ndi.binary_dilation(routes, iterations=2)[i, j]                    # une rampe de ferry ou un pont coupe l'enrochement
+    libre[shapely.STRtree([q for q, _ in dalles_de_quai(murs_de_quai(z))]).query(shapely.points(r[:, :2]), predicate="dwithin", distance=.5)[0]] = False       # ni bloc posé sur un quai
     return r[np.isfinite(r).all(1) & (r[:, 2] > -2.2) & libre]
 
 
@@ -769,8 +1053,13 @@ def limites(tas, sol):
     noms = ["clotures/SM_grillage", "clotures/SM_barreaux", "clotures/SM_tole", "Arbres/SM_haie_rouge", "Arbres/SM_haie_rose", "Arbres/SM_haie_verte",
             "clotures/SM_rocher_a", "clotures/SM_rocher_b", "clotures/SM_rocher_c"]
     table, km, mesure, poids = [], {}, {}, np.array([p for _, p in MURS], "f8")
+    # La largeur des rues est déduite, la clôture est relevée : là où la chaussée déborde dessus, un trait en pleine rue serait pire que rien
+    rue = shapely.from_wkb((S.SORTIE / "chaussee.wkb").read_bytes())
+    vide, bord = shapely.union(SANS_MUR, shapely.buffer(rue, -.5)), shapely.boundary(rue)
+    shapely.prepare(vide)
+    shapely.prepare(bord)
     for genre in ("MUR", "CLOTURE", "HAIE", "MUR_SOUTENEMENT"):
-        for l in shapely.get_parts(shapely.difference(shapely.intersection(g[g.sous_categorie == genre].geometry.values, S.CARRE_BOITE.buffer(-.5)), SANS_MUR)):
+        for l in shapely.get_parts(shapely.difference(shapely.intersection(g[g.sous_categorie == genre].geometry.values, S.CARRE_BOITE.buffer(-.5)), vide)):
             if l.length < 1.5 or not S.CARRE_BOITE.contains(l):
                 continue
             km[genre] = km.get(genre, 0) + l.length / 1000
@@ -791,7 +1080,8 @@ def limites(tas, sol):
                 if rng.uniform() < .16:
                     k[:] = rng.integers(3, 5)
                 z = sol(p) - .05
-                table += [(m, *q, a, rng.uniform(0, 360), rng.uniform(.75, 1.), h / {3: 1.6, 4: 2.3, 5: 1.7}[m] * rng.uniform(.9, 1.1), rng.uniform()) for m, q, a in zip(k, p, z)]
+                serre = np.where(shapely.dwithin(bord, shapely.points(p), 1.2), .6, 1.)          # au bord de la rue, une haie est taillée à l'aplomb : le trottoir reste libre
+                table += [(m, *q, a, rng.uniform(0, 360), s * rng.uniform(.75, 1.), h / {3: 1.6, 4: 2.3, 5: 1.7}[m] * rng.uniform(.9, 1.1), rng.uniform()) for m, q, a, s in zip(k, p, z, serre)]
                 continue
             m = int(rng.choice(3, p=[.5, .32, .18]))
             pied = .0 if m == 2 else float(rng.choice([0, .4, .6], p=[.4, .35, .25]))      # soubassement maçonné
@@ -809,9 +1099,16 @@ def limites(tas, sol):
                     for p in couper(a + (b - a) * (np.arange(n + 1) / n)[:, None]):
                         mur(tas, sol, p, pied, rvb, chape=False, pas=1)
                 demi = (b - a) / n / 2
-                z = np.maximum(sol(q - demi), sol(q + demi)) + pied - .03
+                z0, z1 = sol(q - demi), sol(q + demi)
                 lacet = -np.degrees(np.arctan2(b[1] - a[1], b[0] - a[0]))
-                table += [(m, *x, y, lacet, L / n / PANNEAU, h - pied, teinte) for x, y in zip(q, z)]
+                if pied:
+                    table += [(m, *x, y, lacet, L / n / PANNEAU, h - pied, teinte) for x, y in zip(q, np.maximum(z0, z1) + pied - .03)]
+                    continue
+                for x, u, v in zip(q, z0, z1):          # à même le sol : posé sur le bout le plus bas, et plus haut d'autant ; en pente raide, des panneaux d'un mètre
+                    k = 1 if abs(u - v) < .35 else max(1, round(L / n))
+                    for i in range(k):
+                        c0, c1 = u + (v - u) * i / k, u + (v - u) * (i + 1) / k
+                        table.append((m, *(x + demi * ((2 * i + 1) / k - 1)), min(c0, c1) - .03, lacet, L / n / k / PANNEAU, h + abs(c1 - c0), teinte))
     blocs = rochers(sol, rng)
     k = len(blocs)
     taille = rng.uniform(.8, 1.7, k)
@@ -848,7 +1145,7 @@ def murs():
     panneaux()
     tas = Tas("murs")
     sol = Sol()
-    return {**limites(tas, sol), **surfaces(tas, sol), "quais_km": round(quais(tas) / 1000, 1), "triangles_murs": tas.ecrire()}
+    return {**limites(tas, sol), **surfaces(tas, sol), "quais_km": round(quais(tas, sol) / 1000, 1), "triangles_murs": tas.ecrire()}
 
 
 def main():

@@ -29,7 +29,7 @@ PONTS = [("Motu Uta", 1143, 3047, 115), ("viaduc de l'ouest", 306, 1160, 64), ("
 # La rue change de tronçon au milieu du pont : l'autre moitié du tablier, cherchée sur les seuls axes qui n'en ont pas encore
 SUITES = [("Fautaua, embouchure, rive ouest", 3325, 3059, 18), ("viaduc de l'ouest, entrée", 293, 1146, 8)]
 CODE_LASER, BETON, BLANC, BLEU = (CODE_RELIEF, 255, 0, 255), (66, 61, 54, 255), (176, 178, 178, 255), (9, 42, 96, 255)      # vert à 255 : la matière du sol y met la chaussée, pas la rivière du dessous
-EPAIS, PENTE_BOSSE = .9, .12
+EPAIS, PENTE_BOSSE, RAMPE = .9, .12, 5.
 
 
 def rasters():
@@ -40,6 +40,15 @@ def rasters():
 def lire(a, p):
     i, j = ((CARRE_Y0 + CARRE - p[..., 1]) * 2).astype(int), ((p[..., 0] - CARRE_X0) * 2).astype(int)
     return a[np.clip(i, 0, S.N - 1), np.clip(j, 0, S.N - 1)]
+
+
+def mailles(forme):
+    """Mailles de 50 cm dont le milieu est dans la forme : lignes, colonnes et milieux."""
+    x0, y0, x1, y1 = forme.bounds
+    j, i = np.meshgrid(np.arange(max(int((x0 - CARRE_X0) * 2), 0), min(int((x1 - CARRE_X0) * 2) + 1, S.N)), np.arange(max(int((CARRE_Y0 + CARRE - y1) * 2), 0), min(int((CARRE_Y0 + CARRE - y0) * 2) + 1, S.N)))
+    c = np.stack([CARRE_X0 + (j + .5) / 2, CARRE_Y0 + CARRE - (i + .5) / 2], -1)
+    w = shapely.contains_xy(forme, c[..., 0], c[..., 1])
+    return i[w], j[w], c[w]
 
 
 def tablier(p, n, g, d, centre, L, rel, dsm):
@@ -168,6 +177,69 @@ def recouvrir(tas, maille, z, pente):
     return z + L[i, j], pente + np.c_[fx[i, j], -fy[i, j]], n
 
 
+def rampes(tas, faits, formes, maille, z, pente):
+    """Au bout d'un tablier, le terrain est souvent plus bas sur les bords de la rue. Cinq mètres de chaussée mènent de l'un à l'autre, colonne par colonne.
+    Rend les mailles, altitudes et pentes complétées, et l'écart de chaque bout, en cm, avant la rampe."""
+    sol = importlib.import_module("maillage").Sol()
+    sol.ponts = None
+    neuves, ecarts = [], []
+
+    def dessus(q, defaut):
+        """Altitude du tablier, bosses recouvertes ; l'altitude calculée du tablier hors de ses mailles."""
+        i, j = np.floor((CARRE_Y0 + CARRE - q[..., 1]) * 2).astype("i8"), np.floor((q[..., 0] - CARRE_X0) * 2).astype("i8")
+        w = np.minimum(np.searchsorted(maille, i * S.N + j), len(maille) - 1)
+        c = np.stack([CARRE_X0 + (j + .5) / 2, CARRE_Y0 + CARRE - (i + .5) / 2], -1)
+        return np.where(maille[w] == i * S.N + j, np.maximum(z[w] + (pente[w] * (q - c)).sum(-1), defaut), defaut)
+    for k, (p, n, g, d, h, _) in enumerate(faits):
+        autres = shapely.union_all([x for j, x in enumerate(formes) if j != k])
+        for b, sens in ((0, -1), (-1, 1)):
+            t = (p[b] - p[b - 4 * sens]) if sens > 0 else (p[0] - p[4])
+            t = t / np.hypot(*t)
+            if shapely.contains_xy(autres, *(p[b] + t)):                           # un autre tablier continue
+                continue
+            o = np.linspace(g[b] + .55, -d[b] - .55, int(np.ceil(g[b] + d[b] + 1.1)) + 1)
+            s = np.arange(-1, RAMPE + .01, .5)                                     # un mètre sur le tablier : la chaussée de recouvrir() s'y arrête en dents de scie
+            sur, nu = s < 0, 2
+            xy = p[b] + t * s[:, None, None] + n[b] * np.where(sur[:, None], np.clip(o, -d[b], g[b]), o)[..., None]
+            bas = sol(xy.reshape(-1, 2)).reshape(xy.shape[:2])
+            if np.isnan(bas).any():
+                continue
+            # Altitude du tablier au bout, colonne par colonne, une fois les bosses du terrain recouvertes
+            raide = np.clip((h[b] - h[b - 4 * sens] if sens > 0 else h[0] - h[4]) / (4 * R.PAS), -.1, .1)
+            z0 = dessus(p[b] - t * .4 + n[b] * np.clip(o, -d[b], g[b])[:, None], h[b] - .4 * raide) + .4 * raide
+            ecart = z0 - bas[nu:nu + 3]
+            ecarts.append({"est": round(float(p[b][0] - COIN[0])), "nord": round(float(p[b][1] - COIN[1])), "marche_cm": round(100 * float(np.median(ecart[0]))), "marche_max_cm": round(100 * float(ecart.max()))})
+            if ecart.max() < .03 or np.median(ecart[0]) > 1:                       # déjà au ras, ou bout en l'air : un tablier voisin le longe
+                continue
+            a = np.clip(s / RAMPE, 0, 1)[:, None]
+            a = a * a * (3 - 2 * a)
+            r = np.maximum((1 - a) * (z0 + .02 + raide * s[:, None]) + a * bas, bas + .012)
+            r[:nu] = dessus(xy[:nu], h[b] + raide * s[:nu, None]) + np.array([[-.03], [.02]])        # glissée sous le tablier, puis juste dessus
+            r[-1] = bas[-1] - .03                                                  # la dernière rangée rentre sous le sol
+            l, c = r.shape
+            dl, dc = np.gradient(r, .5, axis=0), np.gradient(r, o, axis=1)
+            nor = np.concatenate([-(dl[..., None] * t + dc[..., None] * n[b]), np.ones((l, c, 1))], 2).reshape(-1, 3)
+            i, j = np.meshgrid(np.arange(l - 1) * c, np.arange(c - 1), indexing="ij")
+            e = (i + j).ravel()
+            tri = np.concatenate([np.c_[e, e + 1, e + c], np.c_[e + 1, e + c + 1, e + c]])
+            v = xy.reshape(-1, 2)
+            if np.linalg.det([v[tri[0, 1]] - v[tri[0, 0]], v[tri[0, 2]] - v[tri[0, 0]]]) < 0:
+                tri = tri[:, ::-1]
+            tas.ajouter("Sol", np.c_[v, r.ravel()], tri, nor / np.linalg.norm(nor, axis=1)[:, None], v - COIN, CODE_LASER)
+            for x, cote in ((0, 1), (-1, -1)):
+                R.ruban(tas, "Monument", [xy[nu:, x], xy[nu:, x]], [np.minimum(bas[nu:, x], r[nu:, x]) - .3, r[nu:, x]], np.r_[n[b] * cote, 0], s[nu:], (0, 1), BETON)
+            i, j, c = mailles(shapely.Polygon([xy[nu, 0], xy[nu, -1], xy[-1, -1], xy[-1, 0]]).buffer(.3))
+            u, y = (c - p[b]) @ t, (c - p[b]) @ n[b]
+            lit = lambda f: ndi.map_coordinates(f, [np.clip(u / .5 + nu, nu, len(s) - 1), np.interp(-y, -o, np.arange(len(o)))], order=1)
+            neuves.append(np.c_[i * S.N + j, lit(r), lit(dl)[:, None] * t + lit(dc)[:, None] * n[b]])
+    x = np.concatenate(neuves)
+    x = x[~np.isin(x[:, 0].astype("i8"), maille)]
+    x = x[np.unique(x[:, 0], return_index=True)[1]]
+    maille = np.r_[maille, x[:, 0].astype("i8")]
+    ordre = np.argsort(maille)
+    return maille[ordre], np.r_[z, x[:, 1]][ordre], np.concatenate([pente, x[:, 2:]])[ordre], ecarts
+
+
 def peinture(rel, faits, formes):
     """Lignes blanches des tabliers : le laser y a touché le pont, pas le sol, et 70_sol_textures.py ne les a pas lues."""
     p, dessus, h = (np.array(S.lire(x), "f4") for x in ("peinture", "brillance_dessus", "hauteur"))
@@ -286,8 +358,7 @@ def main():
     ou, haut, pente = [], [], []
     for k, (f, forme) in enumerate(zip(faits, formes)):
         bande(tas, *f, shapely.union_all([x.buffer(-.7) for j, x in enumerate(formes) if j != k]))
-        i, j = np.nonzero(S.dessiner([forme]) > 0)
-        c = np.c_[CARRE_X0 + (j + .5) / 2, CARRE_Y0 + CARRE - (i + .5) / 2]
+        i, j, c = mailles(forme)
         p, z = f[0], f[4]
         m = np.concatenate([((c[a:a + 4096, None] - p) ** 2).sum(-1).argmin(1) for a in range(0, len(c), 4096)])
         t = np.gradient(p, axis=0)
@@ -298,14 +369,16 @@ def main():
     ordre = np.lexsort((-haut, ou))                          # deux tabliers au même endroit : le plus haut l'emporte
     garde = ordre[np.r_[True, np.diff(ou[ordre]) > 0]]
     ou, (haut, pente, perces) = ou[garde], recouvrir(tas, ou[garde], haut[garde], pente[garde])
+    ou, haut, pente, bouts = rampes(tas, faits, formes, ou, haut, pente)
     np.savez_compressed(PRODUITS / "unreal" / "ponts.npz", maille=ou, z=haut.astype("f4"), pente=pente.astype("f4"))
     blanc = peinture(rel, faits, formes)
     goudron(formes)
     passerelle(tas)
     n = tas.ecrire()
-    (RAPPORTS / "ponts.json").write_text(json.dumps({"tabliers": bilan, "endroits_recouverts": perces, "mailles_de_peinture": blanc, "triangles": n}, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
+    (RAPPORTS / "ponts.json").write_text(json.dumps({"tabliers": bilan, "endroits_recouverts": perces, "bouts": bouts, "mailles_de_peinture": blanc, "triangles": n}, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
     for b in bilan:
         print(*b.values())
+    print("marche au bout des tabliers, avant les rampes (cm) :", *(f"{b['marche_cm']}/{b['marche_max_cm']}" for b in bouts))
     print("triangles", n, ", mailles de peinture", blanc)
 
 

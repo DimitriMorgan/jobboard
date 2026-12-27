@@ -4,35 +4,38 @@
 
 **Accord.** « je veux le rendu le plus réaliste base toi sur tout ce que tu peux recup pour obtenir le meilleur rendu » (23/12/2026).
 
-**Fait au 25/12/2026.** `G:\Tahiti3D\ue\phase2\Windows\Tahiti3D.exe`, 2,42 Go. Mer et lagon, montagnes, nuages, arbres, rues, port, quais, façades en
-relief, enseignes, herbe, monuments, ponts, villes voisines, passants, circulation, heure du jour et nuit éclairée. Ce qui est mesuré et ce qui est déduit :
-[`habillage.md`](habillage.md).
+**Fait au 27/12/2026.** `G:\Tahiti3D\ue\phase2\Windows\Tahiti3D.exe`, 2,60 Go. Mer et lagon, montagnes, nuages, arbres, rues, port, marina, quais, façades en
+relief, intérieurs derrière les vitres, enseignes, herbe, monuments, ponts, villes voisines, passants, circulation, feux tricolores, heure du jour et nuit éclairée.
+Ce qui est mesuré et ce qui est déduit : [`habillage.md`](habillage.md).
 
-| Contrôle sur ce .exe (25/12/2026) | Résultat |
+| Contrôle sur ce .exe (27/12/2026) | Résultat |
 |---|---|
-| Altitude, 1 000 points | Inchangée : RMSE de 2,8 cm hors parois, 17 cm au pire ; Unreal n'ajoute rien de mesurable |
-| Clic, 9 177 toits | 9 153 retrouvés. Pour 23 des 24 autres, un autre bâtiment répond ; pour le dernier, aucun |
-| Marche, 36 départs | Aucune chute, aucun arrêt sans obstacle. 4 départs sur 40 sans place libre |
-| Fluidité, 2560 × 1440, RTX 4080 Super, 7 vues de l'application, 8 s chacune | 118 à 136 images par seconde, 99 % des images en moins de 9 à 14 ms |
-| Les 47 vues de `vues.json`, passants et voitures compris | 100 à 184 images par seconde, 99 % sous 24 ms au pire (`photo_paofai`) |
-| Clarté, 5 vues comparées aux photos de rue hors contre-jour | Médiane de 105 sur la maquette, 111 sur les photos |
+| Altitude, 1 000 points | Hors parois, inchangée : RMSE de 2,8 cm, 17 cm au pire. Près des parois, 22 cm à cause d'un seul point, sur l'arête du quai de la marina (3,5 m d'écart pour 6 m de chute) ; sans lui, comme avant. Unreal n'ajoute rien de mesurable |
+| Clic, 9 174 toits | 9 149 retrouvés. Pour les 25 autres, un autre bâtiment répond, ou aucun |
+| Marche, 35 départs | Aucune chute, aucun arrêt sans obstacle. 5 départs sur 40 sans place libre |
+| Fluidité, 2560 × 1440, RTX 4080 Super, 7 vues de l'application, 8 s chacune | 89 à 90 images par seconde, la limite de l'application ; 99 % des images en moins de 11 à 14 ms, la pire en 44 ms. Carte graphique : 7,3 à 8,4 ms |
+| Les 47 vues de `vues.json`, passants et voitures compris | 85 à 90 images par seconde ; 99 % sous 22 ms, sauf `aplomb`, 30 ms (mesure de 2 s par vue) |
+| Clarté, 5 vues comparées aux photos de rue hors contre-jour | Médiane de 107 sur la maquette, 111 sur les photos |
 
 Détail : [`controle_unreal.json`](rapports/controle_unreal.json), [`images_seconde.json`](rapports/images_seconde.json).
 
+**Limite à 90 images par seconde.** Sans limite, la carte graphique se sature et, dans les trois vues lointaines, une image sur trente dépasse 20 ms, jusqu'à 155 ms, PC au calme. À 120, il en reste
+8 sur 6 695, 22 ms au pire. À 90, 9 images sur 5 017 dépassent deux fois la durée normale, 44 ms au pire ; à 60, une seule. Un .exe de la phase 1, dans le même mode, n'en a aucune : c'est bien la ville d'aujourd'hui qui sature la carte.
+L'application s'arrête donc à 90 (`TahitiControleur.cpp` ; dans `DefaultEngine.ini`, Unreal la remettait à zéro au démarrage). `62_controle_unreal.py … --reglages=t.MaxFPS=0` mesure sans la limite.
+
 **Ce qui se voit encore, du plus au moins visible.**
 1. Façades déduites pour presque tous les bâtiments : aucune photo libre pour eux. Il faut des photos de rue (Mapillary, ou les tiennes dans `refs/`).
-2. Couleur des petits toits trop grise : un pixel du satellite fait 10 m. Il faut la photo aérienne du Pays (message 1 de `mails.md`).
-3. Ville de 2015 : les bâtiments plus récents manquent.
-4. Entrée ouest du pont de la Fautaua : joint sombre et petit vide en coin entre la rue et le tablier.
-5. Voitures : elles ignorent les feux, et quelques-unes se chevauchent ou restent bloquées aux mêmes carrefours. Passants : 16 modèles, des sosies se croisent.
-6. Pontons nus et bateaux réduits à des boîtes blanches dans le port.
-7. Cocotiers tout contre un mur : un tronc peut traverser un balcon ou un auvent.
-8. Bordures ondulées par endroits, tuyau de descente devant un volet, feuilles posées sur des voitures.
+2. Vu de près, des surfaces restent simples : feuilles anguleuses, toits unis, trottoirs propres, talus nus. Sept chantiers sont faits à part, pour le prochain .exe.
+3. Couleur des petits toits trop grise : un pixel du satellite fait 10 m. Il faut la photo aérienne du Pays (message 1 de `mails.md`).
+4. Ville de 2015 : les bâtiments plus récents manquent.
+5. Quelques feuilles de bananier et buissons traversent encore un mur ou une clôture.
+6. Un climatiseur déduit est accroché à la façade de la cathédrale.
+7. Passants : 17 modèles, des sosies se croisent.
+8. Bateaux en boîtes blanches au large du front de mer.
 
-**Pas fait.** Le .exe n'a tourné que sur ce PC. Les carrés de 512 m n'ont pas été rephotographiés un par un depuis l'arrivée des façades en relief, des passants
-et des voitures : seules les 47 vues fixes l'ont été.
+**Pas fait.** Le .exe n'a tourné que sur ce PC.
 
-**Prochaine étape.** Essai de ce .exe par l'utilisateur, puis ses remarques. Phase 3 sur accord explicite seulement.
+**Prochaine étape.** Réunir les sept chantiers de détail, reconstruire, contrôler. Phase 3 sur accord explicite seulement.
 
 **Trouvé en ouvrant la phase.**
 - Les points LiDAR ont gardé leur brillance. Tramée à 50 cm, elle montre marquages, places de parking, toits et arbres : une photo grise du sol, sous
@@ -182,6 +185,46 @@ réaliste ». Arrêt des petites retouches. Les trois manques les plus visibles 
 
 Essayé puis écarté : rustines et plaques d'égout. Les vues de rue montrent une chaussée plutôt unie.
 
+**Huitième passage : les petits détails (26/12/2026).** Demandes de l'utilisateur : « corrige-les » (entrée du pont de la Fautaua, carrefours où des
+voitures restent bloquées), puis « j'ai l'impression qu'il manque plein de détails partout ».
+
+| Manque | Réponse |
+|---|---|
+| Marche entre la rue et le tablier, à l'entrée des ponts | Pente de 5 m à chaque bout libre (`84`). Plus grande marche par pas de 50 cm : pont de la Fautaua, de 97 à 5 cm à l'ouest, de 78 à 22 cm à l'est ; viaduc, de 45 à 4 cm. Un bout du viaduc garde 26 cm : c'est le terrain qui monte |
+| Voitures bloquées aux carrefours, ou qui se chevauchent | Priorités réécrites (`TahitiTrafic`), voies trop proches écartées (`88`). Sur 5 minutes simulées, 320 voitures, 4 quartiers : bloquées plus de 40 s, de 12 à 84 avant, de 0 à 13 après ; chevauchements, de 16 à 25 avant, de 1 à 4 après |
+| Chaussée unie, comme neuve | Traces de roues, huile, fissures, feuilles au pied des bordures (`95`, `ue/sol.py`) |
+| Caniveaux sans rien | 1 954 avaloirs (`95`) |
+| Rues à l'ombre trop bleues et trop sombres | Balance des blancs automatique, selon la part d'ombre devant l'œil, et ombre plus claire (`TahitiCiel`). Bleu sur rouge du goudron, médiane de 13 vues : 0,86 sur les photos de rue, 1,42 sur la maquette avant, 0,79 au dernier essai mesuré |
+| Marina vide, pontons nus, bateaux en boîtes blanches | 34 catways et un ponton en arc retrouvés au laser, planches, taquets, bornes, bittes, pneus, échelles ; 17 faux bateaux retirés sur 34 ; 56 bateaux déduits dans les places de la marina (`94`, `94b`) |
+| Cours et parcs vides | Étendoirs, tables, pots, citernes, arbustes fleuris dans 4 273 cours ; massifs, bancs, pirogues dans les parcs (`94b`) |
+| Vitres vides, murs neufs, balcons nus | Pièces derrière les vitres, coulures et moisissures, linge, plantes, coffrets, antennes, stores (`93`, `ue/bati.py`) |
+
+**Neuvième passage : 353 photos relues par cinq agents (27/12/2026).** Demande de l'utilisateur : « j'ai l'impression que ça manque de details et de
+precision ». Tous les carrés de terre ont été rephotographiés : à mi-hauteur, dans les rues, devant des façades, dans des cours. D'abord ce qui est cassé, ci-dessous ; les détails vus de près viennent ensuite.
+
+| Défaut vu | Correction |
+|---|---|
+| Nez de dalle, balcons, linge et cadres de fenêtres qui flottent devant un mur au haut incliné | Chaque élément suit le vrai haut du mur : 4,5 km de nez de dalle et 1 km de balcons étaient concernés (`87`, `93`) |
+| Fenêtres enterrées là où le sol bombe devant un mur | Le bas de la façade dessinée remonte avec le sol. Sol à plus de 30 cm au-dessus de l'appui : de 909 à 183 fenêtres sur 107 000 (`33`) |
+| Troncs et bananiers qui sortent d'un mur ou d'une clôture | Écartés aussi des murs de parcelle. Troncs à moins de 12 cm du tracé : d'environ 1 600 à 7 (`76b`) |
+| Clôtures et haies en pleine rue | La largeur des rues est déduite, le tracé est relevé : là où ils se contredisent, il n'est pas monté. 1 283 panneaux et pieds de haie à plus de 1 m dans la chaussée, 0 après (`78`) |
+| Grillages suspendus en escalier dans les pentes | Panneaux d'un mètre, posés sur leur bout le plus bas (`78`) |
+| Lampadaire au milieu d'un passage piéton, panneaux dans la chaussée | 125 objets ramenés au bord, 15 non posés (`78`, `79`, `83`) |
+| Passages piétons peints deux fois l'un sur l'autre | Le moins net est ôté : 9 (`78`) |
+| Voitures sans personne au volant | Silhouettes derrière les vitres (`ue/habillage.py`) |
+| Voitures qui roulent sur la bordure ou entre deux files | 1,05 m entre l'axe de la voie et le bord, autant de voies peintes que de files (`88`, `78`) |
+| Passants sur les terre-pleins | On les traverse, on ne s'y promène plus (`91`) |
+| Terrain qui perce l'eau des piscines | Eau relevée de 40 cm au plus. Bassins percés sur plus de 5 % de leur surface : de 233 à 27 (`78`) |
+| Herbe blanche à contre-jour | Reflet et brillance réduits (`ue/herbe.py`) |
+| Maisons en éclats blancs quand on arrive en volant | Forme fine gardée en mémoire, réserve doublée (`61`, `DefaultEngine.ini`) |
+| Toit déchiré d'un réservoir | Dôme lissé sur les points du laser (`33`) |
+| Fond des rues blanc pendant dix secondes quand on passe du jour à la nuit | Les sondes de Lumen gardent les trois quarts de leur ancienne lumière à chaque passage. Elles sont refaites en entier pendant 1,5 s après chaque changement d'heure (`TahitiCiel`) |
+| Images qui calent en vue lointaine | Application limitée à 90 images par seconde (`TahitiControleur.cpp`) |
+
+**Vu, pas corrigé.** À 148 endroits, surtout dans les collines, la chaussée a une marche de plus de 35 cm en travers, à la jointure du laser et de la route posée d'après la BD carto. Environ 3 000 voitures relevées se trouvent
+derrière la bordure : leur place est mesurée, c'est le trottoir qui est déduit. Bâtiments que le relevé de 2015 montre et que les photos de 2019 ne montrent plus : BD72373, BD93522, BD79470, BD116817 ; BD106636 a été remplacé. Deux bâtiments
+absents de la maquette, vers (228600, 8059830) et (228210, 8060060) : jamais mesurés, donc pas ajoutés. Toits ouverts sur poteaux encore fermés par des murs : BD97413, BD49581, BD125897, BD80769, BD111925, BD108729, BD106338.
+
 **Décisions.** (architecture revue avant de commencer)
 | Sujet | Choix | Pourquoi |
 |---|---|---|
@@ -209,7 +252,7 @@ Essayé puis écarté : rustines et plaques d'égout. Les vues de rue montrent u
 - Première foule : la teinte tirée au sort pour les habits colorait aussi la peau, au loin. Vu en agrandissant les photos, pas à l'œil nu.
 - Trop peu de monde sur les premières photos : densité à peu près doublée, 180 passants au plus au lieu de 90.
 - Ciel par morceaux (`r.SkyLight.RealTimeReflectionCapture.TimeSlice`) : après un saut du jour à la nuit, la clarté du jour restait encore 6 s plus tard. Forcer
-  Lumen à tout recalculer n'y change rien.
+  Lumen à recalculer ses surfaces n'y change rien : ce sont ses sondes qui se souviennent, trouvé en éteignant ses mémoires une par une.
 - Première photo de nuit noire : l'exposition mettait plus de 10 s à s'adapter au saut de jour à nuit. Elle s'adapte d'un coup quand on change l'heure.
 - Vues grises, sans nuages : prises avant que l'éditeur ait compilé ses matières. Il attend maintenant.
 - Murs rouges au crépuscule : le soleil couché les éclairait par en dessous. Il ne touche plus la scène sous l'horizon.

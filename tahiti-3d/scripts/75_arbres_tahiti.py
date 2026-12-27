@@ -5,6 +5,7 @@ Sans argument : tout. Aucune texture à trous : chaque feuille est une forme opa
 Deux matières par arbre, `Feuillage` et `Ecorce` ; couleurs de sommets (RGBA 8 bits linéaire) :
 R teinte propre à la feuille, V occultation (0 au coeur), B nature (0 verte, 85 rousse ou sèche,
 168 fleur, 255 fruit), A souplesse au vent. UV : position dans la feuille ; en mètres sur l'écorce.
+Sur l'écorce : R clarté, V ciel vu, B terre du pied.
 
 La taille des feuilles vient de flores (REEL, avec les sources). Le reste des proportions (port, forme) est écrit
 DE MÉMOIRE de la botanique courante, pas mesuré : à corriger sur photos de Papeete.
@@ -45,7 +46,7 @@ COULEURS = {"manguier": c((.030, .062, .017), (.060, .046, .034)),
             "foret": c((.032, .068, .019), (.11, .09, .07)),
             "fourre": c((.036, .080, .020), (.10, .08, .055)),
             "haie_fleurie": c((.036, .078, .021), (.09, .07, .05), fleur=(.52, .012, .022), fruit=(.55, .33, .04)),
-            "cocotier": c((.048, .086, .022), (.125, .105, .084), seche=(.19, .12, .048), fruit=(.17, .17, .03))}
+            "cocotier": c((.048, .086, .022), (.190, .165, .135), seche=(.19, .12, .048), fruit=(.17, .17, .03))}
 
 # Longueur et largeur d'une feuille adulte moyenne, en m. Chaque feuille en prend de 0,7 à 1,25 fois.
 REEL = {
@@ -165,10 +166,13 @@ class Arbre:
 
     def __init__(self, graine, pose=1.):
         self.al = np.random.default_rng(graine)
+        self.bo = np.random.default_rng(graine + 5000)          # hasard du bois, à part : retoucher un tronc ne déplace pas les feuilles
+        self.col = None                    # haut du tronc : centre et rayon, d'où partent les maîtresses branches
+        self.nom = ""
         self.pose = pose                   # échelle à laquelle l'arbre sera posé
         self.bois = m74.Maillage()
         self.vent = []                     # souplesse des sommets de l'écorce
-        self.ton = np.zeros(0)             # clarté des premiers sommets de l'écorce : le stipe d'un cocotier
+        self.ton = np.zeros(0)             # clarté de chaque sommet de l'écorce
         self.lames = []                    # (P, uv, I, numéro de feuille par sommet, nature, vent)
         self.n_feuilles = 0
 
@@ -178,10 +182,41 @@ class Arbre:
         m74.tube(self.bois, C, r, cotes, u_tours=2 * np.pi * r[0], v_pas=1.)
         w = np.clip(1 - r / (r_tronc or max(r[0], .2)), 0, 1) ** 3 * .75
         self.vent.append(np.repeat(w, cotes + 1))
+        self.ton = np.r_[self.ton, np.repeat(np.clip(self.bo.normal(.5, .10, len(C)), 0, 1), cotes + 1)]
 
-    def arc(self, a, b, ra, rb, monte=.7, n=6, evase=0., sens=None, **k):
+    def fut(self, C, R, cotes=28, contreforts=0., nb=6, noeuds=4):
+        """Tronc : la ligne C et les rayons R, puis ce qui le sort du cône parfait. Des racines qui s'étalent au pied (contreforts : part du rayon), des
+        cannelures qui les prolongent, des bosses, et les noeuds de branches perdues. Le creux entre deux racines est plus sombre."""
+        bo, r = self.bo, float(np.median(R))
+        y = np.maximum(C[:, 1], 0)[:, None]
+        t = np.linspace(0, 2 * np.pi, cotes + 1)[None]
+        angle = np.arange(nb) * 2 * np.pi / nb + bo.normal(0, .22, nb)
+        d = (t[..., None] - angle + np.pi) % (2 * np.pi) - np.pi
+        crete = (bo.uniform(.55, 1, nb) * np.exp(-(d * nb / 3.6) ** 2)).max(-1)               # 1 sur une racine, 0 entre deux
+        pied, long = np.exp(-y / (.95 * r)), np.exp(-y / (4.5 * r))
+        p = bo.uniform(0, 6.28, 4)
+        onde = .040 * np.sin(2 * t + p[0] + .9 * y / r) + .028 * np.sin(3 * t + p[1] - .6 * y / r) + .016 * np.sin(5 * t + p[2] + .4 * y / r)
+        rayon = R[:, None] * (1 + contreforts * pied * (1.35 * crete - .22) + .16 * long * (crete - .4) + onde)
+        ton = .52 + .30 * (crete - .45) * long + 1.6 * onde + bo.normal(0, .015, (len(C), 1))
+        for _ in range(noeuds):
+            a, h = bo.uniform(0, 6.28), bo.uniform(1.6 * r, max(C[-1, 1], 2 * r))
+            e = np.hypot(((t - a + np.pi) % (2 * np.pi) - np.pi) * r, C[:, 1:2] - h) / (r * bo.uniform(.30, .50))
+            rayon += r * .13 * np.exp(-e ** 2) - r * .05 * np.exp(-(e / .35) ** 2)
+            ton -= .32 * np.exp(-(e / .45) ** 2)
+        P = C[:, None] + rayon[..., None] * np.stack([np.cos(t[0]), 0 * t[0], np.sin(t[0])], -1)
+        P[:, -1], ton[:, -1] = P[:, 0], ton[:, 0]
+        w = cotes + 1
+        q = np.arange((len(C) - 1) * w).reshape(-1, w)[:, :-1].ravel()
+        long = np.r_[0, np.cumsum(np.linalg.norm(np.diff(C, axis=0), axis=1))]
+        self.bois.ajouter(P.reshape(-1, 3), np.stack(np.broadcast_arrays(t * r, long[:, None]), -1).reshape(-1, 2),
+                          np.concatenate([np.stack([q, q + w + 1, q + 1], 1), np.stack([q, q + w, q + w + 1], 1)]))
+        self.vent.append(np.zeros(P.shape[0] * w))
+        self.ton = np.r_[self.ton, np.clip(ton, 0, 1).ravel()]
+
+    def arc(self, a, b, ra, rb, monte=.7, n=6, evase=0., sens=None, tordu=0., enfoui=0., **k):
         """Branche courbe : elle monte d'abord, puis s'étale. evase : élargie à sa naissance, pour se fondre dans le tronc.
-        sens : direction de la branche mère, que celle-ci prolonge avant de s'en écarter. Le bout est fermé en dôme : ouvert, il ferait un tuyau."""
+        sens : direction de la branche mère, que celle-ci prolonge avant de s'en écarter. tordu : ses détours, en part de la longueur ; les bouts ne bougent pas.
+        enfoui : longueur prise dans le tronc, où la branche s'amincit pour n'en ressortir nulle part. Le bout est fermé en dôme : ouvert, il ferait un tuyau."""
         l = np.linalg.norm(b - a)
         ctrl = a + (b - a) * [.32, monte, .32] + self.al.normal(0, .06, 3) * l
         if sens is not None:
@@ -189,6 +224,12 @@ class Arbre:
         t = np.linspace(0, 1, n)[:, None]
         C = (1 - t) ** 2 * a + 2 * t * (1 - t) * ctrl + t ** 2 * b
         r = np.linspace(ra, rb, n) * (1 + evase * np.exp(-t[:, 0] * l / (2.2 * ra)))
+        if tordu:
+            for m in (2, 3):
+                C = C + np.sin(m * np.pi * t) * self.bo.normal(0, 1, 3) * tordu * l * 1.6 / m
+            r[1:-1] *= 1 + self.bo.normal(0, .05, n - 2)
+        if enfoui:
+            r *= .45 + .55 * np.clip(t[:, 0] * l / enfoui, 0, 1) ** .7
         bout = unite(b - ctrl)
         if rb > .03:
             u = np.array([.5, .87, 1.])
@@ -198,19 +239,20 @@ class Arbre:
         return C
 
     def rameaux(self, a, b, r):
-        """Brins à trois pans, en bloc : a et b (n x 3)."""
+        """Brins en pointe, à trois pans, en bloc : a et b (n x 3)."""
         n = len(a)
         d = unite(b - a)
         x = unite(np.cross(d, [0.31, .9, .29]))
         y = np.cross(d, x)
         ang = np.arange(3) * 2 * np.pi / 3
         anneau = np.cos(ang)[None, :, None] * x[:, None] + np.sin(ang)[None, :, None] * y[:, None]
-        P = np.concatenate([a[:, None] + anneau * r, b[:, None] + anneau * r * .45], 1).reshape(-1, 3)
-        uv = np.tile(np.c_[np.r_[ang, ang] * r, np.r_[[0, 0, 0], [1, 1, 1]]], (n, 1))
-        uv[:, 1] *= np.repeat(np.linalg.norm(b - a, axis=1), 6)
-        t = np.array([(0, 1, 4), (0, 4, 3), (1, 2, 5), (1, 5, 4), (2, 0, 3), (2, 3, 5)])
-        self.bois.ajouter(P, uv, (t[None] + 6 * np.arange(n)[:, None, None]).reshape(-1, 3))
-        self.vent.append(np.tile([.4, .4, .4, .6, .6, .6], n))
+        P = np.concatenate([a[:, None] + anneau * r * 1.15, b[:, None]], 1).reshape(-1, 3)
+        uv = np.tile(np.c_[np.r_[ang, ang[1]] * r, [0, 0, 0, 1]], (n, 1))
+        uv[:, 1] *= np.repeat(np.linalg.norm(b - a, axis=1), 4)
+        t = np.array([(0, 1, 3), (1, 2, 3), (2, 0, 3)])
+        self.bois.ajouter(P, uv, (t[None] + 4 * np.arange(n)[:, None, None]).reshape(-1, 3))
+        self.vent.append(np.tile([.4, .4, .4, .6], n))
+        self.ton = np.r_[self.ton, np.repeat(self.bo.uniform(.3, .7, n), 4)]
 
     def charpente(self, depart, points, r_tronc, r_bout, monte, k=(4, 3, 3, 2)):
         """Relie chaque touffe au tronc : les touffes voisines partagent une branche, dont la section suit leur nombre."""
@@ -241,9 +283,15 @@ class Arbre:
                     continue
                 q = p + (g.mean(0) - p) * (.52 if niveau == 0 else .45)
                 r1 = min(r * .9, rayon(len(g)))
+                p1, sens1 = p, sens
+                if niveau == 0 and self.col is not None:                # la maîtresse branche sort du bord du tronc, qu'elle prolonge, et non d'un col étroit
+                    v = unite((q - p) * [1, 0, 1])
+                    p1 = p + v * max(self.col[1] - 1.15 * r1, 0) * .7 - [0, 1.3 * r1, 0]
+                    sens1 = unite(.55 * v + [0, 1, 0])
                 # Au nœud, la branche la plus grosse garde presque la section de la mère : pas de marche
-                C = self.arc(p, q, r1, r1 * .80, monte if niveau < 2 else .6, n=14 if niveau == 0 else 9 if niveau == 1 else 5,
-                             evase=.7 if niveau == 0 else .18, sens=sens, r_tronc=r_tronc)
+                C = self.arc(p1, q, r1, r1 * .80, monte if niveau < 2 else .6, n=18 if niveau == 0 else 11 if niveau == 1 else 6,
+                             evase=.30 if niveau == 0 else .18, sens=sens1, tordu=.034 if niveau < 2 else .040,
+                             enfoui=1.5 * r1 if niveau == 0 and self.col is not None else 0., r_tronc=r_tronc)
                 croitre(q, g, niveau + 1, r1 * .80, unite(C[-1] - C[-2]))
 
         croitre(depart, points, 0, r_tronc)
@@ -390,8 +438,11 @@ def terminer(a, centre, axes):
     bois = a.bois.partie("Ecorce", "écorce")
     Pb = bois["P"].astype("f8")
     dist = np.sqrt((((Pb - centre) / axes) ** 2).sum(1))
-    ton = np.r_[a.ton, np.full(len(Pb) - len(a.ton), .5)]
-    Cb = np.c_[np.clip(ton, 0, 1) * 255, np.clip(.25 + .75 * dist, .25, 1) * 255, np.zeros(len(Pb)), np.concatenate(a.vent) * 255]
+    ouvert = np.clip(.25 + .75 * dist, .25, 1)
+    if a.col is not None or a.nom.startswith("badamier"):          # sous sa couronne, un tronc ne voit le ciel que de côté
+        ouvert = np.where(Pb[:, 1] < centre[1], np.minimum(ouvert, .42 + .5 * np.clip(np.hypot(Pb[:, 0], Pb[:, 2]) / axes[0], 0, 1)), ouvert)
+    assert len(a.ton) == len(Pb), a.nom
+    Cb = np.c_[np.clip(a.ton, 0, 1) * 255, ouvert * 255, np.clip(1 - Pb[:, 1] / .55, 0, 1) * 255, np.concatenate(a.vent) * 255]          # bleu : la terre qui rejaillit au pied
     ecorce = {"nom": "Ecorce", "sommets": Pb, "triangles": bois["I"], "uv": bois["uv"], "normales": bois["N"],
               "couleurs": Cb.round().astype("u1")}
     return [feuillage, ecorce]
@@ -437,14 +488,17 @@ SOUS_TERRE = .5         # m de tronc sous le sol : encore 40 cm une fois l'arbre
 
 
 def tronc(a, hauteur, r, penche=.03, pied=1.7):
-    """Tronc court jusqu'à la fourche, évasé au pied, refermé en dôme entre les branches : coupé net, il ferait une souche."""
-    n = 14
-    s = np.linspace(0, 1, n)
-    d = a.al.normal(0, penche * hauteur, 2)
-    C = np.stack([d[0] * np.sin(s * np.pi), s * hauteur, d[1] * np.sin(s * np.pi)], 1)
-    R = r * (1 + (pied - 1) * np.exp(-s * hauteur / (2.2 * r))) * (1 - .22 * s)
-    t = np.array([.35, .62, .82, .95, 1.])
-    a.branche(np.r_[[C[0] - [0, SOUS_TERRE, 0]], C, C[-1] + np.c_[0 * t, 1.5 * R[-1] * t, 0 * t]], np.r_[R[0], R, R[-1] * np.sqrt(1.0004 - t ** 2)], cotes=16, r_tronc=r)
+    """Tronc court jusqu'à la fourche : racines étalées au pied, un peu tordu, renflé là où partent les branches et refermé en dôme entre elles."""
+    n = 26
+    s = np.r_[0, np.linspace(.03, 1, n - 1) ** 1.25]
+    d = a.al.normal(0, penche * hauteur, 2) * 1.5
+    e = a.bo.normal(0, .5 * penche * hauteur, 2)
+    x, z = (d[i] * np.sin(s * np.pi) + e[i] * np.sin(2 * s * np.pi) for i in (0, 1))
+    C = np.stack([x, s * hauteur, z], 1)
+    R = r * (1 - .20 * np.sin(s * np.pi / 2) + .26 * np.exp(-(1 - s) * hauteur / (1.3 * r)))
+    t = np.array([.40, .70, .90, 1.])
+    a.fut(np.r_[[C[0] - [0, SOUS_TERRE, 0]], C, C[-1] + np.c_[0 * t, .55 * r * t, 0 * t]], np.r_[R[0], R, R[-1] * np.sqrt(1.0004 - t ** 2)], contreforts=1.15 * (pied - .55), nb=int(a.bo.integers(5, 8)))
+    a.col = C[-1], R[-1]
     return C[-1]
 
 
@@ -479,9 +533,10 @@ def uru(a, H, R, n):
 
 def badamier(a, H, R, etages):
     al = a.al
-    s = np.linspace(0, 1, 14)
-    C = np.stack([0 * s, s * H * .93, 0 * s], 1)
-    a.branche(C, .024 * H * (1 - .8 * s) + .03 + .15 * np.exp(-s * H / .5), cotes=12, r_tronc=.024 * H)
+    s = np.r_[0, np.linspace(.02, 1, 27) ** 1.35]
+    f = a.bo.normal(0, .008 * H, (2, 2))
+    C = np.stack([(f[0, i] * np.sin(2 * np.pi * s) + f[1, i] * np.sin(3 * np.pi * s)) if i < 2 else s * H * .93 for i in (0, 2, 1)], 1)
+    a.fut(np.r_[[C[0] - [0, SOUS_TERRE, 0]], C], (.024 * H * (1 - .8 * np.r_[0, s]) + .03) * 1.04, cotes=24, contreforts=.95, nb=6)
     touffes = []
     for e in range(etages):
         f = e / (etages - 1)                       # 0 : étage du bas
@@ -515,7 +570,7 @@ def badamier(a, H, R, etages):
 def marumaru(a, H, R, n):
     fourche = tronc(a, H * .16, .036 * H, penche=.02, pied=1.45)
     p = ombrelle(a.al, n, R * .94, H - .35, H * .25, H * .11)
-    a.charpente(fourche, p, .034 * H, .025, .80, k=(6, 3, 3, 2))
+    a.charpente(fourche, p, .034 * H, .025, .80, k=(4, 3, 3, 2))
     a.touffes("penne_4", p, *TOUFFES[a.nom], tombe=.12, face=.72, galbe=.16)
     return np.array([0, H * .66, 0]), (R, H * .28, R)
 
@@ -523,7 +578,7 @@ def marumaru(a, H, R, n):
 def flamboyant(a, H, R, n, fleuri):
     fourche = tronc(a, H * .22, .032 * H, penche=.05, pied=1.5)
     p = ombrelle(a.al, n, R * .93, H - .3, H * .25, H * .10)
-    a.charpente(fourche, p, .030 * H, .020, .78, k=(5, 3, 3, 2))
+    a.charpente(fourche, p, .030 * H, .020, .78, k=(4, 3, 3, 2))
     a.touffes("plume_7" if fleuri else "plume_9", p, *TOUFFES[a.nom], tombe=.1, face=.72, galbe=.22)
     if fleuri:
         d = p[a.al.random(n) < .74] + [0, .44, 0]
@@ -776,10 +831,10 @@ VARIANTES = {
     "fourre_d": ("fourre", [5], 4.6, fourre, (2.5, 260, "ovale", 7), 814),              # sous-étage : jeunes arbres feuillus jusqu'au sol
     "fourre_e": ("fourre", [5], 6.6, fourre, (2.8, 330, "coeur", 10), 815),
     "fourre_f": ("fourre", [5], 9.2, fourre, (3.1, 400, "pennee", 14), 816),
-    "cocotier_8": ("cocotier", [0], 8.0, cocotier, (1.0, 22, 3.0, 15, 2.0), 901),
-    "cocotier_11": ("cocotier", [0], 11.0, cocotier, (2.4, 25, 3.3, 18, 2.6), 902),
-    "cocotier_14": ("cocotier", [0], 14.0, cocotier, (.5, 28, 3.4, 21, 1.6), 903),
-    "cocotier_18": ("cocotier", [0], 18.0, cocotier, (2.8, 23, 3.3, 12, 3.0), 904),
+    "cocotier_8": ("cocotier", [0], 8.0, cocotier, (1.0, 22, 3.7, 15, 2.0), 901),
+    "cocotier_11": ("cocotier", [0], 11.0, cocotier, (2.4, 25, 4.0, 18, 2.6), 902),
+    "cocotier_14": ("cocotier", [0], 14.0, cocotier, (.5, 28, 4.1, 21, 1.6), 903),
+    "cocotier_18": ("cocotier", [0], 18.0, cocotier, (2.8, 23, 4.0, 12, 3.0), 904),
 }
 
 

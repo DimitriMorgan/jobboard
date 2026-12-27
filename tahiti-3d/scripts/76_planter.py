@@ -14,7 +14,7 @@ from scipy.spatial import cKDTree
 
 import importlib
 
-from commun import CARRE, CARRE_X0, CARRE_Y0, ORIGINE, PRODUITS, PROJET_UE, RAPPORTS
+from commun import CARRE, CARRE_X0, CARRE_Y0, ORIGINE, PRODUITS, PROJET_UE, RAPPORTS, en_metres
 from maillage import Sol
 
 DONNEES_UE = PROJET_UE / "Content" / "Donnees"
@@ -187,7 +187,7 @@ def pencher(a, centre, large, chaussee, rng):
     chaussée. Rend la place du pied (est, nord) et l'orientation du modèle."""
     import geopandas as gpd
     murs = shapely.STRtree(shapely.force_2d(gpd.read_file(PRODUITS / "batiments.gpkg", columns=[]).geometry.values))
-    p = np.c_[a["x"] / 100 + ORIGINE[0], ORIGINE[1] - a["y"] / 100]
+    p = en_metres(a)
     lacet = (rng.uniform(0, 360, len(a))[:, None] + np.arange(12) * 30) % 360
     c, s = np.cos(np.radians(lacet)), np.sin(np.radians(lacet))
     d = np.stack([c * centre[:, :1] - s * centre[:, 1:], -(s * centre[:, :1] + c * centre[:, 1:])], -1) * large[:, None, None]         # Unreal : Y vers le sud
@@ -218,8 +218,8 @@ def couvert_autour(a):
     pris = (S.lire("bati") > 0) | (S.lire("routes") >= .5) | (S.lire("classes") == A.EAU)
     plein = ndi.binary_closing(S.lire("arbres") > 0, iterations=2) & ~pris              # un trou d'un mètre n'est pas une clairière
     a_1_m = lambda x: x.reshape(CARRE, 2, CARRE, 2).all((1, 3))                           # à 50 cm, le calcul des distances demande 2 Go
-    i = np.clip((CARRE_Y0 + CARRE - (ORIGINE[1] - a["y"] / 100)).astype(int), 0, CARRE - 1)
-    j = np.clip((a["x"] / 100 + ORIGINE[0] - CARRE_X0).astype(int), 0, CARRE - 1)
+    e, n = en_metres(a).T
+    i, j = np.clip((CARRE_Y0 + CARRE - n).astype(int), 0, CARRE - 1), np.clip((e - CARRE_X0).astype(int), 0, CARRE - 1)
     seme = a["source"] > 1
     au_laser, partout = (ndi.distance_transform_edt(a_1_m(x)).astype("f4")[i, j] for x in (plein, ~pris))
     return np.where(seme, partout, au_laser), seme
@@ -237,12 +237,12 @@ def main():
 
     z = importlib.import_module("36_sol").relief()[::4, ::4]
     gy, gx = np.gradient(ndi.gaussian_filter(z, 2), 2.0)
-    i = np.clip(((CARRE_Y0 + CARRE - (ORIGINE[1] - a["y"] / 100)) / 2).astype(int), 0, len(z) - 1)
-    j = np.clip(((a["x"] / 100 + ORIGINE[0] - CARRE_X0) / 2).astype(int), 0, len(z) - 1)
+    e, n = en_metres(a).T
+    i, j = np.clip(((CARRE_Y0 + CARRE - n) / 2).astype(int), 0, len(z) - 1), np.clip(((e - CARRE_X0) / 2).astype(int), 0, len(z) - 1)
     raide = np.hypot(gx, gy)[i, j] >= PENTE
     # Le laser a pu prendre pour un arbre une pile de conteneurs, une grue, ou une borne en pleine eau
     port = importlib.import_module("43_port").lire()
-    ici = shapely.points(a["x"] / 100 + ORIGINE[0], ORIGINE[1] - a["y"] / 100)
+    ici = shapely.points(en_metres(a))
     fleches = shapely.multilinestrings([[(x, y), (x + l * np.cos(t), y + l * np.sin(t))] for x, y, t, l, _ in port["grues"]])
     # Le laser voit le haut de l'arbre, pas son pied. Une couronne au-dessus de la chaussée pousse au bord : le tronc y est ramené (déduit)
     R = importlib.import_module("78_rues")
@@ -292,6 +292,13 @@ def main():
     imposer(shapely.dwithin(chaussee, ici, 2.5) & (a["forme"] != 0) & (a["h"] > 4), ("marumaru", "flamboyant_vert", "foret"))
     imposer(shapely.contains(zones, ici) & (a["forme"] != 0) & (a["h"] > 4), ("marumaru",))
     imposer(shapely.dwithin(emprise("BD60085"), ici, 18) & shapely.within(ici, R.pomare()), ("cocotier_8", "cocotier_11"))         # devant le Fare Tony
+    # Entre le boulevard et la marina, six vues de rue montrent surtout des cocotiers : deux arbres sur trois, là où la couronne mesurée n'est pas trop large
+    G = importlib.import_module("36_sol")
+    e, n = shapely.get_coordinates(ici).T
+    i, j = np.clip((CARRE_Y0 + CARRE - n).astype(int), 0, CARRE - 1), np.clip((e - CARRE_X0).astype(int), 0, CARRE - 1)
+    eau = ndi.distance_transform_edt(np.asarray(G.lire("classes")[::2, ::2]) != 1)[i, j]
+    marina = (e > 227110) & (e < 227350) & (n > 8058770) & (n < 8059240) & (eau < 45) & ~shapely.contains(zones, ici) & (a["h"] > 4.5) & (a["h"] < 16) & (a["r"] < 5.2)
+    imposer(marina & (np.random.default_rng(761).random(len(a)) < .66), ("cocotier",))
     libre_m = np.array([x["libre_m"] for x in m])
 
     trottoir = chaussee.buffer(1.5)
@@ -300,7 +307,7 @@ def main():
     def trop_bas(q, chaussee=chaussee):
         """Plantes dont le feuillage passe à moins de DEGAGE au-dessus de la chaussée, et leur distance au bord. Les cocotiers penchent déjà ailleurs."""
         k = np.flatnonzero(genre[q["modele"]] != "cocotier")
-        xy = np.c_[q["x"][k] / 100 + ORIGINE[0], ORIGINE[1] - q["y"][k] / 100].astype(float)
+        xy = en_metres(q[k])
         dessus = shapely.dwithin(chaussee, shapely.points(xy), (q["large"][k] * rayon[q["modele"][k]]).astype(float))
         k, xy = k[dessus], xy[dessus]
         bord = shapely.get_coordinates(shapely.shortest_line(shapely.points(xy), chaussee)).reshape(-1, 2, 2)[:, 1]
@@ -315,8 +322,8 @@ def main():
     sx = a["r"] / plan[choix]
     palme = genre[choix] == "cocotier"
     place, seme = couvert_autour(a)
-    sx = np.where(palme, np.clip(a["r"] / rayon[choix], .85, 1.35), np.clip(np.clip(place / rayon[choix], sx, np.where(seme, 1.12, MELER) * sx), .62 * sz, 1.6 * sz))
-    p = np.c_[a["x"] / 100 + ORIGINE[0], ORIGINE[1] - a["y"] / 100]
+    sx = np.where(palme, np.clip(a["r"] / plan[choix], .85, 1.35), np.clip(np.clip(place / rayon[choix], sx, np.where(seme, 1.12, MELER) * sx), .62 * sz, 1.6 * sz))
+    p = en_metres(a)
     t["lacet"] = a["lacet"]
     k = np.flatnonzero(palme)
     terrain = shapely.union_all(terrains_de_sport())
@@ -355,6 +362,10 @@ def main():
     t["large"][k] = np.clip(r / rayon[choix[k]], .62 * t["haut"][k], 1.6 * t["haut"][k])
     degages = {"changes_d_espece": len(k)}
     t["teinte"] = familles(p, genre[choix], rng)
+    poses = np.zeros(len(a), [("source", "u1"), ("h", "f4"), ("r", "f4")])          # 76b_degager.py : ce qui est mesuré de chaque arbre, dans l'ordre du fichier
+    for n in poses.dtype.names:
+        poses[n] = a[n]
+    np.save(PRODUITS / "unreal" / "arbres_poses.npy", poses)
 
     p, haut_bois, ombre, place, bois = sous_bois(vu_du_ciel(t, noms), rng)
     alt = sol(p)
@@ -371,7 +382,7 @@ def main():
     f["modele"], f["x"], f["y"], f["z"] = k, 100 * (p[:, 0] - ORIGINE[0]), 100 * (ORIGINE[1] - p[:, 1]), 100 * z
     f["lacet"], f["teinte"] = rng.uniform(0, 360, len(f)), familles(p, genre[k], rng, SOUS_COUVERT * ombre)
     f["haut"], f["large"] = np.minimum(monte / haut[k], 1.25), large
-    p = massifs(np.c_[a["x"] / 100 + ORIGINE[0], ORIGINE[1] - a["y"] / 100], rng)
+    p = massifs(en_metres(a), rng)
     alt = sol(p)
     libre = importlib.import_module("36_sol").lire("bati")[((CARRE_Y0 + CARRE - p[:, 1]) * 2).astype(int), ((p[:, 0] - CARRE_X0) * 2).astype(int)] == 0
     p, alt = p[np.isfinite(alt) & libre], alt[np.isfinite(alt) & libre]

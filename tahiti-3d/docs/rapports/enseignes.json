@@ -1,6 +1,6 @@
 {
  "activites_lues": 569,
- "enseignes_posees": 506,
+ "enseignes_posees": 509,
  "distance_au_point_osm_mediane_m": 5.5,
  "distance_max_m": 28.2,
  "annees_de_saisie": {
@@ -25,11 +25,11 @@
  },
  "par_mot": {
   "RESTAURANT": 65,
-  "SNACK": 33,
-  "ALIMENTATION": 30,
+  "SNACK": 34,
+  "ALIMENTATION": 31,
   "BANQUE": 28,
   "VÊTEMENTS": 27,
-  "AUTOMOBILES": 17,
+  "AUTOMOBILES": 18,
   "GARAGE": 16,
   "ASSURANCES": 13,
   "BIJOUTERIE": 13,
@@ -102,5 +102,5 @@
   "MUSÉE": 1,
   "PNEUS": 1
  },
- "triangles": 75044
+ "triangles": 75482
 }

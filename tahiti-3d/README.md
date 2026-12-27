@@ -56,18 +56,20 @@ Tout d'un coup, sans les audits :
 | 12 | `python scripts/50_apercu_web.py` | Aperçu pour navigateur, `produits/apercu/`. À servir par `python -m http.server`, pas en double-cliquant |
 | 13 | `python scripts/36_sol.py` puis `37_couleurs.py` | Rues, hauteurs et brillance laser à 50 cm, couleur du sol et des toits |
 | 14 | `python scripts/73_arbres.py` | Chaque arbre : place, hauteur, largeur, `docs/rapports/arbres.json` |
-| 15 | `python scripts/39_lagon.py` puis `41_montagnes.py` | Fond et couleur du lagon, houle ; montagnes sans les ombres de la photo |
+| 15 | `python scripts/39_lagon.py`, `39b_barre.py` puis `41_montagnes.py` | Fond et couleur du lagon, houle, rouleaux du récif ; montagnes sans les ombres de la photo |
 | 16 | `python scripts/70_sol_textures.py`, `38_matieres.py`, `71_vagues.py`, `72_nuages.py` | Images pour Unreal. `38` télécharge 10 matières Poly Haven (CC0) |
 | 16 bis | `python scripts/42_couronne.py` puis `43_port.py` | Image à 4 m des villes voisines ; conteneurs, grues et ouvrages du port |
 | 17 | `python scripts/84_ponts.py` puis `78_rues.py` | Ponts, viaduc et passerelle ; marquages, trottoirs, murs, clôtures, piscines, pontons, posés dessus |
-| 17 bis | `python scripts/75_arbres_tahiti.py` puis `76_planter.py` | 32 modèles d'arbres et de haies, plantation |
+| 17 bis | `python scripts/75_arbres_tahiti.py` puis `76_planter.py`, et après `87_volumes.py` `76b_degager.py` et `76c_pieds.py` | 32 modèles d'arbres et de haies, plantation, troncs écartés des murs, pied des arbres |
 | 17 quater | `python scripts/85_herbe.py` | Brins d'herbe posés autour de la caméra, là où le sol est déjà de l'herbe. À refaire après `70` ou `84` |
 | 17 ter | `python scripts/44_voisins.py` | Villes voisines en volumes légers, arbres jusqu'à 2,5 km autour |
 | 18 | `python scripts/80_monuments.py`, `82_toitures.py`, `81_auvents.py` | Cathédrale, mairie, temple de Paofai, Centre Vaima, gare maritime, Assemblée, Présidence et Poste (`86_monuments_2.py`), trémie du boulevard et ouvrages d'amarrage, d'après le laser ; climatiseurs et édicules vus sur les toits ; auvents du centre-ville |
 | 18 bis | `python scripts/87_volumes.py` puis `89_enseignes.py` | Avancées de toit, balcons, gouttières, appuis, climatiseurs ; enseignes à la place des commerces d'OpenStreetMap (ODbL, fichier à part). À refaire après `33` ou `81` |
-| 19 | `python scripts/77_objets.py` puis `79_mobilier.py` | 44 modèles de véhicules, bateaux et mobilier, et leur pose |
-| 19 bis | `python scripts/83_mobilier_osm.py` | Feux, bancs, bornes et lampadaires d'OpenStreetMap, dans un fichier séparé (ODbL) |
-| 19 ter | `python scripts/88_vie.py`, `90_personnages.py`, `91_trottoirs.py` | Voies et voitures qui roulent ; 16 personnages de Microsoft Rocketbox (MIT, 1 Go téléchargé), sans visage ; trottoirs et passants. À refaire après `79`. L'application lancée avec `-SansVie` s'en passe, les contrôles aussi |
+| 19 | `python scripts/77_objets.py` puis `79_mobilier.py` | 47 modèles de véhicules, bateaux et mobilier, et leur pose |
+| 19 bis | `python scripts/83_mobilier_osm.py` | Bancs, bornes et lampadaires d'OpenStreetMap, dans un fichier séparé (ODbL) |
+| 19 ter | `python scripts/88_vie.py`, `90_personnages.py`, `91_trottoirs.py` | Voies et voitures qui roulent ; 17 personnages de Microsoft Rocketbox (MIT, 1 Go téléchargé), sans visage ; trottoirs et passants. À refaire après `79`, puis tout ce qui suit. L'application lancée avec `-SansVie` s'en passe, les contrôles aussi |
+| 19 quater | `python scripts/95_chaussee.py`, `92_rue.py`, `92b_poser_rue.py`, `93_bati_images.py`, `93_bati.py`, `94_jardin.py`, `94b_jardin_poser.py --marina`, `97_gens.py` | Usure de la chaussée et avaloirs ; petit mobilier des rues ; intérieurs, salissures et objets de façade ; port, marina, cours et parcs ; gens assis, à table et aux étals. Dans cet ordre, après `79`, `88` ou `91` |
+| 19 quinquies | `python scripts/96_nuit.py`, `96_feux.py` | Lumière des rues la nuit, lanternes et ombres des voitures ; feux tricolores : carrefours d'OpenStreetMap, phases, lignes d'arrêt et mâts, dans leurs propres fichiers (ODbL). En dernier : les mâts évitent tout ce qui est posé. `96_feux.py` est à refaire après `88`, `91` ou `92b`, puis étape `feux` |
 | – | `python scripts/40_photos.py` | `refs/index.csv`, images de référence, `docs/couverture-photo.md` |
 
 Chaque téléchargement reprend là où il s'est arrêté et note son URL, sa date et son empreinte dans `manifeste.json`.
@@ -82,9 +84,11 @@ se refait par script, rien ne se modifie à la main dans l'éditeur.
 |---|---|---|
 | 1 | `python scripts/60_preparer_unreal.py` | Table des bâtiments, textures, surface de la mer |
 | 2 | `python scripts/63_construire.py compiler` | Code C++ |
-| 3 | `python scripts/63_construire.py importer` | Carte `/Game/Tahiti/Papeete`, par `61_importer_unreal.py`. Avec `--essai` : 1 km². Avec `--etapes=sol,terrain,mer,ciel,vegetation,bati,habillage,herbe,vie` : seulement ces étapes, et seulement ce qui a changé |
+| 3 | `python scripts/63_construire.py importer` | Carte `/Game/Tahiti/Papeete`, par `61_importer_unreal.py`. Avec `--essai` : 1 km². Avec `--etapes=sol,terrain,mer,ciel,vegetation,bati,habillage,jardin,herbe,vie` : seulement ces étapes, et seulement ce qui a changé |
 | 4 | `python scripts/63_construire.py exe` | `G:\Tahiti3D\ue\phase2` |
 | 5 | `python scripts/62_controle_unreal.py <Tahiti3D.exe>` | `docs/rapports/controle_unreal.json`. Avec `--images` : fluidité, une image par vue et par écran. `62_controle_unreal.py projet --vues` : photographie les vues de `docs/vues.json` sans refaire le .exe |
+
+Mesurer ce qui coûte à chaque image : `63_construire.py exe --mesure` fait en plus un .exe Development qui tient un journal (`G:\Tahiti3D\ue\mesure`), et `python scripts/64_comparer_mesures.py <ce .exe | projet>` compare les réglages (sans la vie, sans l'herbe, sans l'habillage…) sur quatre vues de rue, trois passes entrelacées. `62` accepte aussi `--reglages=nom=valeur,…`, `--sans-habillage` et `--sans-vie`.
 
 Si un programme garde les fichiers du projet ouverts, `TAHITI_PROJET` désigne une copie de `unreal/` où importer et construire.
 

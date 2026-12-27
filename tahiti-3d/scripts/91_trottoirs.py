@@ -10,17 +10,19 @@ import importlib
 import json
 import struct
 import sys
+from functools import lru_cache
 
 import numpy as np
 import shapely
 from scipy import ndimage as ndi
 from scipy.spatial import cKDTree
 
-from commun import CARRE, CARRE_X0, CARRE_Y0, ORIGINE, RAPPORTS
+from commun import CARRE, CARRE_X0, CARRE_Y0, ORIGINE, RAPPORTS, en_metres
 from maillage import Sol
 
 S, V = (importlib.import_module(n) for n in ("36_sol", "88_vie"))
 SORTIE = V.DONNEES_UE / "vie_trottoirs.bin"
+MARGES = S.SORTIE / "marges_trottoirs.npy"            # à gauche et à droite de chaque point, avant que 92b_poser_rue.py ne les resserre
 OFFSETS = np.arange(.4, 3.5, .25)           # m du bord de la chaussée
 EPAULE = .25                                # m : demi-largeur d'un passant
 ETROIT = 1.                                 # m entre le bord de la chaussée et le premier obstacle : en dessous, on ne passe pas
@@ -29,7 +31,7 @@ PENTE = .16
 # Passants pour 100 m de trottoir, en journée
 FOULE = {"marche": 16., "centre": 8.5, "equipement": 3., "industrie": .6, "PRIMAIRE": 2.4, "SECONDAIRE": 2., "TERTIAIRE": 1.3, "plat": .6, "hauteurs": .1}
 TROTTOIR, TRAVERSEE = 0, 1
-ATTEND, PARLE = 1, 2                        # rang du mouvement dans vie_poses.bin
+ATTEND, PARLE, TELEPHONE, ECRAN, HANCHE = range(1, 6)          # rang du mouvement dans vie_poses.bin (GESTES de gestes.py) ; les suivants, assis ou à un étal : 97_gens.py
 
 
 def case(p):
@@ -46,7 +48,17 @@ def instances(nom):
     version, n = struct.unpack_from("<II", d, 4)
     t = np.frombuffer(d, np.dtype(P.T_INSTANCE.descr + ([("vers_est", "<f4"), ("vers_sud", "<f4")] if version == 2 else [])), offset=16 + 68 * n)
     noms = np.array([struct.unpack_from("<64s", d, 12 + 68 * k)[0].rstrip(b"\0").decode("ascii").split("SM_")[-1] for k in range(n)])
-    return noms[t["modele"]], np.c_[t["x"] / 100. + ORIGINE[0], ORIGINE[1] - t["y"] / 100.], t
+    return noms[t["modele"]], en_metres(t), t
+
+
+@lru_cache(1)
+def troncs():
+    """Rayon du tronc de chaque arbre planté, au pied (0 pour un buisson), et ces troncs élargis d'une demi-largeur de passant."""
+    P = importlib.import_module("76_planter")
+    f = {x["nom"]: 0. if x["nom"].startswith(("haie", "fourre", "bananier")) else .4 * x["pied_m"] if not x["nom"].startswith("cocotier") else .17 for x in json.loads(P.MODELES.read_text(encoding="utf-8"))["arbres"]}
+    n, p, t = instances("arbres")
+    r = np.array([f[x] for x in n]) * t["large"]
+    return r, shapely.STRtree(shapely.buffer(shapely.points(p), np.where(r > 0, r + .25, .35)))
 
 
 def obstacles(z):
@@ -59,11 +71,11 @@ def obstacles(z):
     formes += list(shapely.buffer(shapely.transform(V.boites(t[auto], n[auto])[2], lambda c: c + V.COIN), .15))
     gros = np.char.startswith(n, "conteneur") | np.isin(n, ["grue_quai", "abribus", "ferry"])
     formes += list(shapely.buffer(shapely.points(p[gros]), np.where(n[gros] == "abribus", 1.5, 4.)))
-    formes += list(shapely.buffer(shapely.points(p[~auto & ~gros]), .3))
-    for f, rayon in (("arbres", .35), ("limites", .3)):
+    formes += list(shapely.buffer(shapely.points(np.concatenate([p[~auto & ~gros], instances("osm")[1]])), .3))
+    for f, rayon in (("arbres", np.where(troncs()[0] > 0, troncs()[0] + .40, .40)), ("limites", .3)):
         q = instances(f)[1]
         k = ((q > (CARRE_X0, CARRE_Y0)) & (q < (CARRE_X0 + CARRE, CARRE_Y0 + CARRE))).all(1)
-        formes += list(shapely.buffer(shapely.points(q[k]), rayon))
+        formes += list(shapely.buffer(shapely.points(q[k]), np.broadcast_to(rayon, len(q))[k]))
     r |= S.dessiner(formes, partout=False) > 0
     marche = np.maximum(np.abs(np.diff(z, axis=0, append=z[-1:])), np.abs(np.diff(z, axis=1, append=z[:, -1:])))
     return r | (z < .45) | (marche > .22), murs
@@ -83,6 +95,8 @@ def longer(contour, libre, large, ouvert, murs):
         n_ = ndi.gaussian_filter1d(n_, 1.2, axis=0, mode="wrap")
         n_ /= np.maximum(np.hypot(*n_.T), .3)[:, None]
         milieu = len(p) // 2
+        dedans_ = shapely.Polygon(a)
+        etroit = not shapely.contains_xy(contour, *shapely.get_coordinates(dedans_.representative_point())[0]) and dedans_.buffer(-4.5).is_empty          # un terre-plein : on y traverse, on ne s'y promène pas
         if shapely.contains_xy(contour, *(p[milieu] + n_[milieu] * .3)):
             n_ = -n_
         q = p[:, None] + n_[:, None] * OFFSETS[None, :, None]
@@ -121,21 +135,22 @@ def longer(contour, libre, large, ouvert, murs):
             l = p[k] + n_[k] * o[:, None]
             l = np.concatenate([l, l[:1]]) if boucle else l
             l = V.reechantillonner(l, 1.)[0]
-            # Le lissage a pu mordre sur un mur : la ligne s'y coupe
+            # Le lissage a pu mordre sur un mur ou un tronc : la ligne s'y coupe
             bon = ouvert[case(l)] & ouvert[case((l + np.roll(l, -1, 0)) / 2)]
             bon[-1] = ouvert[case(l[-1])]
+            bon[troncs()[1].query(shapely.linestrings(np.stack([l[:-1], l[1:]], 1)), "intersects")[0]] = False
             if bon.all():
-                r.append({"p": l, "boucle": boucle})
+                r.append({"p": l, "boucle": boucle, "ilot": etroit})
                 continue
             for m in np.split(np.arange(len(l)), np.nonzero(np.diff(bon))[0] + 1):
                 if bon[m[0]] and len(m) > 4:
-                    r.append({"p": l[m], "boucle": False})
+                    r.append({"p": l[m], "boucle": False, "ilot": etroit})
     return r
 
 
 def passage_des_voitures():
     """Ce que balaient les voitures qui roulent (vie.bin) : une ligne de marche n'y mord pas."""
-    return shapely.buffer([shapely.LineString(p[:, :2] * (1, -1) + ORIGINE) for p, _ in V.relire()], 1.15)
+    return shapely.buffer([shapely.LineString(p[:, :2] * (1, -1) + ORIGINE) for p, *_ in V.relire()], 1.15)
 
 
 def decouper(l, coupes):
@@ -168,7 +183,7 @@ def reseau(lignes, contour, ouvert, zebres):
         if a is None or b is None or (a[0] == b[0] and abs(a[1] - b[1]) < 6):
             continue
         A, B = (shapely.get_coordinates(shapely.line_interpolate_point(traits[j], s))[0] for j, s in (a, b))
-        if np.hypot(*(A - B)) > g + d + 7:
+        if np.hypot(*(A - B)) > g + d + 7 or len(troncs()[1].query(shapely.LineString([A, *bords, B]), "intersects")):
             continue
         coupes[a[0]].append(a[1])
         coupes[b[0]].append(b[1])
@@ -183,13 +198,13 @@ def reseau(lignes, contour, ouvert, zebres):
             if j:
                 B = shapely.get_coordinates(shapely.line_interpolate_point(traits[j[0]], j[1]))[0]
                 m = q + (B - q) * np.linspace(0, 1, 9)[:, None]
-                if np.hypot(*(B - q)) < .05 or ouvert[case(m)].all():
+                if np.hypot(*(B - q)) < .05 or ouvert[case(m)].all() and not len(troncs()[1].query(shapely.LineString([q, B]), "intersects")):
                     coupes[j[0]].append(j[1])
                     liens.append((np.array([q, B]), TROTTOIR))
-    aretes = [(q, TROTTOIR) for x, c in zip(lignes, coupes) for _, _, q in decouper(x["p"], np.array(c))] + [(V.reechantillonner(q, 1.)[0], g) for q, g in liens if V.cumul(q)[-1] > .2]
-    bouts = np.array([[q[0], q[-1]] for q, _ in aretes]).reshape(-1, 2)
+    aretes = [(q, TROTTOIR, x["ilot"]) for x, c in zip(lignes, coupes) for _, _, q in decouper(x["p"], np.array(c))] + [(V.reechantillonner(q, 1.)[0], g, False) for q, g in liens if V.cumul(q)[-1] > .2]
+    bouts = np.array([[q[0], q[-1]] for q, *_ in aretes]).reshape(-1, 2)
     m = V.connected_components(V.coo_matrix((np.ones(len(k := cKDTree(bouts).query_pairs(.45, output_type="ndarray"))), k.T), (len(bouts),) * 2), directed=False)[1]
-    aretes = [{"p": q, "genre": g, "a": m[2 * i], "b": m[2 * i + 1], "long": V.cumul(q)[-1]} for i, (q, g) in enumerate(aretes)]
+    aretes = [{"p": q, "genre": g, "a": m[2 * i], "b": m[2 * i + 1], "long": V.cumul(q)[-1], "ilot": ilot} for i, (q, g, ilot) in enumerate(aretes)]
     # Un bout de trottoir isolé ne sert pas
     ile = V.connected_components(V.coo_matrix((np.ones(len(aretes)), ([x["a"] for x in aretes], [x["b"] for x in aretes])), (m.max() + 1,) * 2), directed=False)[1]
     total = np.bincount(ile[[x["a"] for x in aretes]], [x["long"] for x in aretes])
@@ -221,7 +236,7 @@ def peupler(aretes, z):
         m = shapely.Point(x["p"][len(x["p"]) // 2])
         alt = z[case(x["p"][len(x["p"]) // 2])]
         lieu = next((k for k in ("marche", "centre", "equipement", "industrie") if q[k].contains(m)), None) or next((k for k in grandes if grandes[k].contains(m)), "plat" if alt < 25 else "hauteurs")
-        x["foule"] = FOULE[lieu] * (.35 if alt > 40 and lieu != "hauteurs" else 1.)
+        x["foule"] = 0. if x.get("ilot") else FOULE[lieu] * (.35 if alt > 40 and lieu != "hauteurs" else 1.)
 
 
 def haltes(aretes, libre, large, ouvert, rng):
@@ -234,7 +249,7 @@ def haltes(aretes, libre, large, ouvert, rng):
             for _ in range(12):
                 e = q + rng.uniform(1.4, 2.6) * np.array([np.cos(b := rng.uniform(0, 2 * np.pi)), np.sin(b)])
                 if libre[case(e)] and all(np.hypot(*(e - h[:2])) > .8 for h in r[-6:]):
-                    r.append((*e, a + rng.normal(0, .8), ATTEND, rng.uniform(.1, .9)))
+                    r.append((*e, a + rng.normal(0, .8), int(rng.choice([ATTEND, TELEPHONE, ECRAN, HANCHE], p=[.4, .12, .33, .15])), rng.uniform(.1, .9)))
                     break
     for x in aretes:
         if x["genre"] or x["foule"] < 1.:
@@ -249,10 +264,10 @@ def haltes(aretes, libre, large, ouvert, rng):
                     k = int(rng.choice([1, 2, 3], p=[.35, .45, .2]))
                     base, seuil = rng.uniform(0, 2 * np.pi), rng.uniform(.05, .95)
                     if k == 1:
-                        r.append((*c, np.arctan2(*(-cote * u)[::-1]) + rng.normal(0, .5), ATTEND, seuil))
+                        r.append((*c, np.arctan2(*(-cote * u)[::-1]) + rng.normal(0, .5), int(rng.choice([ATTEND, TELEPHONE, ECRAN, HANCHE], p=[.2, .35, .3, .15])), seuil))
                     for i in range(k if k > 1 else 0):
                         b = base + 2 * np.pi * i / k + rng.normal(0, .12)
-                        r.append((*(c + .48 * np.array([np.cos(b), np.sin(b)])), b + np.pi + rng.normal(0, .15), PARLE if i == 0 or rng.random() < .4 else ATTEND, seuil))
+                        r.append((*(c + .48 * np.array([np.cos(b), np.sin(b)])), b + np.pi + rng.normal(0, .15), PARLE if i == 0 or rng.random() < .35 else HANCHE if rng.random() < .45 else ATTEND, seuil))
                     break
     return r
 
@@ -287,6 +302,7 @@ def ecrire(aretes, noeuds, gens):
     n = np.array([(d, len(l)) for d, l in zip(np.cumsum([0] + [len(l) for l in autour]), autour)], "<u4")
     h = np.array([(x - ORIGINE[0], ORIGINE[1] - y, z, -c, g, s) for x, y, c, g, s, z in gens], [(c, "<f4") for c in "xyzc"] + [("g", "<u4"), ("s", "<f4")])
     tables = [a, pts, n, np.array([i for l in autour for i in l], "<u4"), h]
+    np.save(MARGES, pts[:, 3:])
     SORTIE.write_bytes(struct.pack("<4s6I", b"TPIE", 1, *map(len, tables)) + b"".join(x.tobytes() for x in tables))
     return SORTIE.stat().st_size
 

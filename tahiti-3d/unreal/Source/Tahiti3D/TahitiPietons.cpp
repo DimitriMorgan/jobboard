@@ -9,6 +9,8 @@ namespace TahitiPietonsInterne
 {
 	const float TOUR = 6.2831853f, EPAULES = .62f;                                            // m : deux passants qui se croisent
 
+	const float LENT = 1.1f;                                                                  // m/s : le plus lent des passants
+
 	float Ecart(float A)
 	{
 		return A - TOUR * std::floor(A / TOUR + .5f);
@@ -21,6 +23,36 @@ void FPietons::Preparer()
 	Gens.assign(Maximum, {});
 	Prises.assign(Haltes.size(), 0);
 	Nombre = 0;
+}
+
+void FPietons::Croiser(const FCirculation& C)
+{
+	Coupes.assign(Aretes.size() + 1, 0);
+	Croisees.clear();
+	for (size_t a = 0; a < Aretes.size(); ++a)
+	{
+		Coupes[a] = uint32_t(Croisees.size());
+		const FArete& E = Aretes[a];
+		if (!E.Traversee) continue;
+		const FLieu &A = Points[E.Point], &B = Points[E.Point + E.NPoints - 1];
+		const float Dx = B.X - A.X, Dy = B.Y - A.Y;
+		for (size_t e = 0; e < C.Elements.size(); ++e)
+		{
+			const FElement& V = C.Elements[e];
+			const FPoint *Q = &C.Points[V.Point], &M = Q[V.NPoints / 2];
+			if (std::fabs(M.X - A.X) > V.Long + E.Long || std::fabs(M.Y - A.Y) > V.Long + E.Long || std::fabs(M.Z - A.Z) > 6) continue;
+			for (uint32_t i = 0; i + 1 < V.NPoints; ++i)
+			{
+				const float Ex = Q[i + 1].X - Q[i].X, Ey = Q[i + 1].Y - Q[i].Y, N = Dx * Ey - Dy * Ex, Fx = Q[i].X - A.X, Fy = Q[i].Y - A.Y;
+				if (std::fabs(N) < 1e-5f) continue;
+				const float U = (Fx * Ey - Fy * Ex) / N, S = (Fx * Dy - Fy * Dx) / N;
+				if (U < 0 || U > 1 || S < 0 || S >= 1 || std::fabs(Q[i].Z - A.Z) > 2) continue;
+				Croisees.push_back({ uint32_t(e), (i + S) * V.Long / (V.NPoints - 1), U * E.Long });
+				break;
+			}
+		}
+	}
+	Coupes[Aretes.size()] = uint32_t(Croisees.size());
 }
 
 bool FPietons::Lire(const FArete& E, float S, FLieu& P, float& Tx, float& Ty) const
@@ -42,7 +74,7 @@ bool FPietons::Vu(const FCamera& C, float X, float Y, float Z)
 	return L < 12 || (Dx * C.Dx + Dy * C.Dy + Dz * C.Dz) > C.Cos * L;
 }
 
-// Au bout d'un trottoir : tout droit de préférence, une traversée de temps en temps, demi-tour si rien d'autre
+// Au bout d'un trottoir : tout droit de préférence, une traversée de temps en temps, jamais deux de suite sans regarder, demi-tour si rien d'autre
 void FPietons::Choisir(FPieton& W)
 {
 	const FArete& E = Aretes[W.Arete];
@@ -54,33 +86,47 @@ void FPietons::Choisir(FPieton& W)
 		const int32_t A = Liens[N.Lien + k];
 		if (A == W.Arete) continue;
 		const FArete& F = Aretes[A];
-		const float Poids = F.Traversee ? (E.Traversee ? .05f : 2.f) : .3f + std::min(F.Foule, 6.f) * std::min(F.Long / 20, 1.f);
+		const float Poids = F.Traversee ? (E.Traversee ? 0.f : 2.f) : .3f + std::min(F.Foule, 6.f) * std::min(F.Long / 20, 1.f);
 		Total += Poids;
-		if (Alea() * Total < Poids) W.Suivante = A;
+		if (Poids > 0 && Alea() * Total < Poids) W.Suivante = A;
 	}
 }
 
-// Un personnage choisi au hasard, mais pas deux fois le même côte à côte
-void FPietons::Habiller(FPieton& W)
+// Un corps et une tenue tirés au sort : de douze essais, celui qui ressemble le moins à ceux qui sont là. Le même corps revient ; pas deux fois la même personne à la fois
+void FPietons::Habiller(FPieton& W, int32_t Geste)
 {
 	const int32_t N = int32_t(Personnages.size());
-	int32_t Mieux = 0;
+	const bool bMarche = Geste == MARCHE, bAssis = Geste >= ASSIS && Geste <= ATTABLE;
 	float Loin = -1;
-	for (int32_t e = 0; e < 4; ++e)
+	int32_t Mieux = 0;
+	for (int32_t e = 0; e < 12; ++e)
 	{
 		const int32_t Q = std::min(int32_t(Alea() * N), N - 1);
+		const FTenue T = Tirer(Hasard, Personnages[Q].Porte, bSoleil);
 		float D = 1e9f;
-		for (const FPieton& U : Gens) if (&U != &W && U.Qui == Q) D = std::min(D, std::hypot(U.X - W.X, U.Y - W.Y));
-		if (D > Loin) { Loin = D; Mieux = Q; }
+		for (const FPieton& U : Gens)
+		{
+			if (&U == &W || U.Qui < 0) continue;
+			const float L = std::hypot(U.X - W.X, U.Y - W.Y);
+			D = std::min(D, (Difference(T, U.Tenue) + (U.Qui == Q ? 0 : .35f)) * (1 + L / 12));
+		}
+		if (D > Loin) { Loin = D; Mieux = Q; W.Tenue = T; }
 	}
 	W.Qui = Mieux;
-	W.Taille = .94f + .10f * Alea();
-	W.Teinte = Alea();
 	const FPersonnage& P = Personnages[Mieux];
+	const float Sort = Alea();
+	W.Taille = bAssis ? .98f + .04f * Alea() : .94f + .11f * Alea();                          // assis, les pieds et le siège ne laissent pas de jeu
+	if (bAssis) W.Tenue.Corpulence = std::min(W.Tenue.Corpulence, .6f);
+	W.Rythme = .85f + .3f * Alea();
+	W.Geste = Geste;
+	W.Demarche = bMarche && Sort < .07f ? MARCHE_ECRAN : bMarche && Sort > (P.bFemme ? .84f : .95f) ? MARCHE_PANIER : MARCHE;
+	W.Dernier = !bMarche ? Geste : W.Demarche == MARCHE_ECRAN ? ECRAN : W.Demarche == MARCHE && Sort > .7f ? HANCHE : ATTEND;
+	if (W.Demarche == MARCHE_PANIER) W.Tenue.Objets |= PANIER;
+	if (W.Dernier == TELEPHONER || W.Dernier == ECRAN || W.Dernier == ASSIS_ECRAN) W.Tenue.Objets |= TELEPHONE;
 	// L'allure part de celle du mouvement : femmes 1,2 m/s, hommes 1 m/s à la source ; de 1,1 à 1,5 m/s ici
 	W.Allure = std::clamp(P.Bandes[MARCHE].Vitesse * (1.06f + .22f * Alea()), 1.1f, 1.5f);
 	W.Pas = Alea() * P.Bandes[MARCHE].Duree;
-	W.Debout = Alea() * P.Bandes[ATTEND].Duree;
+	W.Debout = Alea() * P.Bandes[W.Dernier].Duree;
 }
 
 bool FPietons::Naitre(const FCamera& C, bool bToutDeSuite)
@@ -109,7 +155,7 @@ bool FPietons::Naitre(const FCamera& C, bool bToutDeSuite)
 	W.X = P.X; W.Y = P.Y; W.Z = P.Z;
 	Gens[i] = W;
 	FPieton& N = Gens[i];
-	Habiller(N);
+	Habiller(N, MARCHE);
 	N.V = N.Allure;
 	N.Decale = .12f + .22f * Alea();
 	N.Cote = N.Decale;
@@ -145,7 +191,8 @@ void FPietons::Peupler(const FCamera& C, bool bToutDeSuite)
 		}
 	}
 	// Ceux qui attendent ou parlent : toujours aux mêmes endroits
-	const int32_t H = int32_t(Haltes.size()), Combien = bToutDeSuite ? H : std::min(H, 40);
+	const int32_t H = int32_t(Haltes.size()), Combien = bToutDeSuite ? H : std::min(H, int32_t(Tournee));
+	Tournee -= bToutDeSuite ? Tournee : float(Combien);
 	int32_t Arretes = 0;
 	for (const FPieton& W : Gens) Arretes += W.Qui >= 0 && W.Halte >= 0;
 	for (int32_t n = 0; n < Combien; ++n)
@@ -153,7 +200,7 @@ void FPietons::Peupler(const FCamera& C, bool bToutDeSuite)
 		Tour = (Tour + 1) % H;
 		const FHalte& Q = Haltes[Tour];
 		const float D = std::sqrt((Q.X - C.X) * (Q.X - C.X) + (Q.Y - C.Y) * (Q.Y - C.Y) + (Q.Z - C.Z) * (Q.Z - C.Z));
-		if (Prises[Tour] || Q.Seuil > Part || D > Rayon || Arretes >= Maximum * 2 / 5 || (!bToutDeSuite && D < .85f * Rayon && Vu(C, Q.X, Q.Y, Q.Z))) continue;
+		if (Prises[Tour] || Q.Seuil > Part || D > Rayon || Arretes >= Maximum / 2 || (!bToutDeSuite && D < .85f * Rayon && Vu(C, Q.X, Q.Y, Q.Z))) continue;
 		int32_t i = 0;
 		while (i < int32_t(Gens.size()) && Gens[i].Qui >= 0) ++i;
 		if (i == int32_t(Gens.size())) break;
@@ -161,12 +208,10 @@ void FPietons::Peupler(const FCamera& C, bool bToutDeSuite)
 		W.X = Q.X; W.Y = Q.Y; W.Z = Q.Z;
 		Gens[i] = W;
 		FPieton& N = Gens[i];
-		Habiller(N);
+		Habiller(N, Q.Geste);
 		N.Halte = Tour;
-		N.Geste = N.Dernier = Q.Geste;
 		N.Fondu = N.Fondu0 = 1;
 		N.Cap = N.Vise = N.Cap0 = Q.Cap;
-		N.Debout = Alea() * Personnages[N.Qui].Bandes[N.Geste].Duree;
 		N.X0 = N.X; N.Y0 = N.Y; N.Z0 = N.Z; N.Debout0 = N.Debout;
 		Prises[Tour] = 1;
 		++Nombre;
@@ -182,7 +227,9 @@ void FPietons::Peupler(const FCamera& C, bool bToutDeSuite)
 		--Nombre;
 	}
 	const int32_t But = std::min(Maximum - Arretes, int32_t(Voulus * Part + .5f));
-	for (int32_t Essais = bToutDeSuite ? But * 6 : 3; Essais > 0 && Nombre - Arretes < But; --Essais) Naitre(C, bToutDeSuite);
+	int32_t Essais = bToutDeSuite ? But * 6 : int32_t(Venues);
+	Venues -= bToutDeSuite ? Venues : float(Essais);
+	for (; Essais > 0 && Nombre - Arretes < But; --Essais) Naitre(C, bToutDeSuite);
 }
 
 void FPietons::Image()
@@ -193,20 +240,22 @@ void FPietons::Image()
 	}
 }
 
-// Peut-on s'engager sur le passage ? Personne n'arrive avant qu'on l'ait traversé, ou la voiture s'est arrêtée
+// Peut-on s'engager sur le passage ? Voie par voie : personne n'y arrive avant qu'on l'ait quittée, ou la voiture s'est arrêtée avant
 bool FPietons::Passe(const FPieton& W, const FCirculation& C) const
 {
 	const FArete& E = Aretes[W.Suivante];
-	const FLieu &A = Points[E.Point], &B = Points[E.Point + E.NPoints - 1];
-	const float Mx = (A.X + B.X) / 2, My = (A.Y + B.Y) / 2, Demi = E.Long / 2 + 1;
-	for (const FVoiture& U : C.Voitures)
+	const bool bDebut = E.A == (W.bVersB ? Aretes[W.Arete].B : Aretes[W.Arete].A);
+	for (uint32_t c = Coupes[W.Suivante]; c < Coupes[W.Suivante + 1]; ++c)
 	{
-		if (U.Place < 0) continue;
-		const float Dx = Mx - U.Pose.X, Dy = My - U.Pose.Y;
-		if (Dx * Dx + Dy * Dy > 60 * 60) continue;
-		const float Cx = std::cos(U.Pose.Cap), Cy = std::sin(U.Pose.Cap), Devant = Dx * Cx + Dy * Cy - C.Modeles[U.Modele].Long / 2, Travers = std::fabs(Dx * Cy - Dy * Cx);
-		if (Devant < -C.Modeles[U.Modele].Long - 1.5f || Travers > Demi + 1) continue;
-		if ((U.V < .6f ? Devant < .3f : Devant < 1.2f) || (U.V > .6f && Devant < U.V * (E.Long / 1.3f + .5f))) return false;
+		const FCoupe& X = Croisees[c];
+		const float Quitte = ((bDebut ? X.U : E.Long - X.U) + 1.6f) / LENT + 1;                 // s : une demi-largeur de voiture, l'épaule, et le premier pas
+		for (const FCirculation::FPresent& P : C.Sur_(X.Element))
+		{
+			const FVoiture& U = C.Voitures[P.Voiture];
+			if (U.Place < 0 || P.Avant - C.Modeles[U.Modele].Long > X.S + 1.2f) continue;        // déjà passée
+			if (P.Avant > X.S - (U.V > .6f ? 1.2f : .4f)) return false;                          // dessus ; arrêtée juste devant, elle le laisse passer
+			if (U.V > .6f && C.Arrivee(P, X.S - .8f) < Quitte) return false;
+		}
 	}
 	return true;
 }
@@ -214,17 +263,17 @@ bool FPietons::Passe(const FPieton& W, const FCirculation& C) const
 // Sur le passage : une voiture arrêtée en travers du chemin
 bool FPietons::Barre(const FPieton& W, const FCirculation& C) const
 {
-	const float X = W.X + .9f * std::cos(W.Vise), Y = W.Y + .9f * std::sin(W.Vise);
+	const float X = W.X + .9f * std::cos(W.Vise), Y = W.Y + .9f * std::sin(W.Vise), Cote = W.V < .15f ? .7f : .3f;       // arrêté, il attend que la voiture se soit écartée : sinon tous deux repartent et s'arrêtent sans fin
 	for (const FVoiture& U : C.Voitures)
 	{
 		if (U.Place < 0 || std::fabs(X - U.Pose.X) > 6 || std::fabs(Y - U.Pose.Y) > 6 || std::fabs(W.Z - U.Pose.Z) > 2) continue;
 		const float Cx = std::cos(U.Pose.Cap), Cy = std::sin(U.Pose.Cap), Dx = X - U.Pose.X, Dy = Y - U.Pose.Y;
-		if (std::fabs(Dx * Cx + Dy * Cy) < C.Modeles[U.Modele].Long / 2 + .3f && std::fabs(Dy * Cx - Dx * Cy) < C.Modeles[U.Modele].Large / 2 + .3f) return true;
+		if (std::fabs(Dx * Cx + Dy * Cy) < C.Modeles[U.Modele].Long / 2 + .3f && std::fabs(Dy * Cx - Dx * Cy) < C.Modeles[U.Modele].Large / 2 + Cote) return true;
 	}
 	return false;
 }
 
-void FPietons::Gener(std::vector<FObstacle>& O) const
+void FPietons::Gener(std::vector<FObstacle>& O, const FCirculation& C) const
 {
 	for (const FPieton& W : Gens)
 	{
@@ -237,7 +286,7 @@ void FPietons::Gener(std::vector<FObstacle>& O) const
 			O.push_back({ W.X + 1.6f * Cx, W.Y + 1.6f * Cy, .7f, true });
 			for (float D = 3.f; D < 9 && D < (W.bVersB ? Aretes[W.Arete].Long - W.S : W.S) - .8f; D += 1.5f) O.push_back({ W.X + D * Cx, W.Y + D * Cy, .5f, false });   // les voies qu'il va traverser
 		}
-		else if (W.Suivante >= 0 && Aretes[W.Suivante].Traversee && W.Attente > .8f)          // il attend au bord : les voitures qui le peuvent s'arrêtent
+		else if (W.Suivante >= 0 && Aretes[W.Suivante].Traversee && (W.bEngage || (W.Attente > .8f && W.Attente < 12 && C.ReglePar(W.Suivante) < 0)))          // il part, ou il attend au bord : les voitures qui le peuvent s'arrêtent
 		{
 			const FArete& E = Aretes[W.Suivante];
 			FLieu P;
@@ -278,7 +327,7 @@ void FPietons::Avancer(float Dt, const FCamera& C, const FCirculation& Voitures,
 		if (W.Qui < 0) continue;
 		const FPersonnage& Q = Personnages[W.Qui];
 		const FBande& B = Q.Bandes[W.Dernier];
-		if (W.Fondu > 0) W.Debout = std::fmod(W.Debout + Dt * Q.Cadence[W.Dernier], float(B.Duree));
+		if (W.Fondu > 0) W.Debout = std::fmod(W.Debout + Dt * W.Rythme * Q.Cadence[W.Dernier], float(B.Duree));
 		if (W.Halte >= 0) continue;
 		const FArete& E = Aretes[W.Arete];
 		const float Reste = W.bVersB ? E.Long - W.S : W.S;
@@ -317,31 +366,34 @@ void FPietons::Avancer(float Dt, const FCamera& C, const FCirculation& Voitures,
 		W.Cote += std::clamp(Droite - W.Cote, -.45f * Dt, .45f * Dt);
 
 		const bool bTraverse = W.Suivante >= 0 && Aretes[W.Suivante].Traversee && !E.Traversee;
+		const int32_t Feu = bTraverse ? Voitures.ReglePar(W.Suivante) : -1;
 		if (W.Demi > 0)                                                                          // au bout d'une impasse : une pause, puis il revient
 		{
 			Vise = 0;
 			if ((W.Demi -= Dt) <= 0) { W.bVersB = !W.bVersB; Choisir(W); FLieu P; float Tx, Ty; Lire(E, W.S, P, Tx, Ty); W.Vise = std::atan2(W.bVersB ? Ty : -Ty, W.bVersB ? Tx : -Tx); W.Cote = -W.Cote; }
 		}
-		else if (bTraverse && !W.bEngage && Reste < 1.6f + W.V * W.V / 3)
+		else if (bTraverse && (!W.bEngage || Feu >= 0) && Reste < 1.6f + W.V * W.V / 3)
 		{
 			const float Bord = Reste - (.2f + .5f * ((&W - Gens.data()) % 3));                       // chacun sa place au bord
-			Vise = Bord < .1f ? 0 : std::min(Vise, std::sqrt(3 * std::max(Bord, .02f)));
-			W.bEngage = W.Attente > .5f && Passe(W, Voitures);
-			if (Bord < .2f)                                                                         // il regarde de l'autre côté
+			// Avec un feu : au vert seulement. Sans feu : il s'arrête, regarde, et passe s'il a le temps
+			W.bEngage = (Feu >= 0 ? Voitures.Couleurs[Feu] == VERT && (W.bEngage || Passe(W, Voitures)) : W.Attente > .5f && Passe(W, Voitures));
+			if (!W.bEngage) Vise = Bord < .1f ? 0 : std::min(Vise, std::sqrt(3 * std::max(Bord, .02f)));
+			if (!W.bEngage && Bord < .2f)                                                           // il regarde de l'autre côté
 			{
 				const FArete& F = Aretes[W.Suivante];
 				const FLieu &A = Points[F.Point], &Z = Points[F.Point + F.NPoints - 1];
 				const bool bDebut = F.A == (W.bVersB ? E.B : E.A);
 				W.Vise = bDebut ? std::atan2(Z.Y - A.Y, Z.X - A.X) : std::atan2(A.Y - Z.Y, A.X - Z.X);
 				Vise = 0;
-				if (W.Attente > 25) { W.Suivante = -1; W.Demi = .01f; }
+				if (W.Attente > (Feu >= 0 ? 150 : 25)) { W.Suivante = -1; W.Demi = .01f; }
 			}
 		}
 		if (E.Traversee) Vise = Barre(W, Voitures) ? 0 : std::max(Vise, 1.1f);
 		W.V += std::clamp(Vise - W.V, -2.6f * Dt, 1.6f * Dt);
-		if (W.V < .02f) W.V = 0;
+		if (W.V < .02f && Vise < .02f) W.V = 0;                                                    // sans la seconde condition, au-delà de 80 images par seconde, personne ne repart
 		W.Attente = W.V < .15f ? W.Attente + Dt : 0;
 		W.S += (W.bVersB ? 1 : -1) * W.V * Dt;
+		if (Feu >= 0 && !W.bEngage && (W.bVersB ? W.S >= E.Long : W.S <= 0)) { W.S = W.bVersB ? E.Long - .01f : .01f; W.V = 0; }      // passé au rouge à un pas du bord : il reste sur le trottoir
 		if (W.Demi <= 0 && (W.bVersB ? W.S >= E.Long : W.S <= 0))
 		{
 			W.bEngage = false;
@@ -366,5 +418,7 @@ void FPietons::Avancer(float Dt, const FCamera& C, const FCirculation& Voitures,
 		W.Fondu += std::clamp((W.V < .25f ? 1.f : 0.f) - W.Fondu, -Dt * 3.5f, Dt * 3.5f);
 		W.Cap += std::clamp(Ecart(W.Vise - W.Cap), -4.2f * Dt, 4.2f * Dt);
 	}
+	Tournee += Dt * 1200;                                                                     // au même rythme quel que soit le nombre d'images
+	Venues += Dt * 90;
 	Peupler(C, false);
 }

@@ -14,6 +14,7 @@ Sorties, dans data/produits :
   batiments.gpkg, batiments_osm.gpkg (emprises et attributs)
   unreal/batiments.json, unreal/batiments_osm.json (table lue au clic, en cm, repère d'Unreal)
   docs/rapports/batiments_modele.json
+Usage : python scripts/33_batiments.py
 """
 import importlib
 import json
@@ -46,6 +47,11 @@ H_MIN, H_MAX = 2.0, 60.0    # hauteur plausible déduite du contour (audit)
 ETAGE = 3.0                 # m : hauteur supposée d'un niveau
 FONDATION = 0.5             # m : les murs descendent sous le point le plus bas du terrain
 SOURCES = {"lidar_2015": 1, "contour_bdcarto": 2, "estimee": 3, "osm_hauteur": 4}
+# Au-dessus de l'eau : altitude du plancher, lue au laser autour et sous le toit. Les murs s'arrêtent là ; 78_rues.py pose la plate-forme et ses pieux
+PLANCHERS = {"BD42131": 1.3, "BD83653": 1.3, "BD113965": 1.45}
+# Aucun point laser hors de l'eau dans ces trois contours, et le fond, à 9-13 m, se lit au travers : sans doute des bateaux à quai le jour de la photo.
+# Ils ne sont pas dessinés
+FLOTTANTS = {"BD56507", "BD60110", "OSMf72d80e5305c4a62a2efcdf4d4c0b03c_0"}
 ROND, ROND_TOIT, ERREUR_ROND = .93, .97, .4     # 4πA/P² d'une cuve, d'un contour assez rond pour un toit de révolution ; m : erreur au-delà de laquelle il est essayé
 
 
@@ -259,7 +265,7 @@ def dome(q, c, rayon):
         a = np.linalg.lstsq(X[pris], z[pris], rcond=None)[0]
         e = z - X @ a
         pris = milieu & (np.abs(e) < tol)
-    if a[0] >= 0 or (e[milieu] < -.25).mean() > .1 or pris.sum() < .4 * milieu.sum():
+    if a[0] >= 0 or (e[milieu] < -.25).mean() > .15 or pris.sum() < .4 * milieu.sum():
         return None
     axe = -a[1:3] / (2 * a[0])
     if np.hypot(*axe) > .15 * rayon:
@@ -328,7 +334,7 @@ def choisir(b, a, geos, net, repris):
 def genre(b, surface, etages):
     """Type de façade, faute de photo : 0 maison, 1 immeuble, 2 atelier ou entrepôt, 3 abri. Déduit, jamais mesuré."""
     zone = b.get("zone")
-    if surface < 25 or b["z_sol"] < -1 or (b["z_sol"] < .1 and surface > 150):     # au-dessus de l'eau : passerelle couverte, ponton ou bateau à quai, sans étages ni fenêtres
+    if b["id_bati"] in PLANCHERS or surface < 25 or b["z_sol"] < -1 or (b["z_sol"] < .1 and surface > 150):     # au-dessus de l'eau : passerelle couverte, ponton ou bateau à quai, sans étages ni fenêtres
         return 3
     if zone == "industrie" and surface > 120 and etages <= 3:
         return 2
@@ -345,6 +351,27 @@ def zoner(g):
     return r
 
 
+BOSSE = .30                     # m : au-delà, le terrain qui monte devant le milieu d'un mur relève aussi le pied de la façade
+
+
+def ligne_de_pied(z):
+    """Hauteur du pied aux deux bouts d'un mur, le sol étant lu à pas égaux d'un bout à l'autre. Droite d'un bout à l'autre, sauf si le sol la dépasse au milieu :
+    alors la plus basse droite qui passe au-dessus, à BOSSE près. Sans cela, des fenêtres s'ouvraient sous la terre."""
+    n = len(z) - 1
+    y = z - BOSSE
+    y[0], y[-1] = z[0], z[-1]
+    if n < 2 or (y <= y[0] + (y[-1] - y[0]) * np.arange(n + 1) / n + 1e-6).all():
+        return z[[0, -1]]
+    c = [0]                                                         # enveloppe par le dessus : le segment qui passe au-dessus du milieu du mur
+    for i in range(1, n + 1):
+        while len(c) > 1 and (y[c[-1]] - y[c[-2]]) * (i - c[-2]) <= (y[i] - y[c[-2]]) * (c[-1] - c[-2]):
+            c.pop()
+        c.append(i)
+    s = [((y[b] - y[a]) / (b - a), a) for a, b in zip(c, c[1:]) if a <= n / 2 <= b]
+    pente, a = min(s, key=lambda x: abs(x[0]))
+    return np.array([y[a] - pente * a, y[a] + pente * (n - a)])
+
+
 def mur(pts, uv, nor, z_sol, sol):
     """Repères de la façade, en mètres : le long du mur et depuis le sol ; longueur et hauteur de la rive ; pied du mur à ses deux bouts.
     La rive est le plus bas des sommets hauts : rien ne sera dessiné dans un pignon.
@@ -354,7 +381,8 @@ def mur(pts, uv, nor, z_sol, sol):
     hauts = z[z > (bas + z.max()) / 2]
     n = len(pts)
     x = uv[:, 0] - uv[:, 0].min()
-    pied = np.maximum(sol(pts[[x.argmin(), x.argmax()], :2] + nor[0, :2] * .8), bas) - z_sol
+    a, b = pts[[x.argmin(), x.argmax()], :2] + nor[0, :2] * .8
+    pied = ligne_de_pied(np.maximum(sol(a + (b - a) * np.linspace(0, 1, max(int(np.ceil(x.max())), 1) + 1)[:, None]), bas) - z_sol)
     return np.c_[x, z - z_sol], np.tile([x.max(), (hauts.min() if len(hauts) else z.max()) - z_sol], (n, 1)), np.tile(pied, (n, 1))
 
 
@@ -373,7 +401,14 @@ def balcon(f, etages, nature, fiche, teinte, arbre, formes, rues):
 
 def produire(couche, dossier):
     g = gpd.read_file(TRAVAIL / "emprises.gpkg", layer=couche)
-    arbre, rues = shapely.STRtree(g.geometry.values), shapely.from_wkb((importlib.import_module("36_sol").SORTIE / "chaussee.wkb").read_bytes())
+    g = g[~g.id_bati.isin(FLOTTANTS)].reset_index(drop=True)
+    S = importlib.import_module("36_sol")
+    arbre, bord = shapely.STRtree(g.geometry.values), S.SORTIE / "chaussee.wkb"
+    if bord.exists():
+        rues = shapely.from_wkb(bord.read_bytes())
+    else:                                                                  # 78_rues.py passe après : sur un PC neuf, des chaussées de 8 m en attendant
+        rues = shapely.union_all(S.couche("routes").geometry.values).buffer(4)
+        print("Premier calcul : les balcons seront plus justes en relançant 33 et la suite une fois 78_rues.py passé")
     shapely.prepare(rues)
     g["zone"] = zoner(g)
     toits, (sommets, nets, ronds) = T31.lire_roofer(couche), lire_points(g)
@@ -386,6 +421,8 @@ def produire(couche, dossier):
     relief = lambda q: ndi.map_coordinates(z, [CARRE_Y0 + CARRE - q[:, 1], q[:, 0] - CARRE_X0], order=1)
     sol = lambda q: relief(np.clip(q, (CARRE_X0 + 1, CARRE_Y0 + 1), (CARRE_X0 + CARRE - 1, CARRE_Y0 + CARRE - 1)))
     for b in g.to_dict("records"):
+        if b["id_bati"] in PLANCHERS:                                       # le pied du mur se cache dans l'épaisseur de la plate-forme
+            b["z_sol"], b["z_bas"] = PLANCHERS[b["id_bati"]], PLANCHERS[b["id_bati"]] + FONDATION - .15
         a, geos, s = toits.get(b["id_bati"], ({}, [], None))
         refait = repris.get(b["id_bati"], {}) if b["id_bati"] not in VUS else {}
         b["_sommet"] = sommets[b["id_bati"]]
@@ -442,7 +479,7 @@ def produire(couche, dossier):
                 paquets[i, j][toit].append((*f, [SOURCES[source] * 60, teinte, 0, 255]))
                 continue
             niveaux, sorte = int(np.clip(round(f[4][0, 1] / pas), 1, 30)), NATURES[n] if n else nature
-            saillie = not modele and balcon(f, niveaux, sorte, LUES[n - 1][1] if n else None, teinte, arbre, g.geometry.values, rues)
+            saillie = couche == "bdcarto" and not modele and balcon(f, niveaux, sorte, LUES[n - 1][1] if n else None, teinte, arbre, g.geometry.values, rues)
             paquets[i, j][toit].append((*f, [SOURCES[source] * 60, n or teinte, niveaux, sorte * 60 + bool(n) + 2 * saillie]))
         principal = toit_principal(parts)
         nom = b.get("nom") or (json.loads(b["names"]).get("primary") if isinstance(b.get("names"), str) else None)

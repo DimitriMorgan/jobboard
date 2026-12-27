@@ -1,4 +1,4 @@
-"""Voitures, bateaux et mobilier urbain : où les poser.
+"""Voitures et mobilier urbain : où les poser. Les bateaux : 94b_jardin_poser.py.
 
 Mesuré au laser en 2015 : la place, le sens et la hauteur des véhicules et des bateaux présents ce jour-là.
 Relevé (Te Fenua) : arrêts avec abribus, balises marines, sens uniques, passages piétons.
@@ -389,13 +389,15 @@ def panneaux(liste, passages, libre):
             gauche = np.array([-t[1], t[0]])
             ajouter("panneau_sens_interdit", x + gauche * (large[k, 2 if large[k, :2] @ gauche > 0 else 3] + .7), t)
 
+    v = S.couche("routes")
+    ronds = shapely.union_all(v.geometry[v.nature == "ROND_PT"].values)
     for classe, p, n, g, d, *_ in liste:
         if classe not in ("RESIDENTIEL", "TERTIAIRE") or len(p) < 40:
             continue
         for bout, sens, bord in ((-1, 1, d), (0, -1, g)):
             e, k = grands.query(p[bout])
             i = bout - sens * int((demi[k] + 2) / R.PAS)
-            if e < 2 and abs(i) < len(p) - 2:
+            if e < 2 and abs(i) < len(p) - 2 and ronds.distance(shapely.Point(p[i])) > 25:          # à un rond-point, on cède : 92b_poser_rue.py
                 t = sens * (p[i + 1] - p[i - 1]) / np.hypot(*(p[i + 1] - p[i - 1]))
                 ajouter("panneau_stop", p[i] - sens * n[i] * (bord[i] + .7), -t)
 
@@ -530,11 +532,7 @@ def main():
     tablier = cKDTree(np.c_[S.CARRE_X0 + (sol.ponts["maille"] % S.N + .5) * S.PAS, S.CARRE_Y0 + S.CARRE - (sol.ponts["maille"] // S.N + .5) * S.PAS] if sol.ponts is not None else np.zeros((1, 2)))
     b = [x for x in port["navires"] if not sec.contains(shapely.Point(x[:2])) and tablier.query(x[:2])[0] > 4]
     bilan["ponts_et_tremie_pris_pour_des_navires"] = len(port["navires"]) - len(b)
-    for e, n, c, L, l, zmax, zmed in b:
-        nom = "barque" if L < 5.5 else "poti_marara" if L < 7.2 else "vedette" if L < 9.5 and zmax < 8 else ("catamaran" if L / l < 2.3 else "voilier") if L < 24 else "ferry" if L < 85 else "cargo"
-        k = L / dim[nom][0]
-        poser(nom, (e, n), c + rng.integers(0, 2) * np.pi, 0., k, k)
-    bilan["bateaux_releves"] = len(b)
+    bilan["taches_prises_pour_des_bateaux"] = len(b)                # 94b_jardin_poser.py les revoit une à une et pose les vrais
 
     # Une pile : la même boîte répétée. La hauteur mesurée dit s'il s'agit de boîtes hautes (2,90 m) ou normales (2,59 m)
     sols = sol(port["boites"][:, :2])
@@ -552,8 +550,8 @@ def main():
     lampes = lampadaires(troncons, bati, routes, p)
     pomare, contour = R.pomare(), shapely.from_wkb((S.SORTIE / "chaussee.wkb").read_bytes())
     bandes = R.terre_pleins(contour)
-    troncs = np.fromfile(PRODUITS / "unreal" / "arbres.bin", P.T_ARBRE, offset=8)
-    pieds = np.c_[troncs["x"] / 100 + ORIGINE[0], ORIGINE[1] - troncs["y"] / 100]
+    T = importlib.import_module("91_trottoirs")
+    pieds = T.instances("arbres")[1][T.troncs()[0] > 0]                 # les arbres tels que plantés : 76b_degager.py a pu bouger le pied de deux mètres
     milieu = lanternes(bandes[shapely.within(bandes, pomare) & (shapely.length(bandes) > 40)], pieds)
     axes = [(x, v, "PRIMAIRE") for x, v, _ in lanternes(bandes[~shapely.within(bandes, pomare) & (shapely.length(bandes) > 120)], pieds, 35)]
     pres = cKDTree(np.array([x for x, *_ in milieu + axes]))
@@ -572,10 +570,13 @@ def main():
     def libre(x, large=1.2):
         i, j = carte(x)
         return 4 < i < S.N - 4 and 4 < j < S.N - 4 and not bati[i - 1:i + 2, j - 1:j + 2].any() and routes[i, j] < 2 and z0[i, j] > .4 and pris.query(x)[0] > large
-    mer = shapely.union_all(shapely.force_2d(S.couche("rivage").geometry.values))
+    mer, ranger = shapely.union_all(shapely.force_2d(S.couche("rivage").geometry.values)), R.HorsRue()
     passages, centre = np.load(S.SORTIE / "passages.npy"), S.quartiers()["centre"]
     for nom, x, cap in panneaux(troncons, passages, libre) + promenade(troncons, pomare, mer, libre) + potelets(passages, centre, libre) + barrieres(contour, pomare, mer, passages, libre):
-        poser(nom, x, cap, sol(x[None])[0])
+        x = ranger(x, cloture=nom.startswith("panneau"))
+        if x is not None:
+            poser(nom, x, cap, sol(x[None])[0])
+    bilan["objets_de_rue"] = dict(ranger.compte)
 
     arrets = S.couche("arrets_bus")
     axe = np.concatenate([np.c_[q[1], q[2], q[3], q[4]] for q in troncons])
@@ -583,6 +584,9 @@ def main():
         k = np.hypot(*(axe[:, :2] - x).T).argmin()
         c = np.sign(np.dot(x - axe[k, :2], axe[k, 2:4])) or 1.
         q = axe[k, :2] + c * axe[k, 2:4] * (axe[k, 4 if c > 0 else 5] + 1.6)
+        q = ranger(q, 1.6, 9.)
+        if q is None:
+            continue
         i, j = carte(q)
         if not bati[i - 2:i + 3, j - 2:j + 3].any():
             poser("abribus", q, np.arctan2(*(-c * axe[k, 2:4])[::-1]) + np.pi / 2, sol(q[None])[0])
@@ -597,6 +601,7 @@ def main():
     for i, c in enumerate(("modele", "x", "y", "z", "lacet", "large", "haut", "teinte")):
         q[c] = t[:, i]
     P.ecrire_instances("mobilier", [(f"Objets/SM_{n}", 0. if n in ("ferry", "cargo", "voilier", "catamaran", "conteneur_20", "conteneur_40", "grue_quai") else 2500.) for n in noms], q, np.r_[np.array(pentes), np.zeros((len(q) - len(pentes), 2))])
+    (P.DONNEES_UE / "instances_circulation.bin").unlink(missing_ok=True)          # 88_vie.py la refait ; l'ancienne y remettrait des voitures en double
 
     autres = importlib.import_module("83_mobilier_osm").lampes(np.array([x[0] for x in lampes]))          # posés par 83, dans leur propre fichier
     lumiere([(x, vers, 7.3 if nom == "lanterne_double" else 7.5) for (x, vers, _), nom in zip(lampes, genres)] + [(x, v, 7.5) for x, v in zip(*autres)], port["mats"])

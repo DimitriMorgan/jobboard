@@ -285,7 +285,7 @@ TSharedRef<SWidget> STahitiInterface::Sources()
 		TEXT("Contours, hauteur de gouttière, noms et usages des bâtiments : BD carto de la Polynésie française, édition 2020, CC BY. Un commerce a pu changer depuis."),
 		TEXT("Quartiers : mode d’occupation du sol, DCA, 2018, Licence Ouverte 2.0."),
 		TEXT("Passants : personnages Microsoft Rocketbox, © 2020 Microsoft, licence MIT, visages effacés."),
-		TEXT("Quelques bâtiments, feux, bancs, et place des commerces : © contributeurs OpenStreetMap, ODbL, via Overture Maps et Overpass."),
+		TEXT("Quelques bâtiments, parcs, jeux, allées, corbeilles, bancs, feux, et place des commerces : © contributeurs OpenStreetMap, ODbL, via Overture Maps et Overpass."),
 		TEXT("Couleur du sol et des toits : données Copernicus Sentinel modifiées, 20 juillet 2025."),
 		TEXT("Façades, arbres, véhicules, bateaux, mobilier et éclairage : modèles faits pour ce projet. Leur place vient du laser de 2015 ou de la BD carto quand elle est connue, le reste est déduit. La vue Provenance les retire."),
 		TEXT("Grain du sol et des murs : Poly Haven, CC0."),

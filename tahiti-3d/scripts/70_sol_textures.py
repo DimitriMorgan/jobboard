@@ -28,7 +28,7 @@ from scipy import ndimage as ndi
 from scipy.spatial import cKDTree
 from scipy.special import ndtri
 
-from commun import CARRE, CARRE_X0, CARRE_Y0, ORIGINE, PRODUITS
+from commun import CARRE, CARRE_X0, CARRE_Y0, PRODUITS, en_metres
 
 S, C, R = (importlib.import_module(m) for m in ("36_sol", "37_couleurs", "78_rues"))
 N = S.N
@@ -38,6 +38,7 @@ TROTTOIR = 3.2                      # m : largeur pavée le long des rues du cen
 EAU_BASSE = .45                     # m au-dessus du plus bas du lit : à cette hauteur, l'eau couvre les deux tiers du tracé, qui est celui de l'eau relevée
 PENTE_BOSSES = .6                   # pente codée à fond dans T_Sol_Zones : la même que dans ue/sol.py
 MARGE_TOIT = 4                      # mailles : la couleur déborde un peu, sinon le bord du toit prend celle du voisin
+BRILLANCE_TOIT = .45                # part gardée des taches que le laser voit sur un toit
 HERBE_SECHE, TERRE = np.array([.150, .112, .058], "f4"), np.array([.135, .080, .052], "f4")          # terre-pleins, lus sur les vues de rue de 2019
 LATERITE = np.array([.150, .100, .064], "f4")           # terre nue des versants
 CLARTE = np.array([.3, .6, .1], "f4")
@@ -255,7 +256,7 @@ def couvert():
     """Part de sol sous un couvert d'arbres fermé, 0 à 1 : arbres vus par le laser et arbres semés (73_arbres.py), hors des jardins et des rues."""
     A = importlib.import_module("73_arbres")
     a = np.fromfile(PRODUITS / "unreal" / "arbres.bin", A.ARBRE_T, offset=8)
-    x, y = ORIGINE[0] + a["x"] / 100, ORIGINE[1] - a["y"] / 100
+    x, y = en_metres(a).T
     u = (S.dessiner(list(shapely.buffer(shapely.points(x, y), a["r"], quad_segs=3))) > 0) | np.array(S.lire("arbres"))
     for s, k, _ in terrains():
         u[s] &= k == 0
@@ -492,6 +493,11 @@ def toits():
     plein = C.boucher(d, bon, (1, 3))
     m = np.clip(plein[ij[0], ij[1]] / np.maximum(laser[b], 150), .35, 1.7)
     m = ndi.median_filter(m, 3)                 # un point laser isolé n'est pas un détail du toit
+    # La brillance change aussi avec l'angle et la bande de vol : prise entière, elle peignait un camouflage. Atténuée ; la couleur moyenne de chaque toit ne bouge pas.
+    t = np.bincount(b[dans], minlength=len(rvb)).clip(1)
+    moyenne = np.bincount(b[dans], m[dans], len(rvb)) / t
+    m = ndi.gaussian_filter(ndi.median_filter(m, 5) ** BRILLANCE_TOIT, .7)
+    m *= (moyenne / np.maximum(np.bincount(b[dans], m[dans], len(rvb)) / t, 1e-3))[b]
     c = rvb[b] * m[..., None]
     c[~pres] = rvb[0]
     ecrire("T_Toits", srgb(np.clip(c, .015, .8)))

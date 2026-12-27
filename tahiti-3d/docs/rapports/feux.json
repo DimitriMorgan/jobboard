@@ -1,0 +1,289 @@
+{
+ "carrefours": {
+  "source": "© contributeurs OpenStreetMap, ODbL, via Overture Maps",
+  "points_osm": 12,
+  "carrefours": 8,
+  "points_sans_carrefour": 0,
+  "bras": 36,
+  "lignes_d_arret": 55,
+  "passages_regles": 14,
+  "mats": {
+   "feu_droit": 27,
+   "feu_potence": 12,
+   "feu_poteau_pieton": 20,
+   "feu_boitier_pieton": 8
+  },
+  "triangles_des_lignes": 620,
+  "octets": 3280,
+  "detail": [
+   {
+    "est_nord": [
+     225950.3,
+     8058150.6
+    ],
+    "points_osm": 1,
+    "bras": 7,
+    "phases": 6,
+    "cycle_s": 92.0,
+    "verts_s": [
+     14.0,
+     18.0,
+     9.0,
+     9.0,
+     9.0,
+     9.0,
+     9.0
+    ],
+    "passages": {
+     "3203": [
+      22.0,
+      22.3
+     ],
+     "3283": [
+      22.0,
+      18.4
+     ]
+    },
+    "mats": 11,
+    "sans_place": []
+   },
+   {
+    "est_nord": [
+     226052.9,
+     8058145.6
+    ],
+    "points_osm": 1,
+    "bras": 3,
+    "phases": 2,
+    "cycle_s": 37.0,
+    "verts_s": [
+     18.0,
+     18.0,
+     11.0
+    ],
+    "passages": {
+     "3200": [
+      0.0,
+      7.6
+     ]
+    },
+    "mats": 5,
+    "sans_place": []
+   },
+   {
+    "est_nord": [
+     226182.6,
+     8058156.1
+    ],
+    "points_osm": 1,
+    "bras": 4,
+    "phases": 4,
+    "cycle_s": 75.0,
+    "verts_s": [
+     18.0,
+     18.0,
+     9.0,
+     14.0
+    ],
+    "passages": {},
+    "mats": 4,
+    "sans_place": []
+   },
+   {
+    "est_nord": [
+     226452.7,
+     8058257.8
+    ],
+    "points_osm": 1,
+    "bras": 4,
+    "phases": 4,
+    "cycle_s": 77.0,
+    "verts_s": [
+     14.0,
+     18.0,
+     18.0,
+     11.0
+    ],
+    "passages": {},
+    "mats": 4,
+    "sans_place": []
+   },
+   {
+    "est_nord": [
+     227538.2,
+     8059320.6
+    ],
+    "points_osm": 1,
+    "bras": 6,
+    "phases": 4,
+    "cycle_s": 99.1,
+    "verts_s": [
+     18.0,
+     14.0,
+     14.0,
+     14.0,
+     18.0,
+     18.0
+    ],
+    "passages": {
+     "3122": [
+      80.0,
+      7.4
+     ]
+    },
+    "mats": 10,
+    "sans_place": []
+   },
+   {
+    "est_nord": [
+     227028.5,
+     8058626.3
+    ],
+    "points_osm": 1,
+    "bras": 3,
+    "phases": 3,
+    "cycle_s": 82.8,
+    "verts_s": [
+     18.0,
+     14.0,
+     14.0
+    ],
+    "passages": {
+     "3125": [
+      58.0,
+      7.2
+     ],
+     "3145": [
+      58.0,
+      7.2
+     ],
+     "3178": [
+      58.0,
+      7.2
+     ]
+    },
+    "mats": 10,
+    "sans_place": []
+   },
+   {
+    "est_nord": [
+     228962.8,
+     8059476.3
+    ],
+    "points_osm": 4,
+    "bras": 4,
+    "phases": 4,
+    "cycle_s": 102.4,
+    "verts_s": [
+     18.0,
+     18.0,
+     14.0,
+     14.0
+    ],
+    "passages": {
+     "3090": [
+      80.0,
+      7.1
+     ],
+     "3091": [
+      80.0,
+      12.3
+     ],
+     "3109": [
+      80.0,
+      7.1
+     ],
+     "3153": [
+      80.0,
+      7.1
+     ]
+    },
+    "mats": 12,
+    "sans_place": []
+   },
+   {
+    "est_nord": [
+     228674.9,
+     8059413.8
+    ],
+    "points_osm": 2,
+    "bras": 5,
+    "phases": 2,
+    "cycle_s": 58.4,
+    "verts_s": [
+     14.0,
+     18.0,
+     14.0,
+     18.0,
+     18.0
+    ],
+    "passages": {
+     "3098": [
+      22.0,
+      25.1
+     ],
+     "3105": [
+      40.0,
+      7.2
+     ],
+     "3112": [
+      22.0,
+      28.8
+     ]
+    },
+    "mats": 11,
+    "sans_place": []
+   }
+  ]
+ },
+ "modeles": {
+  "feu_droit": {
+   "triangles": 5088,
+   "dimensions_m": [
+    0.582,
+    3.65,
+    0.3
+   ],
+   "defauts": []
+  },
+  "feu_potence": {
+   "triangles": 8432,
+   "dimensions_m": [
+    0.637,
+    6.35,
+    4.642
+   ],
+   "defauts": []
+  },
+  "feu_poteau_pieton": {
+   "triangles": 2144,
+   "dimensions_m": [
+    0.413,
+    2.65,
+    0.27
+   ],
+   "defauts": []
+  },
+  "feu_boitier_pieton": {
+   "triangles": 1192,
+   "dimensions_m": [
+    0.42,
+    1.5,
+    0.235
+   ],
+   "defauts": []
+  }
+ },
+ "controler": {
+  "couples_en_conflit": 56,
+  "couples_en_conflit_au_vert_ensemble": 0,
+  "voitures_et_pietons_au_vert_ensemble": 0,
+  "voies_sans_ligne_d_arret": 0,
+  "lignes_apres_le_passage": 0,
+  "lignes_avec_un_stop_a_moins_de_9_m": 1,
+  "cycle_s": [
+   37.0,
+   102.4
+  ]
+ }
+}

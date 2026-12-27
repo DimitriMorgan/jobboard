@@ -165,7 +165,7 @@
   }
  },
  "toits_perces_par_le_terrain": {
-  "batiments": 9225,
+  "batiments": 9222,
   "perces": 232,
   "sur_plus_du_quart": 0,
   "de_plus_de_50_cm": 102,
@@ -183,8 +183,8 @@
   }
  },
  "clic": {
-  "batiments": 9180,
-  "retrouves": 9180,
+  "batiments": 9178,
+  "retrouves": 9178,
   "points_dans_deux_contours": 65
  }
 }

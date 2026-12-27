@@ -10,6 +10,7 @@
 #include "TahitiControleur.h"
 #include "TahitiHabillage.h"
 #include "TahitiHerbe.h"
+#include "TahitiNuit.h"
 #include "TahitiVie.h"
 
 ATahitiModeJeu::ATahitiModeJeu()
@@ -26,11 +27,16 @@ void ATahitiModeJeu::StartPlay()
 		if (It->ActorHasTag(TEXT("Sol")))
 		{
 			It->GetStaticMeshComponent()->SetCollisionResponseToChannel(TAHITI_SOL, ECR_Block);
+			It->GetStaticMeshComponent()->SetLightingChannels(true, true, false);		// 1 : reflets des lampadaires (TahitiNuit)
 		}
 	}
-	GetWorld()->SpawnActor<ATahitiHabillage>();
+	if (ATahitiHabillage::EnMarche())
+	{
+		GetWorld()->SpawnActor<ATahitiHabillage>();
+	}
 	GetWorld()->SpawnActor<ATahitiHerbe>();
 	GetWorld()->SpawnActor<ATahitiCiel>();
+	GetWorld()->SpawnActor<ATahitiNuit>();
 	if (ATahitiVie::EnMarche())
 	{
 		GetWorld()->SpawnActor<ATahitiVie>();

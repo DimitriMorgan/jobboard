@@ -20,22 +20,52 @@ float3 C = Carte.SampleLevel(CarteSampler, saturate(Uv), 0).rgb * saturate(1.0 -
 float Groupe = Bruit.SampleLevel(BruitSampler, float3(K.xy / 31.0, 0.37), 0).r;             // champs de nuages et trouées
 // Le motif se répète tous les 5,2 km : sans cette torsion, un regard plein nord ou en diagonale enfilait une allée vide jusqu'à l'horizon, une fois sur trois
 K.xy += 6.0 * (Bruit.SampleLevel(BruitSampler, float3(K.xy / 94.0, 0.71), 3.0).rg - 0.5);
-float Couvert = lerp(0.05 + 0.30 * Groupe * Groupe, 0.38 + 0.28 * Groupe, C.r) * (1.0 - 0.8 * C.b);
-float Bas = lerp(0.03, 0.08, C.r);
-float T = max(N - Bas, 0.0) / lerp(0.12 + 0.34 * Groupe, 0.26 + 0.36 * Groupe, C.r);        // 0 à la base, 1 au sommet des plus gros
-// Le cœur d'une bulle monte plus haut que ses bords : base plate et large, sommet en dôme
+float Couvert = lerp(0.05 + 0.30 * Groupe * Groupe, 0.38 + 0.28 * Groupe, C.r) * (1.0 - C.b);
+// Le cœur d'une bulle monte plus haut que ses bords : base large, sommet en dôme
 float Bosses = Bruit.SampleLevel(BruitSampler, K / 1.7 + float3(0.3, 0.0, Temps * 0.0012), 0).r;
+float Bas = lerp(0.05, 0.08, C.r) + 0.09 * (Bosses - 0.5);                                  // à 80 m près : une base plane tranchait la montagne comme une règle
+float T = max(N - Bas, 0.0) / lerp(0.12 + 0.34 * Groupe, 0.26 + 0.36 * Groupe, C.r);        // 0 à la base, 1 au sommet des plus gros
 // Les bosses décalent aussi la forme : sans cela, les flancs tombent droit, comme des rideaux
 float Forme = Bruit.SampleLevel(BruitSampler, float3((K.xy + (Bosses - 0.5) * float2(0.55, -0.45)) / 5.2, 0.21 + K.z / 5.0), 0).r;
 float Coeur = saturate((Forme + (Bosses - 0.5) * 0.30 - (1.0 - Couvert)) / max(Couvert, 0.08));
 float Dome = pow(max(Coeur, 1e-4), 0.85) * 1.25 - pow(max(T, 1e-4), 1.6);
 Garde = saturate(Dome) * step(Bas - 0.012, N) * step(0.001, Coeur);
 if (Garde <= 0.0) { return 0.0; }
-// Bruit lu un peu flou : plus fin que le pas du rayon, il piquetait les bords au lieu de les ciseler
-float Rogne = (1.0 - Bruit.SampleLevel(BruitSampler, K / 1.5, 0.8).g) * 0.24 + (1.0 - Bruit.SampleLevel(BruitSampler, K / 0.62, 1.8).g) * 0.08;
+// Bruit lu flou : plus fin que le pas du rayon, il piquetait les bords au lieu de les ciseler
+float Rogne = (1.0 - Bruit.SampleLevel(BruitSampler, K / 1.5, 1.3).g) * 0.27 + (1.0 - Bruit.SampleLevel(BruitSampler, K / 0.62, 2.4).g) * 0.05;
 float G = Dome - Rogne * saturate(0.25 + T);
-return saturate(G / 0.36) * smoothstep(Bas - 0.012, Bas + 0.02, N) * lerp(0.35, 1.0, saturate(G * 2.0)) * 0.026;     // par mètre, ordre de grandeur d'un cumulus
+return saturate(G / 0.36) * smoothstep(Bas - 0.012, Bas + 0.045, N) * lerp(0.35, 1.0, saturate(G * 2.0)) * 0.026;     // par mètre, ordre de grandeur d'un cumulus
 """
+
+
+# Étoiles tirées au hasard, une par case de quatre degrés au plus : la lune et la ville éteignent les autres. Pas une carte du ciel.
+ETOILES = """
+float3 D = normalize(-V), A = abs(D);
+float3 Q = A.x > A.y && A.x > A.z ? float3(D.yz / D.x, D.x > 0.0 ? 1.0 : 2.0) : A.y > A.z ? float3(D.xz / D.y, D.y > 0.0 ? 3.0 : 4.0) : float3(D.xy / D.z, D.z > 0.0 ? 5.0 : 6.0);
+float2 Case = floor(Q.xy * 14.0);
+float3 H = frac(sin(float3(dot(float3(Case, Q.z), float3(127.1, 311.7, 74.7)), dot(float3(Case, Q.z), float3(269.5, 183.3, 246.1)), dot(float3(Case, Q.z), float3(113.5, 271.9, 124.6)))) * 43758.5453);
+float2 Au = (Case + 0.15 + 0.7 * H.xy) / 14.0 - Q.xy;
+float R = length(Au) / max(length(fwidth(D)), 0.0006);                                  // un point large d'un pixel et demi, quelle que soit l'image
+float Eclat = 0.010 + 0.16 * pow(H.z, 14.0);
+float3 Teinte = lerp(float3(1.0, 0.82, 0.66), float3(0.80, 0.90, 1.0), frac(H.z * 57.0));
+return Ciel + Disque + Teinte * Eclat * exp(-R * R * 0.9) * step(0.35, H.z) * smoothstep(0.04, 0.45, D.z);
+"""
+
+
+def dome():
+    """Le ciel de l'atmosphère, étoiles en plus. L'application ne le montre qu'à la nuit : de jour, rien ne passe par lui."""
+    m = refaire_matiere("M_Etoiles")
+    m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
+    m.set_editor_property("is_sky", True)
+    m.set_editor_property("two_sided", True)
+    k = hlsl(m, ETOILES, {"V": (noeud(m, unreal.MaterialExpressionCameraVectorWS, -1200, 0), ""), "Ciel": (noeud(m, unreal.MaterialExpressionSkyAtmosphereViewLuminance, -1200, 150), ""),
+                          "Disque": (noeud(m, unreal.MaterialExpressionSkyAtmosphereLightDiskLuminance, -1200, 300, light_index=1), "")}, nom="Etoiles")
+    sortir(k, "", MP.MP_EMISSIVE_COLOR)
+    fautes = list(mel.recompile_material(m) or [])
+    if fautes:
+        raise RuntimeError("M_Etoiles ne compile pas : " + " | ".join(dict.fromkeys(fautes)))
+    enregistrer(m)
+    return m
 
 
 def soleil():
@@ -76,7 +106,7 @@ def matiere(carte, bruit):
          "Bruit": (noeud(m, unreal.MaterialExpressionTextureObject, -1200, 900, texture=bruit, sampler_type=t.SAMPLERTYPE_MASKS), "")}
     k = hlsl(m, NUAGE, e, {"Garde": F1}, rend=F1, nom="Nuages")
     s = noeud(m, unreal.MaterialExpressionVolumetricAdvancedMaterialOutput, 0, 400, const_phase_g=.8, const_phase_g2=-.25, const_phase_blend=.35,
-              multi_scattering_approximation_octave_count=1, const_multi_scattering_contribution=.55, const_multi_scattering_occlusion=.35,
+              multi_scattering_approximation_octave_count=1, const_multi_scattering_contribution=.65, const_multi_scattering_occlusion=.12,
               const_multi_scattering_eccentricity=.4, ground_contribution=True, gray_scale_material=True, ray_march_volume_shadow=True)
     relier(k, "Garde", s, "ConservativeDensity")
     sortir(noeud(m, unreal.MaterialExpressionConstant3Vector, 0, 0, constant=unreal.LinearColor(.98, .98, .98, 0)), "", MP.MP_BASE_COLOR)
@@ -122,6 +152,20 @@ def faire(acteurs, pipe):
                  "view_sample_count_scale": 2.6}.items():
         n.set_editor_property(k, v)
     dire(f"nuages : {n.get_editor_property('material')}, mobilité {n.get_editor_property('mobility')}")
+
+    e = ajouter(unreal.StaticMeshActor)
+    e.set_editor_property("tags", ["etape_ciel", "Etoiles"])
+    e.set_actor_label("Etoiles")
+    q = e.static_mesh_component
+    q.set_mobility(unreal.ComponentMobility.MOVABLE)
+    boule = unreal.load_asset("/Engine/EngineSky/SM_SkySphere")
+    q.set_static_mesh(boule)
+    q.set_material(0, dome())
+    r = boule.get_bounds().sphere_radius
+    e.set_actor_scale3d(unreal.Vector(*[2.5e7 / r] * 3))      # 250 km : derrière les derniers nuages
+    q.set_collision_enabled(unreal.CollisionEnabled.NO_COLLISION)
+    q.set_cast_shadow(False)
+    e.set_actor_hidden_in_game(True)
 
     # Pas de brume en plus : SkyAtmosphere voile déjà les lointains, et Moorea disparaissait.
     p = ajouter(unreal.PostProcessVolume)

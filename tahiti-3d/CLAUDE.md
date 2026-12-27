@@ -34,6 +34,7 @@ Pièges déjà rencontrés (détails dans `docs/audit.md`) :
 - Météo-France, département 987 : heures locales, pas UTC.
 - Conversion vers NGPF avec PROJ : fournir la grille `fr_ign_ggpf10-Tahiti.tif`, sinon aucune correction n'est faite.
 - Unreal : ne jamais couper le script qui pilote l'éditeur (ni délai, ni arrêt). L'éditeur continue sans sortie, se fige et garde les fichiers ouverts. En secours, `TAHITI_PROJET` désigne une copie du projet.
+- Unreal : jamais de fenêtre devant celles de l'utilisateur pendant les vérifications. `62` dessine sans fenêtre (`-RenderOffscreen`) ; `--fenetre` seulement s'il le demande.
 - Unreal ignore la casse des noms. Son code de retour ne veut rien dire : seule la ligne `TAHITI TERMINE` fait foi.
 - Laser et végétation : un feuillage renvoie plus d'échos qu'un sol nu. Ne pas filtrer sur la densité d'échos, on ne garderait que des arbres.
 - Tracé des quais de la BD carto : jusqu'à 4 m à côté de la marche vue par le laser. `78_rues.py` recale le mur sur la marche.
@@ -43,4 +44,7 @@ Pièges déjà rencontrés (détails dans `docs/audit.md`) :
 - Nanite efface les câbles fins et les brins isolés : les laisser hors Nanite ou couper la préservation de forme.
 - Matière d'un maillage instancié : « Local » est le repère du paquet, « Instance » celui de l'objet.
 - Windows refuse d'écrire un `.npy` ouvert ailleurs en `mmap` : un seul script de calcul à la fois.
-- Rangs de `objets.json` : après tout ajout de modèle dans `77_objets.py`, relancer `79_mobilier.py` puis l'étape `habillage`.
+- Rangs de `objets.json` : après tout ajout de modèle dans `77_objets.py`, relancer `79_mobilier.py` et ce qui le suit dans `tout.py`, puis les étapes `habillage,jardin,vie`.
+- `vie_feux.bin` désigne les voies et les traversées par leur rang : après `88_vie.py` ou `91_trottoirs.py`, relancer `96_feux.py`, puis l'étape `feux`. Sinon l'application l'écrit dans son journal et roule sans feux.
+- Tables d'instances en simple précision : `en_metres` de `commun.py`, sinon le nord tombe à 50 cm près.
+- Modèles posés par table (`instances_*.bin`) : leur dossier doit être dans `DirectoriesToAlwaysCook` de `DefaultGame.ini`, sinon ils manquent dans le .exe sans aucun message.

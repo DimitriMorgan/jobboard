@@ -76,6 +76,7 @@ private:
 
 	class ATahitiPersonnage* Corps() const;
 	void SuivreTrajet(float Duree);
+	bool Eclairer(float Duree, double* Altitude = nullptr);
 	void Souris(float Duree);
 	void Clavier(float Duree);
 	void Tourner(double Lacet, double Tangage);

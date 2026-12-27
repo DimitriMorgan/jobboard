@@ -23,7 +23,7 @@ from rasterio.warp import Resampling, reproject
 from scipy import ndimage as ndi
 
 from commun import (BATI_COURONNE, BRUT, CARRE, CARRE_X0, CARRE_Y0, COUCHES, COURONNE, COURONNE_LONLAT, CRS_TRAVAIL, HORIZON_NX, HORIZON_NY, HORIZON_X0, HORIZON_Y0,
-                    ORIGINE, PAS_H, PRODUITS, RAPPORTS)
+                    ORIGINE, PAS_H, PRODUITS, RAPPORTS, en_metres)
 from maillage import ecrire_glb, vers_gltf
 
 K = importlib.import_module("42_couronne")
@@ -183,7 +183,12 @@ def lire_arbres():
     o = (P.DONNEES_UE / "instances_arbres.bin").read_bytes()
     n = struct.unpack_from("<I", o, 8)[0]
     m = [(o[12 + 68 * i:76 + 68 * i].rstrip(b"\0").decode(), struct.unpack_from("<f", o, 76 + 68 * i)[0]) for i in range(n)]
-    return m, np.frombuffer(o, P.T_INSTANCE, offset=16 + 68 * n)
+    plus = [("vers_est", "<f4"), ("vers_sud", "<f4")] if o[4] == 2 else []              # 76b_degager.py ajoute l'inclinaison
+    t = np.frombuffer(o, np.dtype(P.T_INSTANCE.descr + plus), offset=16 + 68 * n)
+    r = np.zeros(len(t), P.T_INSTANCE)
+    for c in P.T_INSTANCE.names:
+        r[c] = t[c]
+    return m, r
 
 
 def couvert_selon_verdure():
@@ -235,8 +240,8 @@ def arbres(alt, rng):
     fleuri = np.array(["fleuri" in x["nom"] for x in m])[a["modele"]]
     zp = S.relief()[::4, ::4]
     gy, gx = np.gradient(ndi.gaussian_filter(zp, 2), 2.)
-    ip = np.clip(((CARRE_Y0 + CARRE - (ORIGINE[1] - a["y"] / 100)) / 2).astype(int), 0, len(zp) - 1)
-    jp = np.clip(((a["x"] / 100 + ORIGINE[0] - CARRE_X0) / 2).astype(int), 0, len(zp) - 1)
+    est, nord = en_metres(a).T
+    ip, jp = np.clip(((CARRE_Y0 + CARRE - nord) / 2).astype(int), 0, len(zp) - 1), np.clip(((est - CARRE_X0) / 2).astype(int), 0, len(zp) - 1)
     ap = np.hypot(gx, gy)[ip, jp] >= P.PENTE
     t = np.zeros(len(e), P.T_INSTANCE)
     for s in (False, True):

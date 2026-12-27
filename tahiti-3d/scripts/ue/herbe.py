@@ -81,8 +81,8 @@ def matiere():
              {"Ombre": F1, "Travers": F3, "Lumiere": F3}, nom="Brins")
     for s, p in (("return", MP.MP_BASE_COLOR), ("Ombre", MP.MP_AMBIENT_OCCLUSION), ("Lumiere", MP.MP_EMISSIVE_COLOR), ("Travers", MP.MP_SUBSURFACE_COLOR)):
         sortir(k, s, p)
-    sortir(noeud(m, unreal.MaterialExpressionConstant, -300, 300, r=.68), "", MP.MP_ROUGHNESS)
-    sortir(noeud(m, unreal.MaterialExpressionConstant, -300, 380, r=.25), "", MP.MP_SPECULAR)
+    sortir(noeud(m, unreal.MaterialExpressionConstant, -300, 300, r=.82), "", MP.MP_ROUGHNESS)
+    sortir(noeud(m, unreal.MaterialExpressionConstant, -300, 380, r=.05), "", MP.MP_SPECULAR)          # comme l'herbe du sol (sol.py) : plus, le contre-jour la blanchit
     # Presque la normale du sol. Donnée dans le repère de la scène, Unreal ne la retourne pas pour l'envers d'un brin
     sortir(noeud(m, unreal.MaterialExpressionVertexNormalWS, -300, 500), "", MP.MP_NORMAL)
     for u in (unreal.MaterialUsage.MATUSAGE_NANITE, unreal.MaterialUsage.MATUSAGE_INSTANCED_STATIC_MESHES):

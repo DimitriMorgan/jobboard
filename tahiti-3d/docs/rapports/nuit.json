@@ -1,0 +1,20 @@
+{
+ "lampadaire_double": 96,
+ "poteau_beton": 1396,
+ "lampadaire": 1258,
+ "lanterne_double": 135,
+ "abribus": 17,
+ "consoles_posees": 1396,
+ "hublots_allumes": 2897,
+ "vitrines": 11694,
+ "vitrines_toute_la_nuit": 3382,
+ "vitrines_le_soir": 3968,
+ "enseignes_allumees": 288,
+ "lux_sous_les_lampes_centiles_50_99": [
+  6.5,
+  24.3
+ ],
+ "part_du_sol_au_dessus_de_3_lux": 0.081,
+ "part_au_plafond": 0.0,
+ "lampes": 3116
+}

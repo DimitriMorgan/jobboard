@@ -167,7 +167,7 @@ def main():
             libre = None
             for d in sorted(np.arange(-6, 6.1, .5), key=abs):
                 a = u + d - long / 2
-                if a > .1 and a + long < m["L"] - .1 and all(a > e + .3 or a + long < b - .3 for b, e in pris.get(k, ())):
+                if a > .1 and a + long < m["L"] - .1 and V.sommet(m, a, a + long) > z + haut + .05 and all(a > e + .3 or a + long < b - .3 for b, e in pris.get(k, ())):
                     libre = a
                     break
             if libre is None:

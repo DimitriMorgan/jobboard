@@ -8,6 +8,7 @@ import unreal
 from commun import PRODUITS
 
 from .base import DOSSIER, F1, F3, MP, collection, dire, eal, enregistrer, hlsl, importer, instance, lampes, lire_texture, mel, noeud, poser, refaire_matiere, relier, sortir, terminer, texture
+from . import rue
 from .sol import grains, uv_grain
 
 ETIQUETTE = "Habillage"
@@ -44,7 +45,11 @@ float3 T = Tons[int(Plage.x + floor(Teinte * Plage.y))] * (Famille == 3.0 ? lerp
 float3 C = Sommet * lerp(1.0, T, Teinter) * lerp(0.35, 1.0, Creux);
 // De jour, le verre d'une lanterne éteinte est blanc sale ; sa couleur n'est que celle de sa lumière. Les feux arrière restent rouges.
 C = lerp(C, float3(0.42, 0.41, 0.37), step(0.5, Emission) * step(0.85, Sommet.r) * step(0.45, Sommet.g));
-Lumiere = Sommet * Emission * Nuit + C * Lampes * 0.45;
+Lumiere = C * Lampes * 0.45;
+#if !LUMEN_CARD_CAPTURE                                       // une ampoule éclaire déjà par la carte des lumières : comptée deux fois, elle tachait la rue
+float2 Case = floor(Place.xy / 50.0) * float2(7.0, 13.0);
+Lumiere += Sommet * Emission * Nuit * (Eteint < 0.5 || abs(fmod(Case.x + Case.y, 3.0)) < 0.5 ? 1.0 : 0.0);       // un hublot sur trois, le même que dans 96_nuit.py
+#endif
 return C;
 """
 CARROSSERIE = """
@@ -77,7 +82,11 @@ float Oxyde = saturate((G.b + Zone.b * 0.55 - 1.02) * 14.0) * step(0.75, H.z);  
 float Boue = max(Oxyde, saturate((Bas * Bas * 0.85 + Zone.r * 1.2 + 0.06 + 0.08 * N.z) * Sale * (G.r * 2.6 - 0.35)) * 0.85);
 C = lerp(C, lerp(float3(0.170, 0.138, 0.100), float3(0.130, 0.045, 0.018), Oxyde), Boue) * lerp(0.35, 1.0, Creux);
 Rugueux = lerp(Rugueux, 0.85, Boue);
-Lumiere = Sommet * Emission * Nuit + C * Lampes * 0.45;
+Lumiere = C * Lampes * 0.45;
+#if !LUMEN_CARD_CAPTURE
+// Feux : 0 éteints (garée), 1 allumés, 2 elle freine. Blanc devant, ampoule et fond du boîtier ; rouge derrière ; le reste, orange, ne s'allume pas.
+Lumiere += Sommet * Emission * Nuit * saturate(Feux) * (Sommet.b > 0.1 ? 0.25 + 1.75 * Face * Face : Sommet.g < 0.05 ? (Feux > 1.5 ? 0.40 : 0.10) : 0.0);
+#endif
 return C;
 """
 
@@ -108,6 +117,34 @@ float3 Tissu = frac(Teinte * 13.7) > 0.7 ? float3(0.060, 0.050, 0.038) : float3(
     }
 }
 if (Cloison > 0.5 && D.x < 0.0) { float t = (P.x - Avant + 22.0) * I.x; if (t < T) { T = t; Dehors = 0.0; C = float3(0.030, 0.031, 0.032); } }
+// Quelqu'un au volant des voitures qui roulent, et un passager une fois sur trois : des volumes simples, sans visage
+[branch] if (Conducteur > 0.5)
+{
+    float3 Peau = lerp(float3(0.085, 0.050, 0.032), float3(0.034, 0.019, 0.012), frac(Teinte * 29.1));
+    float3 Habit = 0.015 + 0.11 * frac(Teinte * float3(173.1, 239.7, 311.3)) * frac(Teinte * 57.3);
+    int Corps = frac(Teinte * 41.3) < 0.35 ? 6 : 4;
+    [loop] for (int j = 0; j < Corps; j++)
+    {
+        int k = j % 4;                                                                 // tête, buste, puis les deux bras du conducteur
+        float Place = Demi * (j < 4 ? -0.52 : 0.52);
+        float3 M = float3(Avant + 13.0, Place, Ceinture + 28.0), R = float3(9.5, 7.8, 12.0);
+        if (k == 1) { M = float3(Avant + 13.0, Place, Ceinture - 12.0); R = float3(12.0, 21.0, 30.0); }
+        if (k > 1) { M = float3(Avant + 27.0, Place + (k == 2 ? -19.0 : 19.0), Ceinture + 1.0); R = float3(21.0, 4.8, 5.5); }
+        float3 A = (P - M) / R, B = D / R;
+        float Aa = dot(B, B), Ab = dot(A, B), Delta = Ab * Ab - Aa * (dot(A, A) - 1.0);
+        if (Delta > 0.0)
+        {
+            float t = (-Ab - sqrt(Delta)) / Aa;
+            if (t > 1.0 && t < T)
+            {
+                float3 S = A + B * t, N = normalize(S / R);
+                T = t; Dehors = 0.0;
+                float3 Q = k == 0 ? (S.z > (S.x > 0.15 ? 0.45 : -0.55) ? Habit * 0.10 + 0.006 : Peau) : k == 1 ? (S.z > 0.93 ? Peau : Habit) : (S.x < -0.1 ? Habit : Peau);
+                C = Q * (0.50 + 0.30 * N.z + 0.35 * saturate(N.x) + 0.20 * abs(N.y));
+            }
+        }
+    }
+}
 // Volant
 if (D.x != 0.0) { float t = (Avant + 45.0 - P.x) / D.x; if (t > 1.0 && t < T) { float3 Q = P + D * t; if (abs(length(float2(Q.y + Demi * 0.52, (Q.z - Ceinture + 4.0) * 1.15)) - 17.0) < 1.5) { Dehors = 0.0; C = 0.012; } } }
 // À travers deux vitres teintées : le ciel, ou la rue
@@ -153,8 +190,8 @@ def matiere_vitrage(mpc):
     ciel = noeud(m, unreal.MaterialExpressionSkyLightEnvMapSample, -900, 300)
     relier(hlsl(m, "return -V;", {"V": (noeud(m, unreal.MaterialExpressionCameraVectorWS, -1500, 300), "")}, x=-1200, y=300, nom="Regard"), "", ciel, "Direction")
     relier(noeud(m, unreal.MaterialExpressionConstant, -1200, 420, r=.25), "", ciel, "Roughness")
-    noms = ("Ceinture", "Toit", "Avant", "Pas", "Rangs", "Demi", "Devant", "Derriere", "Cloison")
-    e = {n: (noeud(m, unreal.MaterialExpressionScalarParameter, -1200, 500 + 60 * i, parameter_name=n, default_value=v), "") for i, (n, v) in enumerate(zip(noms, HABITACLES["citadine"]))}
+    noms = ("Ceinture", "Toit", "Avant", "Pas", "Rangs", "Demi", "Devant", "Derriere", "Cloison", "Conducteur")
+    e = {n: (noeud(m, unreal.MaterialExpressionScalarParameter, -1200, 500 + 60 * i, parameter_name=n, default_value=v), "") for i, (n, v) in enumerate(zip(noms, (*HABITACLES["citadine"], 0)))}
     k = hlsl(m, VITRAGE, e | {n: (x, "") for n, x in local.items()} | {"Ciel": (ciel, ""), "Lampes": lampes(m), "Usure": image_vehicule(m, "Salissures", 1250),
              "Distance": (noeud(m, unreal.MaterialExpressionPixelDepth, -1200, 1400), ""),
              "Teinte": (noeud(m, unreal.MaterialExpressionPerInstanceCustomData, -1200, 1100, const_default_value=.05), "")}, {"Lumiere": F3, "Rugueux": F1}, nom="Habitacle")
@@ -165,6 +202,8 @@ def matiere_vitrage(mpc):
     for u in (unreal.MaterialUsage.MATUSAGE_NANITE, unreal.MaterialUsage.MATUSAGE_INSTANCED_STATIC_MESHES):
         mel.set_material_usage(m, u)
     terminer(m)
+    for v, x in HABITACLES.items():                                                    # les mêmes, avec quelqu'un au volant : vie.py les donne aux voitures qui roulent
+        instance(f"Objets/MI_conduite_{v}", m, nombres=dict(zip(noms, map(float, (*x, 1)))))
     return {v: instance(f"Objets/MI_vitre_{v}", m, nombres=dict(zip(noms, map(float, x)))) for v, x in HABITACLES.items()}
 
 
@@ -244,7 +283,80 @@ def matiere_mur(nom, g):
     sortir(k, "Lumiere", MP.MP_EMISSIVE_COLOR)
     sortir(noeud(m, unreal.MaterialExpressionConstant, -300, 300, r=.9), "", MP.MP_ROUGHNESS)
     sortir(noeud(m, unreal.MaterialExpressionConstant, -300, 380, r=.3), "", MP.MP_SPECULAR)
-    mel.set_material_usage(m, unreal.MaterialUsage.MATUSAGE_NANITE)
+    for u in (unreal.MaterialUsage.MATUSAGE_NANITE, unreal.MaterialUsage.MATUSAGE_INSTANCED_STATIC_MESHES):         # répétée : la terre au pied des arbres (76c_pieds.py)
+        mel.set_material_usage(m, u)
+    return terminer(m)
+
+
+BATI = """
+// Seize teintes : linge (0 à 11), plastique vert (12), réserve. L'alpha du sommet dit quelle part de la couleur vient de l'instance.
+const float3 Tons[16] = {float3(1, 1, 1), float3(.92, .86, .72), float3(.42, .60, .82), float3(.10, .16, .34), float3(.55, .05, .04), float3(.90, .62, .10), float3(.10, .34, .16), float3(.86, .40, .48),
+    float3(.08, .42, .46), float3(.88, .34, .08), float3(.36, .36, .38), float3(.05, .05, .055), float3(.05, .22, .12), float3(1, 1, 1), float3(1, 1, 1), float3(1, 1, 1)};
+float3 C = Sommet * lerp(1.0, Tons[int(Teinte * 15.999)], Part);
+// Pluie et poussière : la même image que les murs, projetée de côté
+float4 G = Texture2DSampleLevel(Sale, SaleSampler, float2(P.x + P.y, -P.z) / 230.0, log2(Distance * 0.004 + 1.0));
+C *= 1.0 - 0.30 * smoothstep(0.55, 1.0, G.r) - 0.22 * smoothstep(0.60, 1.0, G.g);
+Lumiere = C * Lampes * 0.45;
+return C;
+"""
+TAG = """
+// r du sommet : 0 tags et affichettes, 1 fresques ; g : usure. La peinture part par plaques.
+float4 T = Sommet.r > 0.5 ? Fresque : Lettres;
+float3 C = T.rgb * lerp(0.92, 0.78, Sommet.g) + 0.035 * Sommet.g;
+Masque = T.a - 0.9 * smoothstep(0.985 - 0.55 * Sommet.g, 1.0, 0.6 * Sale.a + 0.4 * Sale.g);
+Lumiere = C * Lampes * 0.6;
+return C;
+"""
+
+
+def matiere_bati(g):
+    """Linge, plantes, stores, coffrets (93_bati.py) : une seule matière, dans les séries comme dans les tuiles."""
+    m = refaire_matiere("M_Bati_Objet")
+    s = noeud(m, unreal.MaterialExpressionVertexColor, -1200, 0)
+    sale = texture(PRODUITS / "unreal" / "matieres" / "T_Bati_Salete.png", f"{DOSSIER}/Matieres", "detail")
+    k = hlsl(m, BATI, {"Sommet": (s, ""), "Part": (s, "A"), "Teinte": (noeud(m, unreal.MaterialExpressionPerInstanceCustomData, -1200, 150, const_default_value=.01), ""), "Lampes": lampes(m),
+                       "P": (noeud(m, unreal.MaterialExpressionWorldPosition, -1200, 300), ""), "Distance": (noeud(m, unreal.MaterialExpressionPixelDepth, -1200, 450), ""),
+                       "Sale": (noeud(m, unreal.MaterialExpressionTextureObject, -1200, 600, texture=sale, sampler_type=unreal.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR), "")}, {"Lumiere": F3}, nom="Bâti")
+    sortir(k, "return", MP.MP_BASE_COLOR)
+    sortir(k, "Lumiere", MP.MP_EMISSIVE_COLOR)
+    sortir(noeud(m, unreal.MaterialExpressionConstant, -300, 300, r=.72), "", MP.MP_ROUGHNESS)
+    sortir(noeud(m, unreal.MaterialExpressionConstant, -300, 380, r=.35), "", MP.MP_SPECULAR)
+    for u in (unreal.MaterialUsage.MATUSAGE_NANITE, unreal.MaterialUsage.MATUSAGE_INSTANCED_STATIC_MESHES):
+        mel.set_material_usage(m, u)
+    return terminer(m)
+
+
+def matiere_tag():
+    """Tags, fresques et affichettes : une image découpée, plaquée à 8 mm du mur."""
+    m = refaire_matiere("M_Tag")
+    m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_MASKED)
+    d, uv = PRODUITS / "unreal" / "matieres", (noeud(m, unreal.MaterialExpressionTextureCoordinate, -2200, 0), "")
+    lit = lambda nom, genre, q, y: (lire_texture(m, nom, q, texture(d / f"T_Bati_{nom}.png", f"{DOSSIER}/Matieres", genre), genre, y=y, parametre=False), "RGBA")
+    w = hlsl(m, "return float2(P.x + P.y, -P.z) / 310.0;", {"P": (noeud(m, unreal.MaterialExpressionWorldPosition, -2200, 700), "")}, rend=F2, x=-1700, y=700, nom="UV usure")
+    k = hlsl(m, TAG, {"Sommet": (noeud(m, unreal.MaterialExpressionVertexColor, -1200, 1000), ""), "Lampes": lampes(m), "Lettres": lit("Tags", "couleur", uv, 0), "Fresque": lit("Fresques", "couleur", uv, 300),
+                      "Sale": lit("Salete", "detail", (w, ""), 700)}, {"Lumiere": F3, "Masque": F1}, nom="Tag")
+    sortir(k, "return", MP.MP_BASE_COLOR)
+    sortir(k, "Lumiere", MP.MP_EMISSIVE_COLOR)
+    sortir(k, "Masque", MP.MP_OPACITY_MASK)
+    sortir(noeud(m, unreal.MaterialExpressionConstant, -300, 300, r=.7), "", MP.MP_ROUGHNESS)
+    sortir(noeud(m, unreal.MaterialExpressionConstant, -300, 380, r=.3), "", MP.MP_SPECULAR)
+    return terminer(m)
+
+
+def matiere_ombre(mpc):
+    """L'ombre sous une voiture, la nuit : la lumière de la rue vient d'une carte, qui ne sait pas qu'une voiture est là. Un voile noir ; rien de jour."""
+    m = refaire_matiere("M_Ombre")
+    m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
+    m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_TRANSLUCENT)
+    k = hlsl(m, "float2 Q = abs(Uv * 2.0 - 1.0); return 0.80 * saturate(Nuit) * (1.0 - smoothstep(0.62, 1.0, Q.x)) * (1.0 - smoothstep(0.50, 1.0, Q.y));",
+             {"Uv": (noeud(m, unreal.MaterialExpressionTextureCoordinate, -1200, 0), ""), "Nuit": (noeud(m, unreal.MaterialExpressionCollectionParameter, -1200, 150, collection=mpc, parameter_name="Nuit"), "")},
+             rend=F1, nom="Ombre")
+    sortir(k, "", MP.MP_OPACITY)
+    v = hlsl(m, "float3 V = Cam - P; float L = length(V); return V / max(L, 1.0) * min(L * 0.0030, L * 0.5);",
+             {"P": (noeud(m, unreal.MaterialExpressionWorldPosition, -1200, 600, world_position_shader_offset=unreal.WorldPositionIncludedOffsets.WPT_EXCLUDE_ALL_SHADER_OFFSETS), ""),
+              "Cam": (noeud(m, unreal.MaterialExpressionCameraPositionWS, -1200, 700), "")}, y=600, nom="Devant")
+    sortir(v, "", MP.MP_WORLD_POSITION_OFFSET)
+    mel.set_material_usage(m, unreal.MaterialUsage.MATUSAGE_INSTANCED_STATIC_MESHES)
     return terminer(m)
 
 
@@ -258,10 +370,12 @@ def matieres_objets(mpc):
         m = refaire_matiere(matiere)
         s = noeud(m, unreal.MaterialExpressionVertexColor, -1200, 0)
         p = {n: (noeud(m, unreal.MaterialExpressionScalarParameter, -1200, 300 + 100 * i, parameter_name=n, default_value=v), "")
-             for i, (n, v) in enumerate({"Famille": 0., "Teinter": 0., "Emission": 0., "Metal": 0., "Rugosite": .5, "Reflet": .5}.items()) if n != "Famille" or not auto}
+             for i, (n, v) in enumerate({"Famille": 0., "Teinter": 0., "Emission": 0., "Metal": 0., "Rugosite": .5, "Reflet": .5, "Eteint": 0.}.items()) if n not in ("Famille", "Eteint") or not auto}
         e = {"Sommet": (s, ""), "Creux": (s, "A"), "Teinte": (noeud(m, unreal.MaterialExpressionPerInstanceCustomData, -1200, 150, const_default_value=.05), ""),
              "Nuit": (noeud(m, unreal.MaterialExpressionCollectionParameter, -1200, 1000, collection=mpc, parameter_name="Nuit"), ""), "Lampes": lampes(m),
-             **{n: p[n] for n in (("Rugosite",) if auto else ("Famille",)) + ("Teinter", "Emission")}}
+             **{n: p[n] for n in (("Rugosite",) if auto else ("Famille", "Eteint")) + ("Teinter", "Emission")}}
+        e |= {"Feux": (noeud(m, unreal.MaterialExpressionPerInstanceCustomData, -1200, 230, const_default_value=0., data_index=1), "")} if auto else \
+             {"Place": (noeud(m, unreal.MaterialExpressionObjectPositionWS, -1200, 230), "")}
         if auto:
             e |= {"P": repere_vehicule(m, -1200, 1200), "N": (noeud(m, unreal.MaterialExpressionVertexNormalWS, -1200, 1350), ""),
                   "V": (noeud(m, unreal.MaterialExpressionCameraVectorWS, -1200, 1450), ""), "Distance": (noeud(m, unreal.MaterialExpressionPixelDepth, -1200, 1550), ""),
@@ -276,9 +390,11 @@ def matieres_objets(mpc):
         terminer(m)
         for famille in familles:
             for nom, v in {"Peinture": {"Teinter": 1.}, "Verre": {"Rugosite": .06, "Reflet": .6}, "Sombre": {"Rugosite": .8, "Reflet": .3},
-                           "Metal": {"Metal": .75, "Rugosite": .30 if auto else .42}, "Clair": {"Rugosite": .30 if auto else .5}, "Lampe": {"Rugosite": .10 if auto else .2, "Emission": 400.}}.items():
+                           "Metal": {"Metal": .75, "Rugosite": .30 if auto else .42}, "Clair": {"Rugosite": .30 if auto else .5}, "Lampe": {"Rugosite": .10 if auto else .2, "Emission": 90. if auto else 60.}}.items():
                 rang = {} if auto else {"Famille": {"cloture": 0., "autre": 2., "conteneur": 3., "bateau": 4., "engin": 5.}[famille]}
                 r[famille, nom] = instance(f"Objets/MI_{famille}_{nom}", m, nombres=rang | v)
+        if not auto:
+            r["bati", "Lampe"] = instance("Objets/MI_bati_Lampe", m, nombres={"Famille": 2., "Rugosite": .2, "Emission": 14., "Eteint": 1.})
     return r
 
 
@@ -333,9 +449,10 @@ def faire(acteurs, pipe):
     objets, vitrages = matieres_objets(mpc), matiere_vitrage(mpc)
     habits["Vitre"] = objets["autre", "Verre"]
     habits["Sol"] = unreal.load_asset(f"{DOSSIER}/MI_Sol_Pilote")
+    habits |= {"Bati": matiere_bati(g), "Tag": matiere_tag(), "Lampe": objets["bati", "Lampe"]}
     d = f"{DOSSIER}/Habillage"
     faits = []
-    for genre in ("rues", "murs", "monuments", "voisins", "auvents", "volumes", "enseignes", "cables", "toitures", "ponts"):
+    for genre in ("rues", "murs", "monuments", "voisins", "auvents", "volumes", "enseignes", "cables", "toitures", "avaloirs", "ponts", "bati", "tags"):
         for t in json.loads((PRODUITS / "gltf" / f"habillage_{genre}.json").read_text(encoding="utf-8"))["tuiles"]:
             f = PRODUITS / "gltf" / t["fichier"]
             chemin, marque = f"{d}/{f.stem}", f"{f.stat().st_size} {f.stat().st_mtime_ns} v{2 if genre == 'cables' else 1}"
@@ -349,7 +466,7 @@ def faire(acteurs, pipe):
                 if genre == "ponts":                    # on marche dessus
                     s.get_editor_property("body_setup").set_editor_property("collision_trace_flag", unreal.CollisionTraceFlag.CTF_USE_COMPLEX_AS_SIMPLE)
                 # Les traits se décalent vers l'œil, et Nanite réduit de loin un câble à de grandes toiles noires : tous deux restent hors de Nanite
-                nanite(s, .2, genre not in ("rues", "cables"))
+                nanite(s, .2, genre not in ("rues", "cables", "tags"))
                 eal.set_metadata_tag(s, "Source", marque)
                 faits.append(s)
             a = poser(acteurs, s, f.stem, unreal.Vector(*t["position_unreal_cm"]), ETIQUETTE)
@@ -361,10 +478,22 @@ def faire(acteurs, pipe):
             if genre == "rues":
                 c.set_editor_property("cast_shadow", False)
                 c.set_cull_distance(110000)
-            if genre == "cables":
+            if genre in ("cables", "tags"):
                 c.set_cull_distance(80000)
+            if genre == "tags":
+                c.set_editor_property("cast_shadow", False)
     for nom in ("grillage", "barreaux", "tole", "rocher_a", "rocher_b", "rocher_c"):
         s = modele(MODELES / "clotures" / f"{nom}.glb", "clotures", nom, {k: v for (fam, k), v in objets.items() if fam == "cloture"}, pipe)
+        faits += [s] if s else []
+    f = MODELES / "bati" / "bati.json"                       # 93_bati.py
+    for o in json.loads(f.read_text(encoding="utf-8"))["objets"] if f.exists() else []:
+        s = modele(MODELES / "bati" / o["fichier"], "Bati", o["nom"], habits, pipe)
+        faits += [s] if s else []
+    f, ombre = MODELES / "nuit" / "nuit.json", matiere_ombre(mpc)                    # 96_nuit.py
+    for o in json.loads(f.read_text(encoding="utf-8"))["objets"] if f.exists() else []:
+        s = modele(MODELES / "nuit" / o["fichier"], "Nuit", o["nom"], {"Metal": objets["autre", "Metal"], "Lampe": objets["autre", "Lampe"], "Ombre": ombre}, pipe)
+        if s and o["nom"] == "ombre":                        # Nanite ne dessine rien de transparent
+            nanite(s, 1., False)
         faits += [s] if s else []
     f = MODELES / "objets" / "objets.json"
     for o in json.loads(f.read_text(encoding="utf-8"))["objets"] if f.exists() else []:
@@ -372,6 +501,7 @@ def faire(acteurs, pipe):
         vitre = {"Verre": vitrages[o["nom"]]} if o["nom"] in vitrages else {}
         s = modele(MODELES / "objets" / o["fichier"], "Objets", o["nom"], {k: v for (q, k), v in objets.items() if q == fam} | vitre, pipe)
         faits += [s] if s else []
+    faits += rue.modeles(modele, g, pipe)                # petit mobilier des rues : 92_rue.py
     for s in faits:
         enregistrer(s)
     dire(f"habillage : {len(faits)} maillages refaits")

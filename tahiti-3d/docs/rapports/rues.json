@@ -1,26 +1,27 @@
 {
- "passages_pietons": 433,
- "traits_km": 13.9,
- "bordures_km": 127.7,
- "triangles_rues": 681594,
+ "passages_pietons": 427,
+ "traits_km": 14.0,
+ "bordures_km": 127.6,
+ "triangles_rues": 677652,
  "km": {
-  "MUR": 72.9,
-  "CLOTURE": 152.0,
-  "HAIE": 51.0,
-  "MUR_SOUTENEMENT": 36.9
+  "MUR": 71.8,
+  "CLOTURE": 149.8,
+  "HAIE": 50.5,
+  "MUR_SOUTENEMENT": 36.3
  },
  "km_hauteur_laser": {
-  "MUR": 56.5,
-  "CLOTURE": 122.0,
-  "HAIE": 37.7
+  "MUR": 55.6,
+  "CLOTURE": 119.9,
+  "HAIE": 37.5
  },
- "objets": 169132,
- "triangles_murs": 1437353,
+ "objets": 181725,
+ "triangles_murs": 1430369,
  "piscines": 577,
  "pontons": 41,
  "pontons_hauteur_laser": 34,
  "terrains_de_sport": 63,
- "blocs_d_enrochement": 36810,
- "quais_km": 8.6,
- "traits_deduits": 3284
+ "blocs_d_enrochement": 48394,
+ "quais_km": 7.1,
+ "traits_deduits": 2967,
+ "plates_formes": 2
 }

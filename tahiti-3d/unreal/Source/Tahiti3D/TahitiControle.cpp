@@ -4,6 +4,7 @@
 #include "DynamicRHI.h"
 #include "Engine/GameViewportClient.h"
 #include "Engine/World.h"
+#include "EngineUtils.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "HAL/IConsoleManager.h"
 #include "Misc/CommandLine.h"
@@ -11,16 +12,22 @@
 #include "Misc/Parse.h"
 #include "Misc/Paths.h"
 #include "ProfilingDebugging/CsvProfiler.h"
+#include "RenderingThread.h"
 #include "RenderTimer.h"
 #include "Serialization/JsonReader.h"
 #include "Serialization/JsonSerializer.h"
 #include "STahitiInterface.h"
 #include "TahitiCiel.h"
 #include "TahitiControleur.h"
+#include "TahitiHabillage.h"
 #include "TahitiModeJeu.h"
 #include "UnrealClient.h"
 #if WITH_EDITOR
 #include "ShaderCompiler.h"
+#endif
+#if PLATFORM_WINDOWS
+#include "Windows/WindowsHWrapper.h"
+#include <intrin.h>
 #endif
 
 namespace
@@ -42,6 +49,57 @@ namespace
 		}
 		V.Sort();
 		return V[FMath::Clamp(FMath::RoundToInt32(P * (V.Num() - 1)), 0, V.Num() - 1)];
+	}
+
+	/** -Reglages=nom=valeur,nom=valeur : pose les variables console et les relit. Un réglage inconnu ou refusé se voit, au journal comme dans le résultat. */
+	TArray<TSharedPtr<FJsonValue>> Regler()
+	{
+		TArray<TSharedPtr<FJsonValue>> R;
+		FString Liste;
+		FParse::Value(FCommandLine::Get(), TEXT("-Reglages="), Liste, false);		// false : sinon la lecture s'arrête à la première virgule
+		TArray<FString> Reglages;
+		Liste.ParseIntoArray(Reglages, TEXT(","));
+		for (const FString& Reglage : Reglages)
+		{
+			FString Nom, Demande, Lu;
+			if (!Reglage.Split(TEXT("="), &Nom, &Demande))
+			{
+				Nom = Reglage;
+			}
+			bool bAccepte = false;
+			if (IConsoleVariable* V = IConsoleManager::Get().FindConsoleVariable(*Nom))
+			{
+				if (!Demande.IsEmpty() && !V->TestFlags(ECVF_ReadOnly))
+				{
+					V->Set(*Demande, ECVF_SetByConsole);
+				}
+				Lu = V->GetString();
+				bAccepte = !Demande.IsEmpty() && (Lu.Equals(Demande, ESearchCase::IgnoreCase)
+					|| (Lu.IsNumeric() && Demande.IsNumeric() && FMath::IsNearlyEqual(FCString::Atod(*Lu), FCString::Atod(*Demande), 1e-4)));
+			}
+			UE_CLOG(bAccepte, LogTemp, Display, TEXT("Réglage %s = %s"), *Nom, *Lu);
+			UE_CLOG(!bAccepte, LogTemp, Error, TEXT("Réglage refusé : %s, demandé « %s », lu « %s »"), *Nom, *Demande, *Lu);
+			const TSharedRef<FJsonObject> O = MakeShared<FJsonObject>();
+			O->SetStringField(TEXT("nom"), Nom);
+			O->SetStringField(TEXT("demande"), Demande);
+			O->SetStringField(TEXT("lu"), Lu);
+			O->SetBoolField(TEXT("accepte"), bAccepte);
+			R.Add(MakeShared<FJsonValueObject>(O));
+		}
+		return R;
+	}
+
+	/** Note, sur le fil de rendu, le temps de processeur qu'il a pris depuis son départ : attendre, de quelque façon que ce soit, n'en prend pas. */
+	void Relever(ATahitiControle::FHorloge& H)
+	{
+#if PLATFORM_WINDOWS
+		ENQUEUE_RENDER_COMMAND(TahitiHorloge)([&H](FRHICommandListImmediate&)
+		{
+			ULONG64 Fil = 0;
+			QueryThreadCycleTime(GetCurrentThread(), &Fil);
+			H = {double(Fil), double(__rdtsc()), FPlatformTime::Seconds()};		// les deux derniers donnent la durée d'un cycle
+		});
+#endif
 	}
 }
 
@@ -66,14 +124,13 @@ bool ATahitiControle::Lancer(ATahitiControleur* Controleur)
 	A->Sortie = MakeShared<FJsonObject>();
 	if (bImages)
 	{
-		for (const TCHAR* Nom : {TEXT("t.MaxFPS"), TEXT("r.VSync")})
+		// La limite d'images de l'application reste : -Reglages=t.MaxFPS=0 mesure sans elle
+		if (IConsoleVariable* V = IConsoleManager::Get().FindConsoleVariable(TEXT("r.VSync")))
 		{
-			if (IConsoleVariable* V = IConsoleManager::Get().FindConsoleVariable(Nom))
-			{
-				V->Set(0, ECVF_SetByConsole);
-			}
+			V->Set(0, ECVF_SetByConsole);
 		}
 	}
+	A->Sortie->SetArrayField(TEXT("reglages"), Regler());		// après la ligne ci-dessus : -Reglages a le dernier mot
 	return true;
 }
 
@@ -309,10 +366,19 @@ void ATahitiControle::Images(float Duree)
 			FCsvProfiler::Get()->BeginCapture(-1, FString(), Vues[Etape].Nom + TEXT(".csv"));
 		}
 #endif
+		if (Total.IsEmpty())
+		{
+			Relever(HorlogeDebut);
+		}
+		// D'où viennent ces temps (source de l'UE 5.9). rendu_ms (SlateRHIRenderer.cpp) et jeu_ms (UnrealClient.cpp) : durée du fil d'une image à l'autre,
+		// MOINS les attentes qu'il déclare (FEvent : autre fil, carte, présentation). Celles des tâches UE::Tasks (TaskPrivate.cpp) n'en sont pas, ni le
+		// temps où Windows donne le processeur à un autre : les deux restent comptés. rendu_calcul_ms ne compte que ce que le fil a réellement calculé,
+		// en moyenne par image. gpu_ms : durée de travail relevée par la carte.
 		Total.Add(Duree * 1000);
 		GPU.Add(FPlatformTime::ToMilliseconds(RHIGetGPUFrameCycles()));
 		Jeu.Add(FPlatformTime::ToMilliseconds(GGameThreadTime));
 		Rendu.Add(FPlatformTime::ToMilliseconds(GRenderThreadTime));
+		RHI.Add(FPlatformTime::ToMilliseconds(GRHIThreadTime));
 		return;
 	}
 #if CSV_PROFILER
@@ -340,12 +406,19 @@ void ATahitiControle::Images(float Duree)
 	L->SetNumberField(TEXT("gpu_ms"), Centile(GPU, 0.5));
 	L->SetNumberField(TEXT("jeu_ms"), Centile(Jeu, 0.5));
 	L->SetNumberField(TEXT("rendu_ms"), Centile(Rendu, 0.5));
+	FHorloge HorlogeFin;
+	Relever(HorlogeFin);
+	FlushRenderingCommands();		// les deux relevés sont faits
+	const double ParSeconde = (HorlogeFin.Compteur - HorlogeDebut.Compteur) / FMath::Max(HorlogeFin.Secondes - HorlogeDebut.Secondes, 1e-6);
+	L->SetNumberField(TEXT("rendu_calcul_ms"), Total.Num() && ParSeconde > 0 ? 1000 * (HorlogeFin.Fil - HorlogeDebut.Fil) / ParSeconde / Total.Num() : 0);
+	L->SetNumberField(TEXT("rhi_ms"), Centile(RHI, 0.5));
 	Lignes.Add(MakeShared<FJsonValueObject>(L));
 	FScreenshotRequest::RequestScreenshot(Dossier / FString::Printf(TEXT("vue_%d.png"), Etape), false, false);
 	Total.Reset();
 	GPU.Reset();
 	Jeu.Reset();
 	Rendu.Reset();
+	RHI.Reset();
 	++Etape;
 	Temps = -0.5;
 	bPlace = false;
@@ -365,6 +438,12 @@ void ATahitiControle::Ecrans()
 		const IConsoleVariable* Echelle = IConsoleManager::Get().FindConsoleVariable(TEXT("r.ScreenPercentage"));
 		Sortie->SetNumberField(TEXT("pourcentage_interne"), Echelle ? Echelle->GetFloat() : 0);
 		Sortie->SetArrayField(TEXT("vues"), Lignes);
+		const TSharedRef<FJsonObject> H = MakeShared<FJsonObject>();		// tout à zéro avec -SansHabillage
+		const TActorIterator<ATahitiHabillage> Habillage(GetWorld());
+		H->SetNumberField(TEXT("composants"), Habillage ? Habillage->Composants : 0);
+		H->SetNumberField(TEXT("instances"), Habillage ? Habillage->Nombre : 0);
+		H->SetNumberField(TEXT("chargement_s"), Habillage ? Habillage->Chargement : 0);
+		Sortie->SetObjectField(TEXT("habillage"), H);
 		Finir(TEXT("mesure.json"));
 		return;
 	}

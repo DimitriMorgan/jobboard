@@ -4,7 +4,8 @@
   et au relief d'origine (erreur totale, simplification du maillage comprise : 3 cm, voir docs/precision.md).
 - Clic : un rayon au milieu de chaque toit doit retrouver le bon bâtiment.
 - Marche : 40 départs, jusqu'à 12 s de course tout droit ; ni chute sous le terrain, ni arrêt sans obstacle.
-Usage : python scripts/62_controle_unreal.py <Tahiti3D.exe | projet> [--essai | --images | --vues[=nom,nom] | --carres=c_l,c_l] [--profil] [--long]
+Usage : python scripts/62_controle_unreal.py <Tahiti3D.exe | projet> [--essai | --images | --vues[=nom,nom] | --carres=c_l,c_l] [--profil] [--long] [--fenetre]
+       [--reglages=nom=valeur,...] [--sans-habillage] [--sans-vie]
   --essai  : seulement le km² du test de terrain
   --images : mesure les images par seconde et photographie chaque vue, au lieu de contrôler la géométrie
   --vues   : photographie les vues de docs/vues.json (toutes, ou celles nommées), et les réunit dans une planche
@@ -12,6 +13,9 @@ Usage : python scripts/62_controle_unreal.py <Tahiti3D.exe | projet> [--essai | 
              à mi-hauteur, et deux fois au niveau de la rue
   --profil : enregistre en plus, sur le projet, le temps de chaque passe (unreal/Saved/Profiling/CSV) ; les 20 premières images sont faussées
   --long   : mesure la fluidité pendant 8 s par vue au lieu de 2
+  --reglages=… : pose des variables console avant la mesure (t.MaxFPS=0 lève la limite de 90 images par seconde de l'application) ; mesure.json les redit, avec « accepte » à faux si Unreal n'en a pas voulu
+  --sans-habillage, --sans-vie : sans les arbres et le mobilier, sans voitures qui roulent ni passants. Pour mesurer ce qu'ils coûtent
+  --fenetre : montre la fenêtre d'Unreal ; sinon tout se dessine sans fenêtre, pour ne pas gêner le travail en cours
 Sorties : docs/rapports/controle_unreal.json ou images_seconde.json ; images dans data/produits/unreal/
 """
 import json
@@ -36,10 +40,12 @@ PROJET = PROJET_UE / "Tahiti3D.uproject"
 
 
 def lancer(cible, option, delai, *plus, dossier=SORTIE):
-    """L'application écrit son résultat puis se ferme seule."""
+    """L'application écrit son résultat puis se ferme seule. Elle dessine sans ouvrir de fenêtre : on peut travailler pendant ce temps. `--fenetre` la montre."""
     from importlib import import_module
     base = [str(import_module("63_construire").moteur() / "Binaries" / "Win64" / "UnrealEditor.exe"), str(PROJET), "-game"] if cible == "projet" else [cible]
-    subprocess.run([*base, f"-{option}={dossier.as_posix()}", *plus, "-windowed", "-ResX=2560", "-ResY=1440", "-ForceRes", "-nosplash", "-unattended"],
+    plus = [*plus, *(p for o, p in (("--sans-habillage", "-SansHabillage"), ("--sans-vie", "-SansVie")) if o in sys.argv),
+            *("-Reglages=" + x.partition("=")[2] for x in sys.argv if x.startswith("--reglages="))]
+    subprocess.run([*base, f"-{option}={dossier.as_posix()}", *plus, "-windowed", "-ResX=2560", "-ResY=1440", "-ForceRes", "-nosplash", "-unattended", *([] if "--fenetre" in sys.argv else ["-RenderOffscreen"])],
                    timeout=3600 if cible == "projet" else delai, check=False)      # la première fois, l'éditeur compile tous ses shaders
 
 
@@ -157,6 +163,10 @@ def carres(noms):
 
 def dire_vues(r):
     print(f"{r['largeur']} x {r['hauteur']}, {r['carte']}")
+    for g in r.get("reglages", []):
+        print(f"réglage {g['nom']} = {g['lu']}" if g["accepte"] else f"RÉGLAGE REFUSÉ : {g['nom']}, demandé « {g['demande']} », lu « {g['lu']} »")
+    if h := r.get("habillage"):
+        print(f"habillage : {h['composants']} composants, {h['instances']} instances, chargé en {h['chargement_s']:.1f} s")
     for v in r["vues"]:
         print(f"{v['vue']:26} {v['ips_moyen']:6.1f} ips  99 % sous {v['ms_p99']:5.1f} ms  carte graphique {v['gpu_ms']:5.1f} ms{a_coups(v)}")
 

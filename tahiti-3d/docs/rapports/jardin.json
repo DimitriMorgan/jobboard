@@ -1,0 +1,546 @@
+{
+ "bateaux_gardes": [
+  {
+   "est": 3375.6,
+   "nord": 3574.6,
+   "longueur_m": 5.5,
+   "largeur_m": 1.7,
+   "haut_max_m": 0.9,
+   "haut_median_m": 0.6,
+   "modele": "barque",
+   "echelle": 1.07
+  },
+  {
+   "est": 2917.9,
+   "nord": 3539.2,
+   "longueur_m": 17.2,
+   "largeur_m": 8.0,
+   "haut_max_m": 9.1,
+   "haut_median_m": 2.2,
+   "modele": "yacht",
+   "echelle": 0.91
+  },
+  {
+   "est": 2904.3,
+   "nord": 3525.0,
+   "longueur_m": 5.4,
+   "largeur_m": 1.7,
+   "haut_max_m": 1.5,
+   "haut_median_m": 1.3,
+   "modele": "barque",
+   "echelle": 1.13
+  },
+  {
+   "est": 2490.3,
+   "nord": 3291.3,
+   "longueur_m": 9.4,
+   "largeur_m": 4.8,
+   "haut_max_m": 4.0,
+   "haut_median_m": 1.0,
+   "modele": "vedette",
+   "echelle": 1.06
+  },
+  {
+   "est": 2477.4,
+   "nord": 3261.4,
+   "longueur_m": 7.8,
+   "largeur_m": 2.8,
+   "haut_max_m": 1.4,
+   "haut_median_m": 1.2,
+   "modele": "poti_marara",
+   "echelle": 1.11
+  },
+  {
+   "est": 2455.2,
+   "nord": 3222.8,
+   "longueur_m": 4.5,
+   "largeur_m": 1.5,
+   "haut_max_m": 0.8,
+   "haut_median_m": 0.1,
+   "modele": "barque",
+   "echelle": 1.0
+  },
+  {
+   "est": 1772.7,
+   "nord": 3177.0,
+   "longueur_m": 8.7,
+   "largeur_m": 2.7,
+   "haut_max_m": 2.7,
+   "haut_median_m": 0.9,
+   "modele": "vedette",
+   "echelle": 1.04
+  },
+  {
+   "est": 1208.8,
+   "nord": 3171.5,
+   "longueur_m": 5.8,
+   "largeur_m": 1.6,
+   "haut_max_m": 2.5,
+   "haut_median_m": 2.2,
+   "modele": "barque",
+   "echelle": 1.22
+  },
+  {
+   "est": 1578.1,
+   "nord": 3035.8,
+   "longueur_m": 5.7,
+   "largeur_m": 1.4,
+   "haut_max_m": 2.4,
+   "haut_median_m": 1.0,
+   "modele": "poti_marara",
+   "echelle": 0.87
+  },
+  {
+   "est": 520.5,
+   "nord": 2752.5,
+   "longueur_m": 4.0,
+   "largeur_m": 1.9,
+   "haut_max_m": 1.6,
+   "haut_median_m": 0.8,
+   "modele": "barque",
+   "echelle": 0.87
+  },
+  {
+   "est": 869.6,
+   "nord": 2641.2,
+   "longueur_m": 7.0,
+   "largeur_m": 1.6,
+   "haut_max_m": 1.9,
+   "haut_median_m": 1.2,
+   "modele": "poti_marara",
+   "echelle": 1.02
+  },
+  {
+   "est": 1536.4,
+   "nord": 2593.0,
+   "longueur_m": 14.1,
+   "largeur_m": 2.7,
+   "haut_max_m": 6.6,
+   "haut_median_m": 0.7,
+   "modele": "chaland",
+   "echelle": 0.87
+  },
+  {
+   "est": 1508.6,
+   "nord": 2569.6,
+   "longueur_m": 4.3,
+   "largeur_m": 1.9,
+   "haut_max_m": 1.8,
+   "haut_median_m": 1.7,
+   "modele": "barque",
+   "echelle": 0.95
+  },
+  {
+   "est": 1637.7,
+   "nord": 2479.0,
+   "longueur_m": 7.3,
+   "largeur_m": 1.4,
+   "haut_max_m": 1.5,
+   "haut_median_m": 0.9,
+   "modele": "poti_marara",
+   "echelle": 1.04
+  },
+  {
+   "est": 1538.4,
+   "nord": 1801.3,
+   "longueur_m": 6.1,
+   "largeur_m": 1.9,
+   "haut_max_m": 4.3,
+   "haut_median_m": 0.6,
+   "modele": "barque",
+   "echelle": 1.24
+  },
+  {
+   "est": 1550.3,
+   "nord": 1797.5,
+   "longueur_m": 5.6,
+   "largeur_m": 1.7,
+   "haut_max_m": 0.8,
+   "haut_median_m": 0.6,
+   "modele": "barque",
+   "echelle": 1.04
+  },
+  {
+   "est": 622.3,
+   "nord": 1428.8,
+   "longueur_m": 9.8,
+   "largeur_m": 3.0,
+   "haut_max_m": 3.1,
+   "haut_median_m": 2.3,
+   "modele": "vedette",
+   "echelle": 1.17
+  }
+ ],
+ "bateaux_ecartes": [
+  {
+   "est": 1804.2,
+   "nord": 3685.3,
+   "longueur_m": 12.7,
+   "largeur_m": 4.4,
+   "haut_max_m": 7.3,
+   "haut_median_m": 5.2,
+   "cause": "feuillage qui continue à terre"
+  },
+  {
+   "est": 2931.4,
+   "nord": 3553.5,
+   "longueur_m": 8.3,
+   "largeur_m": 2.7,
+   "haut_max_m": 6.1,
+   "haut_median_m": 3.1,
+   "cause": "feuillage qui continue à terre"
+  },
+  {
+   "est": 1539.3,
+   "nord": 3521.0,
+   "longueur_m": 11.5,
+   "largeur_m": 4.4,
+   "haut_max_m": 4.2,
+   "haut_median_m": 2.9,
+   "cause": "feuillage qui continue à terre"
+  },
+  {
+   "est": 1486.6,
+   "nord": 3469.7,
+   "longueur_m": 10.2,
+   "largeur_m": 4.2,
+   "haut_max_m": 6.3,
+   "haut_median_m": 5.0,
+   "cause": "feuillage qui continue à terre"
+  },
+  {
+   "est": 1473.1,
+   "nord": 3459.2,
+   "longueur_m": 13.4,
+   "largeur_m": 3.5,
+   "haut_max_m": 7.5,
+   "haut_median_m": 4.3,
+   "cause": "feuillage qui continue à terre"
+  },
+  {
+   "est": 1447.5,
+   "nord": 3437.5,
+   "longueur_m": 7.3,
+   "largeur_m": 2.6,
+   "haut_max_m": 4.8,
+   "haut_median_m": 3.7,
+   "cause": "feuillage qui continue à terre"
+  },
+  {
+   "est": 1348.7,
+   "nord": 3357.3,
+   "longueur_m": 21.0,
+   "largeur_m": 6.4,
+   "haut_max_m": 7.0,
+   "haut_median_m": 4.1,
+   "cause": "feuillage qui continue à terre"
+  },
+  {
+   "est": 1825.3,
+   "nord": 3355.6,
+   "longueur_m": 21.3,
+   "largeur_m": 4.0,
+   "haut_max_m": 10.2,
+   "haut_median_m": 2.2,
+   "cause": "ponton de la BD carto"
+  },
+  {
+   "est": 2494.9,
+   "nord": 3332.1,
+   "longueur_m": 5.1,
+   "largeur_m": 1.4,
+   "haut_max_m": 5.2,
+   "haut_median_m": 4.1,
+   "cause": "feuillage qui continue à terre"
+  },
+  {
+   "est": 1984.8,
+   "nord": 3241.2,
+   "longueur_m": 7.6,
+   "largeur_m": 2.6,
+   "haut_max_m": 6.1,
+   "haut_median_m": 4.4,
+   "cause": "feuillage qui continue à terre"
+  },
+  {
+   "est": 2462.2,
+   "nord": 3225.2,
+   "longueur_m": 6.2,
+   "largeur_m": 2.6,
+   "haut_max_m": 4.8,
+   "haut_median_m": 3.3,
+   "cause": "feuillage qui continue à terre"
+  },
+  {
+   "est": 1124.2,
+   "nord": 3088.4,
+   "longueur_m": 7.9,
+   "largeur_m": 2.5,
+   "haut_max_m": 5.6,
+   "haut_median_m": 3.1,
+   "cause": "feuillage qui continue à terre"
+  },
+  {
+   "est": 1160.0,
+   "nord": 2998.2,
+   "longueur_m": 10.5,
+   "largeur_m": 4.0,
+   "haut_max_m": 5.4,
+   "haut_median_m": 4.0,
+   "cause": "feuillage qui continue à terre"
+  },
+  {
+   "est": 1345.5,
+   "nord": 2987.8,
+   "longueur_m": 34.8,
+   "largeur_m": 6.9,
+   "haut_max_m": 3.1,
+   "haut_median_m": 1.2,
+   "cause": "ponton de la BD carto"
+  },
+  {
+   "est": 1051.4,
+   "nord": 2989.2,
+   "longueur_m": 14.0,
+   "largeur_m": 3.3,
+   "haut_max_m": 3.1,
+   "haut_median_m": 2.6,
+   "cause": "passerelle haute, attachée au quai"
+  },
+  {
+   "est": 1353.4,
+   "nord": 2667.2,
+   "longueur_m": 6.0,
+   "largeur_m": 1.8,
+   "haut_max_m": 4.5,
+   "haut_median_m": 2.6,
+   "cause": "feuillage qui continue à terre"
+  },
+  {
+   "est": 1595.8,
+   "nord": 2574.6,
+   "longueur_m": 16.8,
+   "largeur_m": 8.1,
+   "haut_max_m": 4.4,
+   "haut_median_m": 1.0,
+   "cause": "ponton de la BD carto"
+  }
+ ],
+ "catways_mesures": 34,
+ "ponton_en_arc_m2": 565,
+ "planches": 33681,
+ "poteaux_du_garde_corps": 66,
+ "equipements_de_ponton": 1043,
+ "bateaux_de_la_marina_option": 57,
+ "amarres": 115,
+ "massifs": 81,
+ "massifs_par_lieu": {
+  "marina": 4,
+  "park": 0,
+  "Tahua To'atā": 9,
+  "pedestrian": 4,
+  "Parc public de la digue": 0,
+  "Parc Communauté Chinoise du Temple": 2,
+  "Parc Aorai Tini Hau": 10,
+  "Jardin municipal de Pirae": 12,
+  "Domaine de l'Évêché": 8,
+  "Place Notre-Dame": 2,
+  "Place Vai'ete": 4,
+  "Parc Bougainville": 2,
+  "Esplanade Jacques Chirac": 2,
+  "Les Jardins de Pā'ōfa'i": 22
+ },
+ "source_des_lieux": "© contributeurs OpenStreetMap, ODbL",
+ "pierres_de_bordure": 3199,
+ "plantes_des_massifs": 958,
+ "portes_et_vitrines": 39738,
+ "objets_de_cour_devant_une_porte": 0,
+ "maisons": 4293,
+ "maisons_sans_cour_libre": 19,
+ "cours": {
+  "etendoir": 981,
+  "table_jardin": 673,
+  "parpaings": 152,
+  "reservoir_eau": 170,
+  "jouets": 304,
+  "brouette": 295,
+  "barbecue": 367,
+  "pots": 1072,
+  "auti": 4637,
+  "croton": 3894,
+  "tiare": 3391,
+  "bougainvillier": 1049,
+  "haie_rouge": 2154
+ },
+ "objets_otes_contre_un_mur": 2,
+ "objets_otes_sur_la_chaussee": 5,
+ "triangles_des_tuiles": {
+  "ponton": 3332,
+  "sol": 217322,
+  "osm": 273408,
+  "fil": 22928
+ },
+ "objets": {
+  "jardin": {
+   "barque": 8,
+   "yacht": 1,
+   "vedette": 3,
+   "poti_marara": 4,
+   "chaland": 1,
+   "bitte": 287,
+   "defense_pneu": 745,
+   "echelle_quai": 108,
+   "bouee_couronne": 62,
+   "bitte_marina": 11,
+   "casiers": 8,
+   "taquet_amarre": 679,
+   "borne_ponton": 305,
+   "croton": 4973,
+   "tiare": 4512,
+   "bougainvillier": 1053,
+   "auti": 5694,
+   "banc_pierre": 14,
+   "jeux_enfants": 1,
+   "table_jardin": 673,
+   "haie_rouge": 2154,
+   "pots": 1072,
+   "etendoir": 981,
+   "jouets": 304,
+   "barbecue": 367,
+   "brouette": 295,
+   "reservoir_eau": 170,
+   "parpaings": 152
+  },
+  "jardin_marina": {
+   "voilier": 21,
+   "yacht": 5,
+   "catamaran": 6,
+   "vedette": 11,
+   "voilier_croisiere": 14
+  },
+  "jardin_osm": {
+   "haie_rouge": 68,
+   "tiare": 297,
+   "auti": 170,
+   "croton": 345,
+   "bougainvillier": 31,
+   "poubelle": 22,
+   "jeux_enfants": 1,
+   "vaa": 4
+  }
+ },
+ "controle": {
+  "bateaux": {
+   "objets": 17,
+   "mur_le_plus_proche_m": 6.86,
+   "centres_dans_un_batiment": 0,
+   "centres_sur_la_chaussee": 0,
+   "ligne_de_marche_la_plus_proche_m": 18.96
+  },
+  "cours": {
+   "objets": 19137,
+   "mur_le_plus_proche_m": 0.13,
+   "centres_dans_un_batiment": 0,
+   "centres_sur_la_chaussee": 0,
+   "ligne_de_marche_la_plus_proche_m": 0.79,
+   "pied_moins_sol_cm": [
+    -23.6,
+    -3.0,
+    -3.0,
+    -0.3,
+    3.7
+   ]
+  },
+  "marina_option": {
+   "objets": 57,
+   "mur_le_plus_proche_m": 27.75,
+   "centres_dans_un_batiment": 0,
+   "centres_sur_la_chaussee": 0,
+   "ligne_de_marche_la_plus_proche_m": 20.13
+  },
+  "massifs": {
+   "objets": 958,
+   "mur_le_plus_proche_m": 1.35,
+   "centres_dans_un_batiment": 0,
+   "centres_sur_la_chaussee": 0,
+   "ligne_de_marche_la_plus_proche_m": 1.73,
+   "pied_moins_sol_cm": [
+    3.0,
+    3.0,
+    3.0,
+    3.0,
+    3.0
+   ]
+  },
+  "parcs": {
+   "objets": 20,
+   "mur_le_plus_proche_m": 4.16,
+   "centres_dans_un_batiment": 0,
+   "centres_sur_la_chaussee": 0,
+   "ligne_de_marche_la_plus_proche_m": 2.14,
+   "pied_moins_sol_cm": [
+    -2.2,
+    -1.4,
+    -1.0,
+    0.0,
+    0.0
+   ]
+  },
+  "parcs_osm": {
+   "objets": 22,
+   "mur_le_plus_proche_m": 0.32,
+   "centres_dans_un_batiment": 0,
+   "centres_sur_la_chaussee": 0,
+   "ligne_de_marche_la_plus_proche_m": 1.15,
+   "pied_moins_sol_cm": [
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0
+   ]
+  },
+  "plantes_en_pot": {
+   "objets": 3216,
+   "mur_le_plus_proche_m": 0.26,
+   "centres_dans_un_batiment": 0,
+   "centres_sur_la_chaussee": 0,
+   "ligne_de_marche_la_plus_proche_m": 1.26,
+   "pied_moins_sol_cm": [
+    17.3,
+    19.9,
+    21.5,
+    30.1,
+    32.3
+   ]
+  },
+  "pontons": {
+   "objets": 1043,
+   "mur_le_plus_proche_m": 0.75,
+   "centres_dans_un_batiment": 0,
+   "centres_sur_la_chaussee": 0,
+   "ligne_de_marche_la_plus_proche_m": 5.63,
+   "pied_moins_sol_cm": [
+    -39.4,
+    -2.6,
+    -2.6,
+    2.4,
+    2.6
+   ]
+  },
+  "quais": {
+   "objets": 1162,
+   "mur_le_plus_proche_m": 1.27,
+   "centres_dans_un_batiment": 0,
+   "centres_sur_la_chaussee": 0,
+   "ligne_de_marche_la_plus_proche_m": 3.49,
+   "pied_moins_sol_cm": [
+    -5.1,
+    -2.0,
+    -0.6,
+    -0.0,
+    0.0
+   ]
+  }
+ }
+}

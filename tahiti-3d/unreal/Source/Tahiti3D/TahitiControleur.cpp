@@ -4,6 +4,7 @@
 #include "Engine/StaticMeshActor.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
+#include "GameFramework/GameUserSettings.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Kismet/KismetMaterialLibrary.h"
 #include "Materials/MaterialParameterCollection.h"
@@ -47,9 +48,21 @@ ATahitiPersonnage* ATahitiControleur::Corps() const
 	return GetPawn<ATahitiPersonnage>();
 }
 
+/** Sans limite, la carte graphique se sature et des images calent jusqu'à 155 ms dans les vues lointaines ; à 90 par seconde, aucune.
+    Unreal remet t.MaxFPS à la valeur des réglages personnels à chaque lancement : c'est donc là qu'elle se pose. Une limite déjà choisie reste. */
+static void LimiterLesImages()
+{
+	if (UGameUserSettings* Choix = GEngine->GetGameUserSettings(); Choix && Choix->GetFrameRateLimit() <= 0)
+	{
+		Choix->SetFrameRateLimit(90);
+		GEngine->SetMaxFPS(90);
+	}
+}
+
 void ATahitiControleur::BeginPlay()
 {
 	Super::BeginPlay();
+	LimiterLesImages();
 	FInputModeGameAndUI Mode;
 	Mode.SetHideCursorDuringCapture(false);
 	Mode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
@@ -81,6 +94,7 @@ void ATahitiControleur::PlayerTick(float Duree)
 	if (Trajet)
 	{
 		SuivreTrajet(Duree);
+		Eclairer(Duree);
 		return;
 	}
 	Souris(Duree);
@@ -92,13 +106,9 @@ void ATahitiControleur::PlayerTick(float Duree)
 
 	double Altitude;
 	const FVector Oeil = C->Oeil();
-	if (!Sol(Oeil, Altitude))
+	if (!Eclairer(Duree, &Altitude))
 	{
 		return;
-	}
-	if (ATahitiCiel* Astres = Ciel())
-	{
-		Astres->Elever((Oeil.Z - Altitude) / 100);
 	}
 	if (!bMarche && Oeil.Z < Altitude + GardeAuSol)
 	{
@@ -110,6 +120,27 @@ void ATahitiControleur::PlayerTick(float Duree)
 		C->GetCharacterMovement()->StopMovementImmediately();
 		C->PlacerOeil(FVector(Oeil.X, Oeil.Y, Altitude + ATahitiPersonnage::Yeux + 5));
 	}
+}
+
+/** Exposition et couleur suivent l'œil, y compris pendant un trajet : sinon l'image saute à l'arrivée. */
+bool ATahitiControleur::Eclairer(float Duree, double* Altitude)
+{
+	double Terre;
+	const FVector Oeil = Corps()->Oeil();
+	if (!Sol(Oeil, Terre))
+	{
+		return false;
+	}
+	if (ATahitiCiel* Astres = Ciel())
+	{
+		Astres->Elever((Oeil.Z - Terre) / 100, Duree);
+		Astres->Regarder(Oeil, GetControlRotation(), Duree);
+	}
+	if (Altitude)
+	{
+		*Altitude = Terre;
+	}
+	return true;
 }
 
 // ---------- Traces

@@ -22,7 +22,7 @@ from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import connected_components
 from scipy.spatial import cKDTree
 
-from commun import CARRE, CARRE_X0, CARRE_Y0, COUCHES, CRS_TRAVAIL, ORIGINE, PRODUITS, PROJET_UE, RAPPORTS
+from commun import CARRE, CARRE_X0, CARRE_Y0, COUCHES, CRS_TRAVAIL, ORIGINE, PRODUITS, PROJET_UE, RAPPORTS, en_metres
 from maillage import Sol, _altitudes_rangees, _ranger, ecrire_glb, lire_glb
 
 S = importlib.import_module("36_sol")
@@ -34,11 +34,14 @@ VITESSE = {"RESIDENTIEL": 30, "TERTIAIRE": 38, "SECONDAIRE": 45, "PRIMAIRE": 50,
 AU_DELA = 700.                  # m hors du carré : les voitures y sortent de la vue
 VOIE = 3.0                      # m : largeur au moins d'une voie, quand il y en a plusieurs par sens
 ETROITE = 5.0                   # m : en dessous, deux voitures ne se croisent pas
-GABARIT = 2.3                   # m entre les axes de deux trajectoires : plus près, une seule voiture à la fois
+GABARIT = 2.0                   # m entre les axes de deux trajectoires : plus près, une seule voiture à la fois
+LARGEUR_DEUX = 2.5              # m entre deux voies qui se longent : en dessous, elles s'écartent si la chaussée le permet
+TRAVERS = 3.0                   # m : même chose quand elles se croisent, car une voiture qui tourne dépasse de sa trajectoire par les coins
 LATERAL = 2.0                   # m/s² : accélération admise dans un virage
 FREINE = 1.6                    # m/s²
 PAS_VOIE, PAS_VIRAGE = 2., 1.   # m entre deux points écrits
 PASSAGE = 1.1                   # m : une voiture relevée à moins de cette distance d'une trajectoire gêne celles qui roulent
+IMPASSE = 8.                     # m : une impasse plus courte ferme, le camion (7,5 m) n'y tient pas
 
 
 def cumul(p):
@@ -243,11 +246,12 @@ def rayon(q, sur=2.5):
 
 
 def rentrer(milieu, ecart):
-    """Rapproche une voie du milieu de la rue là où elle serrerait le bord de la chaussée à moins de 70 cm."""
+    """Rapproche une voie du milieu de la rue là où elle serrerait le bord de la chaussée à moins de 1,05 m, une demi-voiture ; à moins de 70 cm si la rue est trop étroite."""
     n = a_gauche(tangentes(milieu))
     part = np.zeros(len(milieu))
-    for f in (0., .3, .5, .65, .8, .9, 1.):
-        part = np.where(dans_la_chaussee(milieu + n * (f * ecart)[:, None], -.7), f, part)
+    for jeu in (-.7, -1.05):
+        for f in (0., .3, .5, .65, .8, .9, 1.):
+            part = np.where(dans_la_chaussee(milieu + n * (f * ecart)[:, None], jeu), max(f, .01), part)
     if part.min() == 1 or part.max() == 0:
         return ecart
     return ecart * ndi.gaussian_filter1d(ndi.minimum_filter1d(np.where(part == 0, 1, part), 9, mode="nearest"), 5, mode="nearest")
@@ -295,6 +299,47 @@ def dessiner_voies(aretes):
         x["lignes"] = [x["milieu"] + a_gauche(tangentes(x["milieu"])) * rentrer(x["milieu"], v[2])[:, None] for v in voies]
         x["demi"] = float(max(np.abs(np.median(v[2])) for v in voies) + 1.)
         x["long"] = cumul(x["milieu"])[-1]
+
+
+def ecarter(aretes):
+    """Deux rues à sens unique se rejoignent souvent en un point dans la BD carto (entrée et sortie d'un rond-point) : leurs voies s'y frôlent. Chacune se pousse de son côté, sans quitter la chaussée."""
+    rang = [(k, i) for k, x in enumerate(aretes) if not x["etroite"] and x["lieu"] != "TUNNEL" for i in range(len(x["voies"]))]
+    avant = [aretes[k]["lignes"][i] for k, i in rang]
+    qui = np.repeat(np.arange(len(rang)), [len(l) for l in avant])
+    p0 = np.concatenate(avant)
+    t = np.concatenate([tangentes(l) * aretes[k]["voies"][i][0] for (k, i), l in zip(rang, avant)])
+    n, z = a_gauche(t), np.concatenate([np.interp(np.linspace(0, 1, len(l)), np.linspace(0, 1, len(aretes[k]["haut"])), aretes[k]["haut"]) for (k, i), l in zip(rang, avant)])
+    decale = np.zeros(len(p0))
+    for _ in range(12):
+        p = p0 + n * decale[:, None]
+        a, b = cKDTree(p).query_pairs(LARGEUR_DEUX, output_type="ndarray").T
+        a, b = np.r_[a, b], np.r_[b, a]
+        d = p[b] - p[a]
+        cote, contre = (d * n[a]).sum(1), (t[a] * t[b]).sum(1)
+        garde = (qui[a] != qui[b]) & (np.abs(contre) > .93) & (np.abs((d * t[a]).sum(1)) < .4) & (np.abs(z[a] - z[b]) < 2) & ((contre > 0) | (cote > -.3))        # à contresens, l'autre passe à gauche
+        a, cote, contre = a[garde], cote[garde], contre[garde]
+        pousse = np.zeros(len(p))
+        np.maximum.at(pousse, a[cote >= 0], (LARGEUR_DEUX - cote)[cote >= 0] / 2)
+        moins = np.zeros(len(p))
+        np.maximum.at(moins, a[cote < 0], (LARGEUR_DEUX + cote)[cote < 0] / 2)
+        if max(pousse.max(), moins.max()) < .05:
+            break
+        decale += (moins - pousse) * .5
+        for u, v in zip(*(np.r_[0, np.nonzero(np.diff(qui))[0] + 1, len(qui)][k:k - 1 or None] for k in (0, 1))):
+            if decale[u:v].any():
+                decale[u:v] = ndi.gaussian_filter1d(decale[u:v], 3, mode="nearest")
+        decale = decale.clip(-1.3, 1.3)
+    bouge = 0
+    for r, (k, i) in enumerate(rang):
+        w = qui == r
+        if np.abs(decale[w]).max() < .05:
+            continue
+        q = p0[w] + n[w] * decale[w][:, None]
+        tenu = dans_la_chaussee(q, .3) | ~dans_la_chaussee(p0[w], .3)                 # là où elle sortirait de la chaussée, la voie reste où elle était
+        part = ndi.gaussian_filter1d(ndi.minimum_filter1d(tenu.astype("f8"), 9, mode="nearest"), 4, mode="nearest")
+        aretes[k]["lignes"][i] = p0[w] + n[w] * (decale[w] * part)[:, None]
+        bouge += 1
+    return bouge
 
 
 def reculs(aretes, noeuds):
@@ -513,17 +558,19 @@ def elements(aretes, raccords):
     return r
 
 
-def conflits(el, z=None, gabarit=GABARIT):
-    """Couples de trajectoires qui passent à moins de `gabarit` l'une de l'autre sans se suivre : (a, b, de sa à sb sur a, de ta à tb sur b, soeurs)."""
-    p, qui, ou = [], [], []
+def conflits(el, z=None, droit=GABARIT, travers=TRAVERS):
+    """Couples de trajectoires qui passent à moins de `droit` (côte à côte) ou de `travers` (en se croisant) l'une de l'autre sans se suivre : (a, b, de sa à sb sur a, de ta à tb sur b, soeurs)."""
+    p, qui, ou, sens = [], [], [], []
     for i, x in enumerate(el):
         q, s = reechantillonner(x["p"], .7, cumul(x["p"]))
         p.append(q)
         qui.append(np.full(len(q), i))
         ou.append(s)
-    p, qui, ou = np.concatenate(p), np.concatenate(qui), np.concatenate(ou)
-    a, b = cKDTree(p).query_pairs(gabarit, output_type="ndarray").T
-    garde = qui[a] != qui[b]
+        sens.append(tangentes(q))
+    p, qui, ou, sens = np.concatenate(p), np.concatenate(qui), np.concatenate(ou), np.concatenate(sens)
+    a, b = cKDTree(p).query_pairs(max(droit, travers), output_type="ndarray").T
+    angle = np.abs(sens[a, 0] * sens[b, 1] - sens[a, 1] * sens[b, 0])                              # sinus
+    garde = (qui[a] != qui[b]) & (np.hypot(*(p[a] - p[b]).T) < droit + (travers - droit) * np.minimum(angle / .35, 1))
     a, b = a[garde], b[garde]
     cle = np.minimum(qui[a], qui[b]).astype("i8") * len(el) + np.maximum(qui[a], qui[b])
     a, b = np.where(qui[a] < qui[b], a, b), np.where(qui[a] < qui[b], b, a)
@@ -558,11 +605,12 @@ def reseau():
     aretes, noeuds = troncons_noues(dans_la_boite(axes()))
     bilan = orienter(aretes)
     dessiner_voies(aretes)
+    bilan["voies_ecartees"] = ecarter(aretes)
     au_noeud = reculs(aretes, noeuds)
     for tour in range(5):
         el = elements(aretes, tourner(aretes, au_noeud))
         bouge = 0
-        for i, j, s0, s1, t0, t1, soeurs in conflits(el, gabarit=GABARIT + .7):           # une voiture arrêtée à l'équerre dépasse de tous ses coins
+        for i, j, s0, s1, t0, t1, soeurs in conflits(el, None, 3., 3.):           # une voiture arrêtée à l'équerre dépasse de tous ses coins
             for a, b, u0, u1 in ((el[i], el[j], s0, s1), (el[j], el[i], t0, t1)):              # a : une voie, b : un raccord qui la frôle
                 if a["genre"] != VOIE_ or tour == 4:
                     continue
@@ -656,6 +704,20 @@ def fermer(el, aretes, alt):
     return {"voies_fermees": sum(bool(x["ferme"]) for x in el if x["genre"] == VOIE_), "raccords_fermes": sum(bool(x["ferme"]) for x in el if x["genre"] == RACCORD_)}
 
 
+def raccourcir(el):
+    """Une impasse plus courte qu'une voiture ferme, sinon qui s'y gare garde l'arrière dans le carrefour : la voie qui y menait devient le bout de la rue. Rend le nombre d'impasses fermées."""
+    n, change = 0, True
+    while change:
+        change = False
+        for x in el:
+            if x["genre"] == VOIE_ and not x["ferme"]:
+                x["suite"] = [k for k in x["suite"] if not el[el[k]["suite"][0]]["ferme"]]
+                if not x["suite"] and x["long"] < IMPASSE:
+                    x["ferme"] = change = True
+                    n += 1
+    return {"impasses_trop_courtes": n}
+
+
 # ---------------------------------------------------------------- voitures relevées en 2015 au milieu d'une voie
 DONNEES_UE = PROJET_UE / "Content" / "Donnees"
 # Longueur, essieu avant, essieu arrière (depuis le milieu), largeur, rayon et axe des roues : les cotes de 77_objets.py
@@ -683,7 +745,7 @@ def ecrire_lignes(nom, modeles, t):
 
 def boites(t, quoi):
     """Milieu, direction et contour de chaque véhicule, en m depuis le coin du carré."""
-    c = np.c_[t["x"] / 100 + ORIGINE[0], ORIGINE[1] - t["y"] / 100].astype("f8") - COIN
+    c = en_metres(t) - COIN
     a = np.radians(-t["lacet"].astype("f8"))
     u = np.c_[np.cos(a), np.sin(a)]
     L, W = (np.array([VEHICULES[q][k] for q in quoi]) for k in (0, 3))
@@ -789,7 +851,12 @@ def hierarchiser(el):
             r = el[k]
             s = el[r["suite"][0]]
             x["poids"].append(POIDS[s["classe"]] * (1.6 if abs(r["angle"]) < 30 else 1.) * (.4 if s["etroite"] else 1.) * (1. if s["suite"] else .15))
-
+        if x["rond"] and x["genre"] == VOIE_:                                              # sur un anneau, une chance sur deux de prendre chaque sortie : personne n'y tourne sans fin
+            tourne = np.array([el[k]["rond"] for k in x["suite"]], bool)
+            if tourne.any() and not tourne.all():
+                w = np.array(x["poids"])
+                w[tourne] *= w[~tourne].sum() / w[tourne].sum()
+                x["poids"] = w.tolist()
 
 
 # ---------------------------------------------------------------- véhicules et roues
@@ -837,6 +904,7 @@ def rues():
     alt = Altitudes()
     finir(el, alt)
     bilan |= fermer(el, aretes, alt)
+    bilan |= raccourcir(el)
     hierarchiser(el)
     z = [(lambda s, x=x, c=cumul(x["p"]): np.interp(s, c, x["z"])) for x in el]
     conf = conflits(el, z)
@@ -846,7 +914,7 @@ def rues():
 
 
 def relire():
-    """Trajectoires de vie.bin où une voiture peut passer, en partant des places où elles naissent : (points est, sud, altitude ; drapeaux)."""
+    """Trajectoires de vie.bin où une voiture peut passer, en partant des places où elles naissent : (points est, sud, altitude ; drapeaux ; importance de la rue, de 1 à 5)."""
     d = (DONNEES_UE / "vie.bin").read_bytes()
     _, _, n, npts, ns, nc, npl, _ = struct.unpack_from("<4sI6I", d)
     e = np.frombuffer(d, [("a", "<u4", 6), ("long", "<f4"), ("oppose", "<i4"), ("b", "u1", 4)], n, 32)
@@ -859,7 +927,7 @@ def relire():
         neuves = set(suites[a[2]:a[2] + a[3]].tolist()) - vus
         vus |= neuves
         pile += neuves
-    return [(p[x["a"][0]:x["a"][0] + x["a"][1], :3].astype("f8"), int(x["b"][2])) for x in e[sorted(vus)]]
+    return [(p[x["a"][0]:x["a"][0] + x["a"][1], :3].astype("f8"), int(x["b"][2]), int(x["b"][3])) for x in e[sorted(vus)]]
 
 
 def controler():
@@ -867,7 +935,7 @@ def controler():
     contour = shapely.from_wkb((S.SORTIE / "chaussee.wkb").read_bytes())
     shapely.prepare(contour)
     traces = relire()
-    fin = np.concatenate([reechantillonner(q, .5)[0] for q, drapeaux in traces if not drapeaux & 16])
+    fin = np.concatenate([reechantillonner(q, .5)[0] for q, drapeaux, _ in traces if not drapeaux & 16])
     q = np.c_[fin[:, 0], -fin[:, 1]] + ORIGINE
     k = ((q > COIN + 2) & (q < COIN + CARRE - 2)).all(1)
     q, z = q[k], fin[k, 2]

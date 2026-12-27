@@ -11,6 +11,7 @@
 /**
  * La vie dans les rues : voitures qui roulent et passants, autour de la caméra (88_vie.py, 90_personnages.py, 91_trottoirs.py ; Content/Donnees/vie*.bin).
  * Le calcul des déplacements se fait sur un autre fil pendant qu'une image se dessine ; le fil du jeu ne fait que poser le résultat, en instances.
+ * Les feux tricolores (96_feux.py) : la couleur vient du calcul, et chaque mât est une instance qui la reçoit quand elle change.
  * Tout est déduit : rien ne reste dans la vue Provenance, et rien n'arrête un clic ni un pas. -SansVie, ou un contrôle, l'enlève ; console : Tahiti.Vie 0.
  */
 UCLASS()
@@ -46,11 +47,14 @@ private:
 	};
 
 	bool Ouvrir(const TArray<uint8>& Octets);
-	bool OuvrirGens(const TArray<uint8>& Lignes, const TArray<uint8>& Poses);
+	bool OuvrirGens(const TArray<uint8>& Lignes, const TArray<uint8>& Poses, const TArray<uint8>& Assis);
 	class UInstancedStaticMeshComponent* Instances(const FString& Actif, bool bBouge, int32 Donnees = 1);
 	void PoserVoitures(const FVector& Oeil);
 	void PoserGens();
+	void OuvrirFeux(const TArray<uint8>& Octets);
+	void PoserFeux();
 
+	TWeakObjectPtr<class ATahitiNuit> Nuit;							// phares et ombres sous les voitures
 	TFuture<TArray<TArray<uint8>>> Lecture;
 	TUniquePtr<Trafic::FCirculation> Circulation;
 	TUniquePtr<Trafic::FPietons> Pietons;
@@ -60,6 +64,11 @@ private:
 	TArray<FModele> Modeles;
 	TArray<FPaquet> Foule;											// un paquet par personnage
 	TArray<int32> Rangs;											// d'une place relevée à son instance
+	struct FMat { float X, Y, Z, Lacet; uint32 Modele; int32 Groupe; };	// Groupe : -1 pour un feu sans carrefour, à l'orange clignotant
+	TArray<FMat> Mats;
+	TArray<int32> RangsFeux;										// d'un mât à son instance
+	TArray<uint8> Allumes;											// couleur montrée par chaque mât
+	TArray<TObjectPtr<class UInstancedStaticMeshComponent>> Feux;	// un par modèle
 	FVector Vu = FVector(MAX_flt);
 	float Part = 1;													// de l'activité de la mi-journée
 	bool bPeuplee = false;

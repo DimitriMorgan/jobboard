@@ -12,6 +12,7 @@ n'a pas de fiche : il garde une façade tirée au sort (33_batiments.py). Aucun 
 import csv
 import json
 import sys
+import zlib
 
 import numpy as np
 
@@ -21,46 +22,46 @@ STYLES = {"sort": 0, "fenetres": 1, "muret": 2, "barreaux": 3, "bandeaux": 4, "v
 # id_bati : niveaux (None : déduits de la hauteur), type, murs, couleur secondaire (fond de loggia, ou un bandeau sur deux) ; couleurs telles que vues, en sRVB
 FICHES = {
     "BD67364": (6, "verre", "8E939A", "2A4560"),        # bureaux de verre bleu
-    "BD117680": (6, "muret", "A99E92", "A8583F"),       # taupe et terre cuite
+    "BD117680": (7, "muret", "A99E92", "A8583F"),       # taupe et terre cuite
     "BD41566": (6, "barreaux", "A58F83", "7A6A60"),
     "BD118652": (5, "bandeaux", "A9AAAE", "C4C6C8"),    # clinique Paofai
-    "BD59207": (6, "bandeaux", "BDBAB5", "B0ADA8"),
+    "BD59207": (5, "muret", "BDBAB5", "B0ADA8"),
     "BD46863": (7, "barreaux", "6E625A", "4E4640"),
     "BD83144": (1, "aveugle", "CDA99A", "CDA99A"),      # temple Siloama : baies modelées dans 80_monuments.py
-    "BD56936": (4, "bandeaux", "B3A99D", "9FA3A6"),
+    "BD56936": (5, "bandeaux", "B3A99D", "9FA3A6"),
     "BD103154": (6, "muret", "A89F9B", "8C8480"),
-    "BD69093": (3, "aveugle", "A39B90", "A39B90"),
+    "BD69093": (3, "bardage", "A39B90", "A39B90"),
     "BD84878": (2, "barreaux", "E0C690", "D8B97E"),     # maison coloniale jaune
     "BD59546": (4, "fenetres", "DEE0D8", "DEE0D8"),
-    "BD57925": (5, "fenetres", "DDA85E", "B5604A"),     # façade jaune
+    "BD57925": (5, "bandeaux", "DDA85E", "DDA85E"),     # le rouge brique est dans PIGNONS
     "BD63455": (5, "bandeaux", "DB5A38", "4A4C50"),     # orange et gris anthracite
     "BD71676": (3, "bandeaux", "D8D6D2", "BC3F48"),
     "BD42345": (2, "fenetres", "9A8F7C", "9A8F7C"),     # Marine nationale
-    "BD100457": (3, "bandeaux", "A8A9A6", "66727F"),
+    "BD100457": (2, "bandeaux", "A8A9A6", "66727F"),
     # Quatre monuments dont les baies sont modelées dans 86_monuments_2.py : derrière, un mur sans fenêtre
     "BD94907": (8, "aveugle", "CEC5B4", "CEC5B4"),      # Poste centrale
     "BD98678": (3, "aveugle", "C9BEA4", "C9BEA4"),      # gare maritime
     "BD67442": (2, "aveugle", "D4CBBD", "D4CBBD"),      # Assemblée
     "BD62151": (2, "aveugle", "D8C8A7", "D8C8A7"),      # Présidence
     "BD60085": (6, "barreaux", "DAD4CA", "B9A58C"),     # Fare Tony
-    "BD120943": (5, "bandeaux", "DCDDDB", "DCDDDB"),    # Centre Vaima, hors des façades modelées
-    "BD31912": (6, "muret", "D59C86", "D6C68C"),        # rose, jaune et gris
+    "BD120943": (5, "muret", "DCDDDB", "DCDDDB"),       # Centre Vaima, hors des façades modelées
+    "BD31912": (7, "muret", "D59C86", "D6C68C"),        # rose, jaune et gris
     "BD55019": (4, "fenetres", "D5C8BB", "D5C8BB"),
-    "BD74387": (4, "bandeaux", "DAD8D4", "DAD8D4"),
+    "BD74387": (3, "barreaux", "DAD8D4", "DAD8D4"),
     "BD63051": (3, "bandeaux", "CDC8C2", "B0454C"),
-    "BD126940": (4, "bandeaux", "E0DACB", "DDD0B8"),
-    "BD102811": (5, "barreaux", "BDBAB2", "8E9A90"),
+    "BD126940": (3, "muret", "E0DACB", "DDD0B8"),
+    "BD102811": (4, "barreaux", "BDBAB2", "8E9A90"),
     "BD109920": (6, "fenetres", "DAD8D2", "DAD8D2"),
-    "BD40227": (5, "fenetres", "D5C9AA", "D5C9AA"),
+    "BD40227": (4, "fenetres", "D5C9AA", "D5C9AA"),
     "BD87889": (None, "barreaux", "5FA58F", "CFD4CF"),  # vert d'eau
     "BD68938": (5, "muret", "DEDAD2", "C4BFB7"),
-    "BD42742": (3, "bandeaux", "B58F84", "B58F84"),
+    "BD42742": (3, "fenetres", "B58F84", "B58F84"),
     "BD64914": (None, "bandeaux", "B9BCBB", "7E93A0"),
-    "BD49866": (7, "muret", "D6D2CA", "3F6E96"),        # Tahiti Nui hôtel
+    "BD49866": (5, "muret", "D6D2CA", "3F6E96"),        # Tahiti Nui hôtel
     "BD53681": (3, "bandeaux", "CDD2D4", "CDD2D4"),
     "BD41379": (5, "barreaux", "D6D2CC", "B9B4AC"),
     "BD118442": (3, "bandeaux", "A89C8C", "7A6450"),
-    "BD63393": (3, "bandeaux", "D2CEC6", "D2CEC6"),
+    "BD63393": (2, "bandeaux", "D2CEC6", "D2CEC6"),
     "BD51704": (7, "fenetres", "CFCCC6", "CFCCC6"),
     "BD66758": (4, "bandeaux", "A5A7A8", "8A8C8E"),
     "BD75046": (6, "muret", "D3C6B4", "C4B7A5"),
@@ -72,11 +73,11 @@ FICHES = {
     "BD64734": (4, "bandeaux", "B8B4A8", "4C5358"),
     "BD91386": (3, "bandeaux", "B98F78", "B98F78"),
     "BD97903": (3, "muret", "D8D5CE", "9FA79C"),
-    "BD120087": (4, "bandeaux", "D6D4C6", "6F9A5E"),    # allèges vertes
+    "BD120087": (3, "bandeaux", "D6D4C6", "6F9A5E"),    # allèges vertes
     "BD74504": (5, "barreaux", "B58670", "A87A66"),
     "BD104169": (4, "verre", "D8D8D6", "33424F"),
     "BD77061": (3, "bandeaux", "7F93A6", "6F8BA6"),
-    "BD118390": (3, "bandeaux", "D8DADB", "C9CCCE"),
+    "BD118390": (None, "bandeaux", "D8DADB", "C9CCCE"),
     "BD106012": (2, "bandeaux", "C9CCCB", "B03A46"),
     # Boulevard Pomare, centre, avenue du Prince Hinoi et Pirae, 2019
     "BD60418": (4, "bandeaux", "E9E6E0", "E9E6E0"),
@@ -93,14 +94,14 @@ FICHES = {
     "BD49167": (1, "fenetres", "C6C1C0", "C6C1C0"),
     "BD68673": (1, "bandeaux", "90795F", "90795F"),     # halle d'exposition, tôle bronze au-dessus des vitrines
     "BD100970": (1, "fenetres", "CFC6BA", "CFC6BA"),
-    "BD58234": (5, "bandeaux", "B0645F", "D2C9C0"),     # rouge et blanc
+    "BD58234": (3, "bandeaux", "B0645F", "D2C9C0"),     # rouge et blanc ; trois niveaux sur l'aile de 10,6 m, plus où le mur monte
     "BD51341": (None, "bardage", "9EA3A6", "9EA3A6"),   # halle de tôle grise
     "BD127344": (1, "fenetres", "B8AC9A", "B8AC9A"),
     "BD36973": (None, "muret", "D9D6D4", "6D859E"),     # tour blanche, verre bleu
     "BD86492": (2, "bandeaux", "DAD8D2", "D0525F"),     # blanc, bandeau rouge
     "BD126700": (1, "bandeaux", "7A9C34", "7A9C34"),    # marché de Pirae
     "BD39756": (3, "muret", "CDB888", "8A7A5C"),        # poste de Pirae
-    "BD111080": (3, "barreaux", "C8C8C0", "7C7F80"),
+    "BD111080": (3, "bandeaux", "C8C8C0", "7C7F80"),
     "BD109177": (1, "aveugle", "C2AD98", "C2AD98"),     # bardeaux beiges, avec les deux suivants
     "BD43583": (1, "aveugle", "C1B09F", "C1B09F"),
     "BD104837": (1, "aveugle", "BEA893", "BEA893"),
@@ -120,12 +121,82 @@ FICHES = {
     "BD65505": (3, "barreaux", "C6C9C3", "B5C2B9"),
     "BD38355": (None, "barreaux", "D0D0C4", "999195"),  # blanc et mauve, plusieurs hauteurs
     "BD37958": (3, "verre", "4A3B30", "5C5A48"),
+    # Est de la rue du Général de Gaulle jusqu'à Pirae, 2019 et 2025 : relecture du 26/12/2026
+    "BD122468": (1, "bandeaux", "E2D6BE", "E2D6BE"),    # hall d'exposition vitré sous un grand bandeau
+    "BD74798": (1, "aveugle", "BAB9B5", "BAB9B5"),      # deux pavillons, bardage horizontal blanc, petites grilles hautes
+    "BD64922": (2, "fenetres", "E2E1D3", "E2E1D3"),     # maison blanc cassé, rive brune
+    "BD38099": (2, "bandeaux", "D5D4C9", "D5D4C9"),     # école ; mur mesuré entre les ombres d'un arbre
+    "BD37724": (1, "fenetres", "E2D6D0", "561D23"),     # volets rouge foncé
+    "BD52284": (1, "fenetres", "E0D6B8", "E0D6B8"),     # salle basse sous un grand toit clair ; couleur prise à l'ombre
+    "BD42681": (1, "fenetres", "B5B6AA", "B5B6AA"),     # maison à clins clairs
+    "BD37599": (1, "bandeaux", "D6D6E2", "D6D6E2"),     # boutique de station ; le contour contient aussi l'auvent des pompes ; couleur prise à l'ombre
+    "BD60249": (1, "fenetres", "BEB5A1", "BEB5A1"),     # bâtiment bas à toit débordant ; couleur prise à l'ombre
+    "BD40682": (2, "bandeaux", "A4A19F", "A4A19F"),     # devant blanc vitré en haut ; le long côté est un pignon ; couleur prise en soleil rasant
+    "BD57483": (2, "fenetres", "E2E0D0", "E2E0D0"),     # maison blanche à petites ouvertures
+    "BD101317": (None, "muret", "C7C6BC", "C7C6BC"),    # terrasses à garde-corps pleins sous un auvent clair
+    "BD60393": (1, "fenetres", "BAAAA4", "BAAAA4"),     # rose pâle, toit vert
+    "BD31541": (1, "aveugle", "D8D5CD", "D8D5CD"),      # local blanc derrière la station
+    "BD122215": (1, "aveugle", "E2D2B5", "E2D2B5"),     # temple jaune pâle ; aveugle faute de style à baies hautes, évite des vitrines au rez-de-chaussée
+    "BD94526": (1, "aveugle", "E2D6AE", "E2D6AE"),      # local technique de 6 m2 au bord de l'avenue
+    "BD105628": (1, "fenetres", "90878A", "90878A"),    # MOINS SÛR : couleur prise à contre-jour, et le contour couvre aussi des baraques
+    # Boulevard Pomare et Paofai, 2019
+    "BD89259": (4, "fenetres", "E8E5DC", "CDA097"),     # blanc, moitié ouest saumon ; 4 donne 3 niveaux sur le mur de 10 m
+    "BD64933": (4, "fenetres", "C79984", "C79984"),     # terre cuite, cadres blancs ; bas caché
+    "BD85946": (1, "fenetres", "DACFA6", "DACFA6"),     # petite boutique au toit rouge ; mur jaune crème au soleil
+    "BD80581": (1, "aveugle", "C1B5AC", "C1B5AC"),      # mur blanc à motifs noirs peints ; même bâtiment que le suivant
+    "BD63138": (1, "aveugle", "C1B5AC", "C1B5AC"),
+    "BD129399": (None, "aveugle", "5C4839", "5C4839"),  # maison de la culture : pierre noire, sans fenêtre côté rue
+    "BD85301": (None, "bardage", "67686A", "67686A"),   # salle de sport : tôle grise, vue en lumière rasante
+    "BD117658": (1, "aveugle", "EEE9C9", "EEE9C9"),     # piscine, bout sud ; à l'écart du mur bleu de BD33252
+    "BD103363": (1, "aveugle", "DDDCDA", "DDDCDA"),     # jumeau de BD49266, vu à l'ombre : sa couleur
+    # Entrée ouest et Tipaerui, 2019
+    "BD87738": (2, "fenetres", "E4E3CE", "E4E3CE"),     # école, crème surexposé, ramené de même ; bandes brunes aux angles
+    "BD36577": (2, "muret", "EBE8D7", "EBE8D7"),        # école, coursive blanche
+    "BD35672": (2, "fenetres", "E6E8DE", "E6E8DE"),     # blanc surexposé, ramené au niveau des blancs déjà en fiche ; toit de tôle blanche
+    "BD115713": (3, "muret", "DAC2AE", "DAC2AE"),       # sur la falaise ; couleur du pignon ouest, seul mur au soleil
+    # Cours de l'Union sacrée et avenue Pomare V, 2019 et 2025
+    "BD119257": (2, "fenetres", "B39462", "B39462"),    # jaune ocre, toit brun rouge
+    "BD52371": (1, "bardage", "8D1929", "8D1929"),      # lames rouges à l'ombre, d'après le blanc de l'enseigne du même plan
+    "BD85885": (None, "bandeaux", "C3B8A1", "C3B8A1"),  # crème, C0BEB4 mesuré sur une autre photo ; fenêtres en bande en haut
+    "BD113064": (1, "fenetres", "6C6554", "6C6554"),    # parpaing brun gris
 }
 # Un mur d'une autre nature que la façade : id_bati, cap vers lequel il regarde (degrés), type, couleur
 PIGNONS = [("BD57925", 226, "aveugle", "E6E8DE"),                                            # pignon blanc au-dessus de la clôture
            ("BD33252", 78, "aveugle", "5CA6B4"), ("BD67640", 329, "aveugle", "C9AA94"), ("BD86492", 198, "aveugle", "DAD8D2"),
            ("BD77839", 330, "aveugle", "DED9CF"), ("BD92273", 255, "aveugle", "E3DDD6"), ("BD115866", 253, "aveugle", "DCD7C4"),
-           ("BD106286", 242, "bardage", "A29C82")]
+           ("BD106286", 242, "bardage", "A29C82"),
+           ("BD122468", 268, "aveugle", "E2D6BE"), ("BD40682", 153, "aveugle", "BEB9AA"), ("BD101317", 240, "aveugle", "E2DFD2"),
+           ("BD53681", 250, "bardage", "A8B88B"), ("BD42742", 68, "aveugle", "97968F"),
+           ("BD65701", 253, "aveugle", "F3F4E3"), ("BD65701", 168, "bardage", "6C828F"), ("BD55889", 327, "aveugle", "BD9898"),       # un seul côté vu : pas de fiche
+           ("BD54304", 325, "bandeaux", "AB9178"), ("BD87738", 290, "aveugle", "E4E3CE"), ("BD103154", 242, "aveugle", "E6E8DE"),
+           ("BD117680", 248, "aveugle", "E6E8DE"), ("BD57925", 46, "aveugle", "B5604A"), ("BD87889", 268, "aveugle", "A9AFB2"), ("BD85885", 255, "aveugle", "C3B8A1")]
+# Rez-de-chaussée d'un immeuble, là où il a été vu ; ailleurs, vitrines et rideaux de fer au hasard. « etages » : comme au-dessus ; « ouvert » : poteaux et creux derrière
+RDC = {
+    "commerce": "BD85946 BD119257 BD41566 BD59207 BD55019 BD63051 BD102811 BD109920 BD31912 BD96862 BD60418 BD95597".split(),
+    "rideau": "BD113064 BD40227 BD100457 BD74387 BD61606 BD115866 BD106286".split(),
+    "etages": "BD104837 BD109177 BD113300 BD127344 BD38099 BD49866 BD57483 BD64922 BD77839 BD92273 BD97903 BD89259 BD80581 BD63138 BD87738 BD103363"
+        " BD129399 BD117658 OSMda656947baf04c8f864bc7fde19f246d_0".split(),
+    "ouvert": "BD85301 BD36577 BD52371 BD118652 BD56936 BD126940 BD103154 BD57925 BD117680 BD87889 BD68938 BD80672".split(),
+}
+# État des murs vu sur les photos : 0 neuf, 1 très abîmé. Ailleurs, au hasard
+AGES = {
+    0.1: "BD61606".split(),
+    0.2: "BD104169 BD104837 BD106012 BD109177 BD113300 BD120087 BD122215 BD122468 BD127344 BD31541 BD37599 BD42681 BD49866 BD53681 BD57483 BD64922"
+        " BD66758 BD68673 BD74798 BD77061 BD94526".split(),
+    0.25: "BD103154 BD103363 BD106286 BD115713 BD126940 BD129399 BD35672 BD60418 BD69830 BD74387 BD80581 BD87738 BD89259"
+        " OSMda656947baf04c8f864bc7fde19f246d_0".split(),
+    0.4: "BD105628 BD111080 BD118390 BD37724 BD38355 BD39756 BD40682 BD52284 BD56859 BD58234 BD60393 BD64734 BD65505 BD74504 BD77839 BD92273 BD94991"
+        " BD97903".split(),
+    0.45: "BD41379".split(),
+    0.55: "BD102811 BD117680 BD119257 BD31912 BD40227 BD52371 BD59207 BD80672 BD85301 BD85885 BD95597 BD96862".split(),
+    0.6: "BD41566".split(),
+    0.65: "BD101317 BD37958 BD42742 BD60249 BD63393 BD68787 BD91386".split(),
+    0.8: "BD113064 BD115866".split(),
+    0.85: "BD64914".split(),
+    0.95: "BD118442".split(),
+}
+# Bâtiment qui n'est que dans la base OpenStreetMap : ici, son numéro et ce que la photo montre, rien de cette base
+FICHES_OSM = {"OSMda656947baf04c8f864bc7fde19f246d_0": (5, "muret", "D3C7B2", "DEC6B2")}   # 148 m de long ; socle vert pâle
 # Ouvrages ronds sans photo, reconnus par 33_batiments.py à leur contour et à leur catégorie : le type et la couleur sont déduits, pas lus
 OUVRAGES = {"cuve": (None, "cuve", "D8D9D4", "D8D9D4"),             # cuve du port : tôle claire
             "reservoir": (None, "aveugle", "B9B5AA", "B9B5AA")}     # réservoir d'eau potable : béton
@@ -142,12 +213,17 @@ def lineaire(h):
 
 def ecrire():
     """L'ordre donne le numéro de la fiche (1 à 255), que 33_batiments.py écrit dans le canal teinte des murs et que ue/bati.py relit."""
-    fiches = FICHES | OUVRAGES
+    fiches = FICHES | FICHES_OSM | OUVRAGES
+    rdc, ages = ({i: k for k, l in d.items() for i in l} for d in (RDC, AGES))
+    assert set(rdc) | set(ages) <= set(fiches)
+    # État non vu : tiré comme dans la matière pour un bâtiment sans fiche, mais d'après l'immeuble et non la fiche, pour que le pignon ressemble à sa façade
+    age = lambda i: ages.get(i, round(min(.04 + 1.05 * ((zlib.crc32(i.encode()) % 256 / 255 * 311.7 + .17) % 1) ** 2.2, 1.), 3))
     assert len(fiches) + len(PIGNONS) < 256
-    t = [{"id_bati": i, "etages": n, "style": STYLES[s], "murs": lineaire(m), "second": lineaire(d)} for i, (n, s, m, d) in fiches.items()]
-    t += [{"id_bati": i, "cap": c, "etages": None, "style": STYLES[s], "murs": lineaire(m), "second": lineaire(m)} for i, c, s, m in PIGNONS]
+    t = [{"id_bati": i, "etages": n, "style": STYLES[s], "rdc": [None, *RDC].index(rdc.get(i)), "age": age(i), "murs": lineaire(m), "second": lineaire(d)} for i, (n, s, m, d) in fiches.items()]
+    t += [{"id_bati": i, "cap": c, "etages": None, "style": STYLES[s], "age": age(i), "murs": lineaire(m), "second": lineaire(m)} for i, c, s, m in PIGNONS]
     (PRODUITS / "facades.json").write_text(json.dumps(t, indent=1), encoding="utf-8")
-    r = {"source": "Panoramax, CC BY-SA 4.0, vues de « motocultrice », 13/10/2019, et de « MakwaWes », 12/01/2025", "lecture": "à l'oeil", "fiches": len(FICHES), "pignons": len(PIGNONS)}
+    r = {"source": "Panoramax, CC BY-SA 4.0, vues de « motocultrice », 13/10/2019, et de « MakwaWes », 12/01/2025", "lecture": "à l'oeil", "fiches": len(FICHES | FICHES_OSM), "pignons": len(PIGNONS),
+         "rez_de_chaussee_vus": len(rdc), "etats_vus": len(ages)}
     (RACINE / "docs/rapports/facades.json").write_text(json.dumps(r, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     print(r)
 

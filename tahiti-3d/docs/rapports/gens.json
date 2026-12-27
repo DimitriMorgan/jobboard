@@ -1,0 +1,45 @@
+{
+ "arretes": 462,
+ "retires_des_buissons": 3,
+ "sur_un_meuble_d_openstreetmap": 119,
+ "places": {
+  "banc": 45,
+  "abribus": 11,
+  "terrasse": 73,
+  "etal": 30
+ },
+ "gestes": {
+  "attend": 60,
+  "hanche": 55,
+  "telephone": 20,
+  "ecran": 27,
+  "parle": 143,
+  "assis_ecran": 13,
+  "assis_parle": 62,
+  "assis": 31,
+  "attable": 23,
+  "etal": 28
+ },
+ "refus": {
+  "abribus : mur": 2,
+  "abribus : sol": 4,
+  "abribus : voisin": 2,
+  "banc : chaussee": 1,
+  "banc : mur": 1,
+  "banc : passage": 6,
+  "banc : sol": 9,
+  "banc : voisin": 17,
+  "etal : passage": 2,
+  "etal : voisin": 6,
+  "terrasse : sol": 3,
+  "terrasse : voisin": 15
+ },
+ "controle": {
+  "assis_loin_d_un_siege": 0,
+  "dans_un_batiment": 0,
+  "sur_la_chaussee": 0,
+  "semelles_au_sol_max_cm": 2.3,
+  "semelles_au_sol_p99_cm": 1.7,
+  "deux_a_moins_de_40_cm": 0
+ }
+}

@@ -4,11 +4,13 @@ Usage : python scripts/63_construire.py compiler            le code C++
         python scripts/63_construire.py importer [--essai]  tout (--essai : 1 km²), une demi-heure
         python scripts/63_construire.py importer --etapes=sol,mer,ciel    seulement ces étapes (terrain et bati : seulement les tuiles qui ont changé)
         python scripts/63_construire.py exe [dossier]       le .exe, dans G:\\Tahiti3D\\ue par défaut
+        python scripts/63_construire.py exe [dossier] --mesure   en plus, un .exe Development qui tient un journal, pour mesurer : dans G:\\Tahiti3D\\ue\\mesure
 Le détail s'enregistre dans G:\\Tahiti3D\\ue\\journaux.
 """
 import json
 import os
 import shutil
+import struct
 import subprocess
 import sys
 import time
@@ -77,10 +79,28 @@ def importer(essai, etapes):
     return 1
 
 
-def exe(dossier):
-    code, l = lancer("exe", [moteur() / "Build" / "BatchFiles" / "RunUAT.bat", "BuildCookRun", f"-project={PROJET}", "-noP4", "-utf8output",
-                             "-platform=Win64", "-clientconfig=Shipping", "-build", "-cook", "-stage", "-pak", "-iostore", "-compressed", "-prereqs",
-                             "-archive", f"-archivedirectory={dossier}", f"-stagingdirectory={UE / 'etape'}", "-unattended", "-nodebuginfo"])
+def modeles_oublies():
+    """Modèles que les tables instances_*.bin demandent, absents du projet ou d'un dossier que rien ne fait entrer dans le .exe : l'application ne dirait rien."""
+    ini = (PROJET_UE / "Config" / "DefaultGame.ini").read_text(encoding="utf-8").lower()
+    r = set()
+    for f in (PROJET_UE / "Content" / "Donnees").glob("instances_*.bin"):
+        d = f.read_bytes()
+        for k in range(struct.unpack_from("<I", d, 8)[0]):
+            m = d[12 + 68 * k:76 + 68 * k].split(b"\0")[0].decode("ascii")
+            if f'directoriestoalwayscook=(path="/game/tahiti/{m.split("/")[0].lower()}")' not in ini:
+                r.add(f"{f.name} : dossier {m.split('/')[0]} absent de DirectoriesToAlwaysCook (unreal/Config/DefaultGame.ini)")
+            elif not (PROJET_UE / "Content" / "Tahiti" / f"{m}.uasset").exists():
+                r.add(f"{f.name} : {m} pas importé")
+    return sorted(r)
+
+
+def exe(dossier, mesure=False):
+    """mesure : le .exe de mesure, à côté du vrai et sans y toucher (dossier, dossier d'étape, journal et binaire à lui)."""
+    if oublis := modeles_oublies():
+        sys.exit("Construction refusée, des modèles manqueraient dans le .exe :\n" + "\n".join(oublis))
+    code, l = lancer("exe_mesure" if mesure else "exe", [moteur() / "Build" / "BatchFiles" / "RunUAT.bat", "BuildCookRun", f"-project={PROJET}", "-noP4", "-utf8output",
+                             "-platform=Win64", f"-clientconfig={'Development' if mesure else 'Shipping'}", "-build", "-cook", "-stage", "-pak", "-iostore", "-compressed", "-prereqs",
+                             "-archive", f"-archivedirectory={dossier}", f"-stagingdirectory={UE / ('etape_mesure' if mesure else 'etape')}", "-unattended", "-nodebuginfo"])
     if code:
         erreurs(l, (": error", "Error:", "ERROR:", "AutomationTool exiting"))
         return code
@@ -94,4 +114,4 @@ if __name__ == "__main__":
     a = [x for x in sys.argv[1:] if not x.startswith("--")]
     if not a or a[0] not in ("compiler", "importer", "exe"):
         sys.exit(__doc__)
-    sys.exit(compiler() if a[0] == "compiler" else importer("--essai" in sys.argv, next((x[9:] for x in sys.argv if x.startswith("--etapes=")), "")) if a[0] == "importer" else exe(a[1] if len(a) > 1 else UE / "phase2"))
+    sys.exit(compiler() if a[0] == "compiler" else importer("--essai" in sys.argv, next((x[9:] for x in sys.argv if x.startswith("--etapes=")), "")) if a[0] == "importer" else exe(a[1] if len(a) > 1 else UE / ("mesure" if "--mesure" in sys.argv else "phase2"), "--mesure" in sys.argv))

@@ -36,6 +36,14 @@ SOURCES_RELIEF = {1: "LiDAR 2015", 2: "interpolé entre points LiDAR (sous un b�
                   6: "Copernicus GLO-30 (intérieur de Moorea)", 7: "axe des routes de la BD carto (altitude relevée)"}
 CODE_RELIEF = 36                  # la provenance d'un sommet du sol est écrite dans son rouge : code x 36
 
+
+
+def en_metres(t):
+    """Est et nord d'une table d'instances d'Unreal (cm, simple précision). Le calcul se fait en double : sinon un nord de 8 059 000 m tombe à 50 cm près."""
+    import numpy as np
+    return np.c_[t["x"].astype("f8") / 100 + ORIGINE[0], ORIGINE[1] - t["y"].astype("f8") / 100]
+
+
 MNT_2015 = BRUT / "mnt-idv-tht-2015-0.tiff"
 MNT_2013 = BRUT / "mnt-idv-tht-2013-0.tiff"
 BATI = TRAVAIL / "bati.gpkg"

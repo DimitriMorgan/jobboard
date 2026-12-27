@@ -14,7 +14,7 @@ import unreal
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from commun import PRODUITS  # noqa: E402
-from ue import bati, ciel, habillage, herbe, mer, sol, vegetation, vie  # noqa: E402
+from ue import bati, ciel, feux, habillage, herbe, jardin, mer, sol, vegetation, vie  # noqa: E402
 from ue.base import DOSSIER, collection, dire, eal, enregistrer, importer, mel, poser  # noqa: E402
 
 ESSAI = os.environ.get("TAHITI_ESSAI") == "1"
@@ -22,6 +22,7 @@ ETAPES = [e for e in os.environ.get("TAHITI_ETAPES", "").split(",") if e]
 ESSAI_BOITE = (226600, 8058900, 227700, 8060000)     # est, nord : front de mer et port
 PHOTOS = {"MI_Sol_Pilote": "T_Sol_Couleur", "MI_Sol_Horizon": "T_Horizon_Couleur", "MI_Toit": "T_Toits"}      # matière : photo
 LOT = 12                                    # tuiles construites en même temps, puis enregistrées
+RESIDENCE = 1024                            # Ko de chaque maillage gardés en mémoire, quelle que soit la distance
 PRECISION_NANITE = 4                        # pas de 1/16 cm
 # ---------- import
 
@@ -51,6 +52,7 @@ def regler(maillage, matieres, champ):
     n.position_precision = PRECISION_NANITE
     n.fallback_target = unreal.NaniteFallbackTarget.PERCENT_TRIANGLES
     n.fallback_percent_triangles = 1.0
+    n.set_editor_property("target_minimum_residency_in_kb", RESIDENCE)          # toujours en mémoire : sans cela, une ville abordée en volant montrait des éclats à la place des maisons
     e.set_nanite_settings(maillage, n, apply_changes=False)
     c = e.get_lod_build_settings(maillage, 0)
     c.distance_field_resolution_scale = champ
@@ -86,7 +88,7 @@ def tuiles():
 
 CIEL = (unreal.DirectionalLight, unreal.SkyAtmosphere, unreal.SkyLight, unreal.PostProcessVolume, unreal.VolumetricCloud, unreal.ExponentialHeightFog)
 FAIRE = {"sol": lambda acteurs, pipe: sol.faire(), "mer": mer.faire, "ciel": ciel.faire, "vegetation": vegetation.faire, "habillage": habillage.faire,
-         "herbe": herbe.faire, "vie": vie.faire,
+         "herbe": herbe.faire, "vie": vie.faire, "feux": feux.faire, "jardin": jardin.faire,
          "terrain": lambda acteurs, pipe: [bati.refaire(g, {"Terrain": unreal.load_asset(f"{DOSSIER}/{m}")}, champ, pipe, tuiles(), regler)
                                            for g, m, champ in (("terrain", "MI_Sol_Pilote", 1), ("horizon", "MI_Sol_Horizon", 0))],
          "bati": lambda acteurs, pipe: bati.refaire("bati", bati.matieres(), 1, pipe, tuiles(), regler)}
@@ -144,7 +146,7 @@ def main():
     assert niveau.new_level(f"{DOSSIER}/Papeete"), "carte non créée"
 
     pipe = pipeline_maillage()
-    for e in ("mer", "ciel", "vegetation", "habillage", "herbe", "vie"):       # avant les tuiles : une erreur se voit tout de suite
+    for e in ("mer", "ciel", "vegetation", "habillage", "jardin", "herbe", "vie", "feux"):       # avant les tuiles : une erreur se voit tout de suite
         FAIRE[e](acteurs, pipe)
     acteurs.spawn_actor_from_class(unreal.PlayerStart, unreal.Vector(0, 0, 30000))
     liste = tuiles()

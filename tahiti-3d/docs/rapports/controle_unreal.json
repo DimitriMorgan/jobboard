@@ -16,15 +16,15 @@
    "max_m": 0.168
   },
   "paroi": {
-   "biais_m": 0.0039,
-   "rmse_m": 0.0367,
-   "p99_m": 0.104,
-   "max_m": 0.175
+   "biais_m": -0.0108,
+   "rmse_m": 0.2167,
+   "p99_m": 0.129,
+   "max_m": 3.535
   }
  },
  "clic": {
-  "batiments": 9177,
-  "retrouves": 9153,
+  "batiments": 9174,
+  "retrouves": 9149,
   "terrain_au_dessus_du_toit": 0,
   "autres": [
    {
@@ -34,10 +34,6 @@
    {
     "attendu": "BD35230",
     "obtenu": "BD120565"
-   },
-   {
-    "attendu": "BD35539",
-    "obtenu": "BD104078"
    },
    {
     "attendu": "BD37260",
@@ -50,6 +46,10 @@
    {
     "attendu": "BD52284",
     "obtenu": "BD98305"
+   },
+   {
+    "attendu": "BD53702",
+    "obtenu": "BD71945"
    },
    {
     "attendu": "BD54633",
@@ -108,6 +108,10 @@
     "obtenu": "BD71272"
    },
    {
+    "attendu": "BD104078",
+    "obtenu": "BD35539"
+   },
+   {
     "attendu": "BD104754",
     "obtenu": "BD98511"
    },
@@ -126,19 +130,19 @@
   ]
  },
  "marche": {
-  "departs": 36,
-  "sans_place_libre": 4,
+  "departs": 35,
+  "sans_place_libre": 5,
   "chutes": 0,
   "arrets": {
-   "libre": 28,
+   "libre": 27,
    "eau": 3,
    "batiment": 5
   },
   "arrets_inconnus": [],
   "plus_bas_sous_le_sol_m": 0,
   "distance_m_centiles_10_50_90": [
-   9.4,
-   70.5,
+   8.5,
+   75.2,
    82.8
   ]
  }

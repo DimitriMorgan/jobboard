@@ -1,4 +1,4 @@
-"""Étape « mer » : couleur calée sur Sentinel-2 (39_lagon.py), vagues et écume génériques (71_vagues.py)."""
+"""Étape « mer » : couleur calée sur Sentinel-2 (39_lagon.py), vagues et écume génériques (71_vagues.py), rouleaux parallèles au récif (39b_barre.py)."""
 import json
 
 import unreal
@@ -36,33 +36,33 @@ SURFACE = """
 float2 Uv1 = (P.xy - CoinP.xy) / TailleP.xy, Uv2 = (P.xy - CoinL.xy) / TailleL.xy;
 float2 Bord = min(Uv1, 1.0 - Uv1);
 float Pres = smoothstep(0.0, 0.03, min(Bord.x, Bord.y));
-float3 Carte = lerp(CarteL, CarteP, Pres);
+float4 Carte = lerp(CarteL, CarteP, Pres);
 float2 Dehors = max(abs(Uv2 - 0.5) - 0.5, 0.0);
 float Loin = saturate((Dehors.x + Dehors.y) * 50.0);
-Carte = lerp(Carte, float3(1, 0, 1), Loin);
+Carte = lerp(Carte, float4(1, 0, 1, 1), Loin);
 float HouleIci = Carte.r;
-float Risee = 0.75 + 0.5 * Texture2DSample(Vent, VentSampler, P.xy / 190000.0 + Temps * 0.0006).z;     // le vent souffle par plaques
-float VentIci = lerp(0.62, 1.0, HouleIci) * Risee;
-float Clapot = VentIci * lerp(0.30, 1.0, HouleIci);             // à l'abri, pas de longues vagues : l'eau se ride seulement
+// Le vent souffle par plaques, de deux kilomètres et de quatre cents mètres : sombres et ridées, ou lisses et claires. C'est le premier dessin que l'on voit d'en haut.
+float Risee = Texture2DSample(Vent, VentSampler, P.xy / 190000.0 + Temps * 0.0006).z * 0.65 + Texture2DSample(Vent, VentSampler, P.yx / 43000.0 - Temps * 0.0021).z * 0.35 - 0.5;
+Risee = clamp(1.0 + 2.6 * Risee, 0.55, 1.45);
+// À l'abri du récif, les longues vagues manquent, pas les rides : le vent les lève en quelques dizaines de mètres. Trop lisse, la rade renvoyait les nuages comme un miroir.
+float VentIci = lerp(0.88, 1.0, HouleIci) * Risee;
+float Clapot = VentIci * lerp(0.30, 1.0, HouleIci), Court = VentIci * lerp(0.75, 1.0, HouleIci);
 """
 FIN = """
 // Écume : sur le récif où le satellite la voit, portée par la houle ; rares moutons au large
 float E1 = Texture2DSample(Ecume, EcumeSampler, P.xy / 2700.0 + float2(0.010, 0.022) * Temps).r;
 float E2 = Texture2DSample(Ecume, EcumeSampler, P.yx / 1100.0 - float2(0.013, 0.008) * Temps).r;
 float E3 = Texture2DSample(Ecume, EcumeSampler, P.xy / 310.0 + float2(0.02, -0.03) * Temps).r;
-float Motif = E1 * 0.50 + E2 * 0.33 + E3 * 0.17;
-// De loin, un motif de 27 m se répète en pointillés : trois plus grands, tournés, prennent sa place
-float2 Q1 = float2(P.x * 0.83 + P.y * 0.56, P.y * 0.83 - P.x * 0.56), Q2 = float2(P.x * 0.31 - P.y * 0.95, P.y * 0.31 + P.x * 0.95);
-float Vaste = Texture2DSample(Ecume, EcumeSampler, Q1 / 9100.0 + float2(0.004, 0.008) * Temps).r * 0.4
-            + Texture2DSample(Ecume, EcumeSampler, Q2 / 23700.0 + float2(0.002, 0.003) * Temps).r * 0.35 + Texture2DSample(Ecume, EcumeSampler, P.yx / 61300.0).r * 0.25;
-Motif = lerp(Motif, Vaste, smoothstep(12000.0, 55000.0, Distance));
-float Lache = Texture2DSample(Ecume, EcumeSampler, P.xy / 19000.0 + float2(0.0011, 0.0022) * Temps).r;     // la barre n'est jamais blanche d'un bout à l'autre
-float Crete = smoothstep(-0.35, 1.1, H);                        // la mousse naît sur la crête et s'étire derrière
-float Couvert = saturate(Carte.g * lerp(0.22, 0.95, Crete) * lerp(0.55, 1.15, Lache));
-float Flou = 0.32 + saturate(Distance / 100000.0) * 0.45;       // de loin, pas de points blancs isolés
+float Motif = E1 * 0.45 + E2 * 0.35 + E3 * 0.20;
+// Les rouleaux suivent le récif (39b_barre.py) : un front toutes les dix secondes, blanc devant, qui s'effiloche derrière. Chacun a ses trouées, la barre n'est jamais blanche d'un bout à l'autre.
+float Onde = (Carte.a * 255.0 - 127.0 + 4.6 * Temps) / 44.0 + (Texture2DSample(Vent, VentSampler, P.xy / 30000.0).z - 0.5) * 1.4;
+float Rang = floor(Onde), Age = Onde - Rang;
+float Force = saturate((Texture2DSampleGrad(Vent, VentSampler, P.xy / 42000.0 + frac(Rang * float2(0.405, 0.581)), ddx(P.xy) / 42000.0, ddy(P.xy) / 42000.0).z - 0.5) * 3.4 + 0.52);
+float Couvert = min(smoothstep(0.12, 0.80, Carte.g) * (Force * 1.05 + 0.05) * smoothstep(0.0, 0.03, Age) * (0.30 + exp(-7.0 * Age)), 0.84);      // jamais plein : la mousse reste ajourée
 float Moutons = saturate((HVent - 0.62) * 3.0) * saturate(E2 * 3.0 - 2.0) * HouleIci * 0.30;
 float C0 = max(Couvert, Moutons);
-float Epaisse = smoothstep(1.0 - C0, 1.0 - C0 + Flou, Motif + 0.12) * 0.92;
+// De très loin, le motif est plus fin que le pixel : il ne reste que sa part moyenne
+float Epaisse = lerp(smoothstep(1.0 - C0, 1.45 - C0, Motif + 0.20), C0 * 0.6, smoothstep(150000.0, 600000.0, Distance)) * 0.92 * saturate(C0 * 8.0);
 float Voile = smoothstep(0.55 - C0 * 0.5, 1.0, E2 * 0.6 + E3 * 0.4) * saturate(Carte.g * 1.4) * 0.30 * (1.0 - smoothstep(12000.0, 45000.0, Distance));     // dentelle qui traîne après la vague
 Blanc = max(Epaisse, Voile) * (1.0 - Provenance);
 
@@ -102,7 +102,7 @@ def matiere(b, mpc, cartes, vagues):
         u = hlsl(m, "return (P.xy - Coin.xy) / Taille.xy;", {"P": e["P"], "Coin": e["Coin" + k], "Taille": e["Taille" + k]}, rend=F2, x=-1800, y=y, nom="UV")
         borne = noeud(m, unreal.MaterialExpressionSaturate, -1600, y)
         relier(u, "", borne, "")
-        e["Carte" + k] = (lire_texture(m, "Carte" + k, (borne, ""), cartes["Mer" + k], "masques", y=y), "RGB")
+        e["Carte" + k] = (lire_texture(m, "Carte" + k, (borne, ""), cartes["Mer" + k], "masques", y=y), "RGBA")
         e["Eau" + k] = (lire_texture(m, "Eau" + k, (borne, ""), cartes["Eau" + k], "couleur", y=y + 250), "RGB")
     for i, (nom, t) in enumerate(vagues.items()):
         genre = unreal.MaterialSamplerType.SAMPLERTYPE_MASKS if nom == "Ecume" else unreal.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR
@@ -114,7 +114,7 @@ def matiere(b, mpc, cartes, vagues):
     code = SURFACE + VAGUES
     for nom, t, v, cap, pente in COUCHES:
         a = math.radians(cap)
-        code += COUCHE.format(c=math.cos(a), s=math.sin(a), v=v, t=t, nom=nom, m=pente, force="HouleIci" if nom == "Houle" else "Clapot" if t > 1000 else "VentIci",
+        code += COUCHE.format(c=math.cos(a), s=math.sin(a), v=v, t=t, nom=nom, m=pente, force="HouleIci" if nom == "Houle" else "Clapot" if t > 5000 else "Court" if t > 1000 else "VentIci",
                               h=1.6 if nom == "Houle" else .8 if t > 5000 else .2, hv=0 if nom == "Houle" else 1. if t > 5000 else .5)
     code += FIN.replace("LARGE_RVB", rvb(b["r_large"])).replace("EXTINCTION", rvb(g / 2 / 100 for g in b["g_par_metre"]))
     k = hlsl(m, code, e, {"Blanc": F1, "Rugosite": F1, "Diffusion": F3, "Absorption": F3}, nom="Mer")
