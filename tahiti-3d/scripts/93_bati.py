@@ -27,7 +27,7 @@ V = importlib.import_module("87_volumes")
 R = V.R
 SORTIE = PRODUITS / "modeles" / "bati"
 H = V.hasard
-MONUMENTS = importlib.import_module("33_batiments").MODELES           # modelés un par un : rien n'y est ajouté
+MONUMENTS = importlib.import_module("80_monuments").SANS_AJOUT           # modelés un par un : rien n'y est ajouté
 # Distance d'effacement, en mètres
 MODELES = {"linge_a": 170, "linge_b": 190, "linge_c": 170, "habit_a": 130, "habit_b": 130, "chaise": 110, "table": 90, "plante_a": 150, "plante_b": 160, "jardiniere": 130,
            "parabole": 240, "antenne": 260, "coffret": 90, "boites": 80, "hublot": 100}
@@ -272,6 +272,17 @@ class Pose:
         self.compte[nom] += 1
 
 
+def fleurs_des_monuments():
+    """Les jardinières de la mairie, dessinées vides par 80_monuments.py : le bac de terre cuite est caché dans le leur."""
+    p = np.load(R.S.SORTIE / "fleurs_monuments.npy")
+    t = np.zeros(len(p), importlib.import_module("76_planter").T_INSTANCE)
+    t["modele"] = list(MODELES).index("jardiniere")
+    t["x"], t["y"], t["z"] = 100 * (p[:, 0] - ORIGINE[0]), 100 * (ORIGINE[1] - p[:, 1]), 100 * p[:, 2] - 17.5
+    t["lacet"], t["large"], t["haut"] = -np.degrees(p[:, 3]), 1., 1.7 + .2 * (np.arange(len(p)) % 3)
+    t["z"] -= 17. * (t["haut"] - 1)
+    return t
+
+
 def lieu(m, u, v, w):
     return np.r_[m["a"] + m["t"] * u + m["n"] * w, m["z0"] + v]
 
@@ -451,9 +462,9 @@ def case_tag(k):
 
 
 def murets():
-    """Faces verticales des murs de clôture de 78_rues.py : deux lignes, le bas et le haut, et la normale."""
+    """Faces verticales des murs de clôture de 78b_limites.py : deux lignes, le bas et le haut, et la normale."""
     for t in json.loads((PRODUITS / "gltf" / "habillage_murs.json").read_text(encoding="utf-8"))["tuiles"]:
-        x = V.lire(PRODUITS / "gltf" / t["fichier"]).get("Muret")
+        x = V.lire(PRODUITS / "gltf" / t["fichier"]).get("MurCloture")
         if x is None:
             continue
         S, I, N = x["POSITION"] + (t["est"], t["nord"], 0), x["I"], x["NORMAL"]
@@ -685,7 +696,7 @@ def pose():
     garde = (np.abs(p - (CARRE_X0 + CARRE / 2, CARRE_Y0 + CARRE / 2)) <= CARRE / 2).all(1) & (air >= 0) & ((air > 4.) | (loin_de_rue(p) >= .3))
     garde &= (air > 2.4) | (aux_passants(p, W) >= .46)
     P.refus["objets_hors_carre_sol_chaussee_ou_passants"] = int((~garde).sum())
-    i = i[garde]
+    i = np.concatenate([i[garde], fleurs_des_monuments()])
     for k, n in enumerate(MODELES):
         P.compte[n] = int((i["modele"] == k).sum())
     W2.ecrire_instances("bati", [(f"Bati/SM_{n}", float(d)) for n, d in MODELES.items()], i)

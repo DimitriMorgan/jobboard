@@ -7,9 +7,9 @@
    "contour_bdcarto": 1544,
    "estimee": 220
   },
-  "triangles": 654932,
+  "triangles": 655515,
   "toits_refaits": {
-   "arbre": 925,
+   "arbre": 924,
    "toit_au_sol": 289,
    "bord_du_carre": 23
   },
@@ -37,9 +37,9 @@
    "contour_bdcarto": 1248,
    "estimee": 175
   },
-  "triangles": 560121,
+  "triangles": 560704,
   "toits_refaits": {
-   "arbre": 827,
+   "arbre": 826,
    "toit_au_sol": 236
   },
   "toits_refaits_dont_plus_du_quart_deduit": 32,

@@ -28,8 +28,8 @@
   "terrain_au_dessus_du_toit": 0,
   "autres": [
    {
-    "attendu": "BD31888",
-    "obtenu": "BD33865"
+    "attendu": "BD33865",
+    "obtenu": "BD31888"
    },
    {
     "attendu": "BD35230",
@@ -142,7 +142,7 @@
   "plus_bas_sous_le_sol_m": 0,
   "distance_m_centiles_10_50_90": [
    8.5,
-   75.2,
+   69.0,
    82.8
   ]
  }

@@ -645,7 +645,7 @@ def auti(a, H):
         long = al.uniform(.34, .50, n) * (.72 + .4 * np.sin(np.pi * np.clip(s + .1, 0, 1)))
         vert = s > al.uniform(.62, .95)                # les vieilles feuilles reverdissent
         for q, nature in ((~vert, "verte"), (vert, "seche")):
-            a.feuilles("retombe", base[q], avant[q], np.stack([0 * s, 1 + 0 * s, 0 * s], 1)[q] + al.normal(0, .15, (q.sum(), 3)), long[q], long[q] * .27, nature, .25 + .7 * al.random(q.sum()), .18)
+            a.feuilles("auti", base[q], avant[q], np.stack([0 * s, 1 + 0 * s, 0 * s], 1)[q] + al.normal(0, .15, (q.sum(), 3)), long[q], long[q] * .27, nature, .25 + .7 * al.random(q.sum()), .18)
     return np.array([0, H * .55, 0]), (.6, H * .5, .6)
 
 
@@ -669,20 +669,44 @@ def buisson(a, H, R, n, forme, taille, brin, brins, part, fleurs=None, haut=.40)
     return centre, (R, H * .45, R)
 
 
-# Feuille d'auti : lancéolée, gouttière au milieu, la pointe retombe
-A.FEUILLES["retombe"] = ([[0, 0, 0], [-.10, .10, .12], [.10, .10, .12], [-.40, .16, .35], [0, 0, .35], [.40, .16, .35], [-.46, .10, .62], [0, -.06, .62], [.46, .10, .62], [0, -.38, 1]],
-                         [(0, 4, 1), (0, 2, 4), (1, 4, 3), (2, 5, 4), (3, 4, 7), (3, 7, 6), (4, 5, 8), (4, 8, 7), (6, 7, 9), (7, 8, 9)])
-A.FEUILLES["etoile"] = ([[0, .03, .5]] + [[r * np.sin(t), h, .5 + r * np.cos(t)] for k in np.arange(7) * 2 * np.pi / 7 for r, t, h in ((.20, k - .30, .05), (.50, k, .10), (.20, k + .30, .05))],
-                        [t for i in range(7) for t in ((0, 1 + 3 * i, 2 + 3 * i), (0, 2 + 3 * i, 3 + 3 * i))])
-A.FEUILLES["bractee"] = ([[0, .0, .5]] + [[r * np.sin(t), h, .5 + r * np.cos(t)] for k in np.arange(3) * 2 * np.pi / 3 for r, t, h in ((.30, k - .75, .18), (.52, k, .30), (.30, k + .75, .18))],
-                         [t for i in range(3) for t in ((0, 1 + 3 * i, 2 + 3 * i), (0, 2 + 3 * i, 3 + 3 * i))])
+def liane(a, H, n, forme, taille, brin, brins, fleurs=None):
+    """Liane sur un panneau de clôture de 2 m sur 1 m, étiré à la hauteur voulue par la table : elle passe par-dessus, retombe des deux côtés et laisse voir la clôture par endroits."""
+    al = a.al
+    d = al.uniform(0, 6.28, 5)
+    x = al.uniform(-1.06, 1.06, n)
+    plein = np.clip(.62 + .34 * np.sin(x * 2.3 + d[0]) + .16 * np.sin(x * 6.1 + d[1]), .12, 1) * np.clip((1.12 - np.abs(x)) * 5, .3, 1)      # jusqu'où elle descend
+    t = al.uniform(0, 1, n) ** 1.7
+    y, cote = 1.04 - plein * t, np.where(al.random(n) < .5, -1., 1.)
+    gonfle = .05 + .13 * np.sin(np.pi * np.clip(1 - t * .8, 0, 1)) * (.6 + .4 * np.sin(x * 3.7 + d[2]))
+    haut = t < .16
+    y = np.where(haut, 1.02 + al.uniform(0, .15, n) * plein, y)
+    p = np.stack([x, y, np.where(haut, al.uniform(-.11, .11, n), cote * gonfle)], 1)
+    for k in range(4):
+        pied = al.uniform(-.9, .9)
+        a.charpente(np.array([pied, -.05, al.choice([-.10, .10])]), p[np.argsort(np.abs(x - pied))[: n // 5]][k % 2::2], .013, .004, .7, k=(2, 2, 2))
+    a.touffes(forme, p, brin, taille, .15, brins, tombe=.30, face=.55, galbe=.16)
+    if fleurs:
+        f, m, g = fleurs
+        q = al.choice(n, m)
+        axe = unite(np.stack([al.normal(0, .3, m), .3 + al.random(m), np.where(haut[q], al.normal(0, .5, m), cote[q])], 1))
+        coeur, avant, l = p[q] + axe * al.uniform(.08, .17, (m, 1)) + al.normal(0, .05, (m, 3)), unite(np.cross(axe, al.normal(0, 1, (m, 3)))), g * al.uniform(.8, 1.2, m)
+        a.feuilles(f, coeur - avant * l[:, None] / 2, avant, axe, l, l, "fleur")
+    return np.array([0, .75, 0]), (1.1, .5, .28)
+
+
 # nom : (fonction, hauteur, arguments, graine, couleurs). Longueurs de feuilles : auti 30-60 cm, croton 8-25 cm, bougainvillier 4-10 cm, tiare tahiti 5-15 cm (flores, de mémoire)
 PLANTES = {
     "auti": (auti, 1.55, (), 9401, A.c((.155, .012, .030), (.12, .095, .070), seche=(.050, .062, .018))),
-    "croton": (buisson, 1.25, (.62, 70, "lancee", (.17, .052), 9, 5, ("seche", .38)), 9402, A.c((.23, .185, .014), (.10, .08, .06), seche=(.25, .030, .010))),
-    "bougainvillier": (buisson, 1.9, (1.25, 120, "coeur", (.075, .05), 7, 7, None, ("bractee", 1500, .072)), 9403, A.c((.045, .092, .020), (.10, .075, .05), fleur=(.50, .018, .19))),
-    "tiare": (buisson, 1.35, (.75, 95, "ovale", (.115, .055), 8, 6, None, ("etoile", 42, .085)), 9404, A.c((.034, .080, .018), (.10, .085, .07), fleur=(.70, .69, .58))),
+    "croton": (buisson, 1.25, (.62, 70, "croton", (.17, .052), 9, 5, ("seche", .38)), 9402, A.c((.23, .185, .014), (.10, .08, .06), seche=(.25, .030, .010))),
+    "bougainvillier": (buisson, 1.9, (1.25, 120, "bougainvillier", (.075, .05), 7, 7, None, ("bractees", 1500, .072)), 9403, A.c((.045, .092, .020), (.10, .075, .05), fleur=(.50, .018, .19))),
+    "tiare": (buisson, 1.35, (.75, 95, "tiare", (.115, .055), 8, 6, None, ("etoile_tiare", 42, .085)), 9404, A.c((.034, .080, .018), (.10, .085, .07), fleur=(.70, .69, .58))),
+    # posées sur les clôtures par 94a_abords.py
+    "liane": (liane, 1.20, (165, "purau", (.088, .066), 7, 6), 9405, A.c((.046, .100, .018), (.09, .07, .05))),
+    "liane_fleurie": (liane, 1.20, (150, "bougainvillier", (.070, .048), 7, 7, ("bractees", 620, .070)), 9406, A.c((.043, .090, .020), (.10, .075, .05), fleur=(.50, .022, .17))),
 }
+
+
+LIMBES = {"auti": "palme", "croton": "goyavier", "bougainvillier": "purau", "tiare": "mape", "liane": "purau", "liane_fleurie": "purau"}          # image des nervures (limbes.py)
 
 
 def planter(nom):
@@ -700,7 +724,7 @@ def planter(nom):
     O.deposer(SORTIE / f"{nom}.tmp", SORTIE / f"{nom}.glb")
     P = parties[0]["sommets"]
     return {"nom": nom, "fichier": f"{nom}.glb", "plante": True, "hauteur_m": round(float(P[:, 1].max()), 2), "rayon_m": round(float(np.percentile(np.hypot(P[:, 0], P[:, 2]), 98)), 2),
-            "triangles": int(sum(len(p["triangles"]) for p in parties)), "couleurs": couleurs, "licence": O.LICENCE}
+            "triangles": int(sum(len(p["triangles"]) for p in parties)), "couleurs": couleurs, "limbe": LIMBES[nom], "licence": O.LICENCE}
 
 
 # ---------------------------------------------------------------- catalogue

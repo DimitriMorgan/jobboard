@@ -8,22 +8,13 @@ import unreal
 from commun import PRODUITS
 
 from .base import DOSSIER, F1, F3, MP, collection, dire, eal, enregistrer, hlsl, importer, instance, lampes, lire_texture, mel, noeud, poser, refaire_matiere, relier, sortir, terminer, texture
-from . import rue
+from . import limites, rue, usure
 from .sol import grains, uv_grain
 
 ETIQUETTE = "Habillage"
 MODELES = PRODUITS / "modeles"
 F2 = unreal.CustomMaterialOutputType.CMOT_FLOAT2
 
-MARQUAGE = """
-// La peinture s'en va d'abord sur les gravillons, et par plaques là où passent les roues : l'usure des vues de rue de 2019 et de 2025
-float Plaque = smoothstep(0.38, 0.62, Grand.g);
-float Use = saturate((G.g - lerp(0.30, 0.50, Plaque)) * 5.0);
-Rugosite = 0.72;
-float3 C = lerp(float3(0.13, 0.127, 0.123), float3(0.50, 0.50, 0.47), lerp(lerp(0.62, 0.22, Plaque), 1.0, Use)) * lerp(0.80, 1.1, G.r);
-Lumiere = C * Lampes;
-return C;
-"""
 MURET = """
 float Net = saturate(1.0 - Distance / 9000.0);
 float3 C = Sommet * lerp(1.0, Enduit.g * 2.0, 0.6 * Net);
@@ -205,24 +196,6 @@ def matiere_vitrage(mpc):
     for v, x in HABITACLES.items():                                                    # les mêmes, avec quelqu'un au volant : vie.py les donne aux voitures qui roulent
         instance(f"Objets/MI_conduite_{v}", m, nombres=dict(zip(noms, map(float, (*x, 1)))))
     return {v: instance(f"Objets/MI_vitre_{v}", m, nombres=dict(zip(noms, map(float, x)))) for v, x in HABITACLES.items()}
-
-
-def matiere_marquage(g):
-    m = refaire_matiere("M_Marquage")
-    pos = noeud(m, unreal.MaterialExpressionWorldPosition, -2200, 0)
-    u = uv_grain(m, {"P": (pos, "")}, 90, 200)
-    grand = uv_grain(m, {"P": (pos, "")}, 530, 500)
-    k = hlsl(m, MARQUAGE, {"Grand": (lire_texture(m, "GoudronGrand", (grand, ""), g["Goudron"][0], "detail", y=500, parametre=False), "RGBA"), "G": (lire_texture(m, "Goudron", (u, ""), g["Goudron"][0], "detail", y=200, parametre=False), "RGBA"), "Lampes": lampes(m)}, {"Rugosite": F1, "Lumiere": F3}, nom="Peinture")
-    sortir(k, "Lumiere", MP.MP_EMISSIVE_COLOR)
-    sortir(k, "return", MP.MP_BASE_COLOR)
-    sortir(k, "Rugosite", MP.MP_ROUGHNESS)
-    # Le trait avance vers l'œil sans bouger à l'image : le terrain, simplifié de loin, passerait sinon par-dessus
-    v = hlsl(m, "float3 V = Cam - P; float L = length(V); return V / max(L, 1.0) * min(L * 0.0022, L * 0.5);",
-             {"P": (noeud(m, unreal.MaterialExpressionWorldPosition, -1200, 600,
-                          world_position_shader_offset=unreal.WorldPositionIncludedOffsets.WPT_EXCLUDE_ALL_SHADER_OFFSETS), ""),
-              "Cam": (noeud(m, unreal.MaterialExpressionCameraPositionWS, -1200, 700), "")}, y=600, nom="Devant")
-    sortir(v, "", MP.MP_WORLD_POSITION_OFFSET)
-    return terminer(m)
 
 
 PISCINE = """
@@ -437,25 +410,27 @@ def nanite(s, secours, actif=True, grossir=True):
     e.set_nanite_settings(s, n, apply_changes=False)
     c = e.get_lod_build_settings(s, 0)
     c.distance_field_resolution_scale = 0
+    c.use_full_precision_u_vs = not actif                # en m le long d'une rue : à 1 km, la demi-précision saute de 50 cm en 50 cm. Nanite range les siennes à part
     e.set_lod_build_settings(s, 0, c)
 
 
 def faire(acteurs, pipe):
     g = grains()
     mpc = collection()
-    habits = {"Marquage": matiere_marquage(g), "Bordure": matiere_mur("M_Muret", g)}
-    habits |= {"Muret": habits["Bordure"], "Monument": habits["Bordure"], "Piscine": matiere_piscine(), "Mur": unreal.load_asset(f"{DOSSIER}/M_Mur"), "Toit": unreal.load_asset(f"{DOSSIER}/MI_Toit")}
+    muret = matiere_mur("M_Muret", g)
+    habits = usure.matieres(g) | {"Muret": muret, "Monument": muret, "Piscine": matiere_piscine(), "Mur": unreal.load_asset(f"{DOSSIER}/M_Mur"), "Toit": unreal.load_asset(f"{DOSSIER}/MI_Toit")}
     habits["Enseigne"] = matiere_enseigne(mpc, g)
+    habits |= limites.matieres()                         # murs et clôtures des parcelles
     objets, vitrages = matieres_objets(mpc), matiere_vitrage(mpc)
     habits["Vitre"] = objets["autre", "Verre"]
     habits["Sol"] = unreal.load_asset(f"{DOSSIER}/MI_Sol_Pilote")
     habits |= {"Bati": matiere_bati(g), "Tag": matiere_tag(), "Lampe": objets["bati", "Lampe"]}
     d = f"{DOSSIER}/Habillage"
     faits = []
-    for genre in ("rues", "murs", "monuments", "voisins", "auvents", "volumes", "enseignes", "cables", "toitures", "avaloirs", "ponts", "bati", "tags"):
+    for genre in ("rues", "murs", "monuments", "voisins", "auvents", "volumes", "enseignes", "cables", "toitures", "couverture", "murets", "avaloirs", "ponts", "bati", "port", "tags", "sols"):
         for t in json.loads((PRODUITS / "gltf" / f"habillage_{genre}.json").read_text(encoding="utf-8"))["tuiles"]:
             f = PRODUITS / "gltf" / t["fichier"]
-            chemin, marque = f"{d}/{f.stem}", f"{f.stat().st_size} {f.stat().st_mtime_ns} v{2 if genre == 'cables' else 1}"
+            chemin, marque = f"{d}/{f.stem}", f"{f.stat().st_size} {f.stat().st_mtime_ns} v{2 if genre in ('cables', 'rues') else 1}"
             s = unreal.load_asset(chemin) if eal.does_asset_exist(chemin) else None
             if not s or eal.get_metadata_tag(s, "Source") != marque:
                 importer(f, d, pipe)
@@ -466,12 +441,12 @@ def faire(acteurs, pipe):
                 if genre == "ponts":                    # on marche dessus
                     s.get_editor_property("body_setup").set_editor_property("collision_trace_flag", unreal.CollisionTraceFlag.CTF_USE_COMPLEX_AS_SIMPLE)
                 # Les traits se décalent vers l'œil, et Nanite réduit de loin un câble à de grandes toiles noires : tous deux restent hors de Nanite
-                nanite(s, .2, genre not in ("rues", "cables", "tags"))
+                nanite(s, .2, genre not in ("rues", "cables", "tags", "sols"))
                 eal.set_metadata_tag(s, "Source", marque)
                 faits.append(s)
             a = poser(acteurs, s, f.stem, unreal.Vector(*t["position_unreal_cm"]), ETIQUETTE)
-            # Un monument, un bloc de toiture, un pont sont mesurés : ils restent visibles dans la vue de provenance. TahitiModeJeu lit l'étiquette Sol
-            a.set_editor_property("tags", {"monuments": [], "toitures": [], "ponts": ["Sol"]}.get(genre, [ETIQUETTE]) + ["etape_habillage"])
+            # Un monument, un bloc de toiture, un muret lu au laser, un pont sont mesurés : ils restent visibles dans la vue de provenance. TahitiModeJeu lit l'étiquette Sol
+            a.set_editor_property("tags", {"monuments": [], "toitures": [], "murets": [], "ponts": ["Sol"]}.get(genre, [ETIQUETTE]) + ["etape_habillage"])
             c = a.static_mesh_component
             if genre != "ponts":
                 c.set_collision_enabled(unreal.CollisionEnabled.NO_COLLISION)
@@ -480,10 +455,12 @@ def faire(acteurs, pipe):
                 c.set_cull_distance(110000)
             if genre in ("cables", "tags"):
                 c.set_cull_distance(80000)
-            if genre == "tags":
+            if genre in ("tags", "sols"):
                 c.set_editor_property("cast_shadow", False)
-    for nom in ("grillage", "barreaux", "tole", "rocher_a", "rocher_b", "rocher_c"):
-        s = modele(MODELES / "clotures" / f"{nom}.glb", "clotures", nom, {k: v for (fam, k), v in objets.items() if fam == "cloture"}, pipe)
+            if genre == "sols":                             # calques : ils s'effacent d'eux-mêmes avant cette distance
+                c.set_cull_distance(usure.EFFACER)
+    for f in sorted((MODELES / "clotures").glob("*.glb")):   # panneaux et rochers de 78b_limites.py, portails de 94a_abords.py
+        s = modele(f, "clotures", f.stem, {"Sombre": objets["cloture", "Sombre"], **habits}, pipe)
         faits += [s] if s else []
     f = MODELES / "bati" / "bati.json"                       # 93_bati.py
     for o in json.loads(f.read_text(encoding="utf-8"))["objets"] if f.exists() else []:
@@ -501,6 +478,7 @@ def faire(acteurs, pipe):
         vitre = {"Verre": vitrages[o["nom"]]} if o["nom"] in vitrages else {}
         s = modele(MODELES / "objets" / o["fichier"], "Objets", o["nom"], {k: v for (q, k), v in objets.items() if q == fam} | vitre, pipe)
         faits += [s] if s else []
+    faits += usure.modeles(modele, pipe)                 # touffes au pied des murs : 98_sols.py
     faits += rue.modeles(modele, g, pipe)                # petit mobilier des rues : 92_rue.py
     for s in faits:
         enregistrer(s)

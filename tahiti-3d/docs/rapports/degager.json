@@ -1,63 +1,63 @@
 {
  "avant": {
   "troncs_qui_coupent": {
-   "total": 675,
-   "un_mur_ou_un_toit": 220,
+   "total": 674,
+   "un_mur_ou_un_toit": 221,
    "un_balcon_ou_une_avancee": 340,
    "un_auvent": 31,
-   "une_enseigne": 0,
+   "une_enseigne": 1,
    "un_monument": 10,
-   "un_equipement_de_facade": 2,
-   "pied_dans_un_batiment": 72
+   "un_equipement_de_facade": 3,
+   "pied_dans_un_batiment": 68
   },
   "par_espece": {
-   "badamier": 52,
-   "cocotier": 315,
-   "flamboyant": 40,
-   "foret": 167,
-   "manguier": 51,
-   "marumaru": 6,
-   "uru": 44
+   "badamier": 42,
+   "cocotier": 321,
+   "flamboyant": 35,
+   "foret": 164,
+   "manguier": 62,
+   "marumaru": 8,
+   "uru": 42
   },
   "sans_tronc_pied_dans_un_batiment": 4,
-  "plantes_au_moins_5_pour_100_de_feuilles_dans_les_murs": 3743,
-  "feuillage_dans_les_murs_en_plantes_entieres": 679.4,
-  "plantes_sur_une_voiture_garee": 1152,
-  "dont_au_moins_une_feuille_sur_cinquante": 729,
-  "pieds_sur_la_chaussee": 6
+  "plantes_au_moins_5_pour_100_de_feuilles_dans_les_murs": 3617,
+  "feuillage_dans_les_murs_en_plantes_entieres": 665.9,
+  "plantes_sur_une_voiture_garee": 1171,
+  "dont_au_moins_une_feuille_sur_cinquante": 755,
+  "pieds_sur_la_chaussee": 4
  },
  "apres": {
   "troncs_qui_coupent": {
    "total": 49,
-   "un_mur_ou_un_toit": 9,
-   "un_balcon_ou_une_avancee": 0,
+   "un_mur_ou_un_toit": 13,
+   "un_balcon_ou_une_avancee": 1,
    "un_auvent": 1,
    "une_enseigne": 0,
    "un_monument": 2,
    "un_equipement_de_facade": 0,
-   "pied_dans_un_batiment": 37
+   "pied_dans_un_batiment": 32
   },
   "par_espece": {
-   "badamier": 0,
-   "cocotier": 15,
-   "flamboyant": 7,
-   "foret": 26,
+   "badamier": 1,
+   "cocotier": 16,
+   "flamboyant": 3,
+   "foret": 27,
    "manguier": 0,
    "marumaru": 1,
-   "uru": 0
+   "uru": 1
   },
   "sans_tronc_pied_dans_un_batiment": 0,
-  "plantes_au_moins_5_pour_100_de_feuilles_dans_les_murs": 2461,
-  "feuillage_dans_les_murs_en_plantes_entieres": 428.8,
-  "plantes_sur_une_voiture_garee": 366,
-  "dont_au_moins_une_feuille_sur_cinquante": 50,
+  "plantes_au_moins_5_pour_100_de_feuilles_dans_les_murs": 2537,
+  "feuillage_dans_les_murs_en_plantes_entieres": 438.9,
+  "plantes_sur_une_voiture_garee": 380,
+  "dont_au_moins_une_feuille_sur_cinquante": 53,
   "pieds_sur_la_chaussee": 0
  },
- "cocotiers_replantes": 616,
- "arbres_penches_ou_decales": 1814,
- "changes_d_espece": 54,
+ "cocotiers_replantes": 611,
+ "arbres_penches_ou_decales": 1824,
+ "changes_d_espece": 50,
  "semes_retires": 0,
- "changes_pour_une_voiture": 3,
+ "changes_pour_une_voiture": 12,
  "sans_solution": [
   [
    "foret_a",
@@ -80,7 +80,7 @@
    8060340.3
   ],
   [
-   "flamboyant_vert",
+   "foret_a",
    228837.5,
    8060500.3
   ],
@@ -95,39 +95,24 @@
    8060135.1
   ],
   [
-   "flamboyant_vert",
+   "manguier_a",
    229140.1,
    8060081.3
   ],
   [
    "cocotier_11",
-   226790.8,
-   8059943.2
+   226788.8,
+   8059941.4
   ],
   [
-   "uru_a",
+   "manguier_a",
    226873.7,
    8059921.4
   ],
   [
    "cocotier_18",
-   228962.7,
-   8059843.2
-  ],
-  [
-   "uru_a",
-   229181.7,
-   8060054.2
-  ],
-  [
-   "foret_a",
-   229270.5,
-   8059952.1
-  ],
-  [
-   "foret_c",
-   229272.1,
-   8059849.8
+   228958.1,
+   8059843.8
   ],
   [
    "foret_b",
@@ -155,7 +140,7 @@
    8059711.3
   ],
   [
-   "foret_a",
+   "flamboyant_vert",
    227529.4,
    8059596.6
   ],
@@ -170,7 +155,7 @@
    8059656.9
   ],
   [
-   "flamboyant_vert",
+   "foret_a",
    229295.8,
    8059707.8
   ],
@@ -180,24 +165,24 @@
    8059429.2
   ],
   [
-   "foret_e",
-   227621.5,
-   8059537.5
-  ],
-  [
-   "foret_e",
+   "foret_b",
    227639.1,
    8059537.2
   ],
   [
+   "cocotier_14",
+   227533.2,
+   8059260.3
+  ],
+  [
    "cocotier_8",
-   227454.2,
-   8059202.3
+   227454.0,
+   8059203.8
   ],
   [
    "cocotier_14",
-   227447.0,
-   8059154.4
+   227447.2,
+   8059154.5
   ],
   [
    "cocotier_8",
@@ -205,44 +190,39 @@
    8059137.3
   ],
   [
-   "cocotier_14",
-   227451.3,
-   8059081.6
+   "cocotier_11",
+   227450.7,
+   8059080.2
   ],
   [
-   "foret_a",
+   "foret_e",
    227476.5,
    8059299.6
   ],
   [
-   "manguier_a",
+   "flamboyant_vert",
    227638.2,
    8059184.2
   ],
   [
-   "manguier_a",
-   228383.7,
-   8059085.7
-  ],
-  [
-   "foret_a",
+   "foret_e",
    228639.8,
    8059261.7
   ],
   [
-   "foret_b",
+   "foret_a",
    228641.7,
    8059249.6
   ],
   [
    "cocotier_11",
-   227484.2,
-   8058964.9
+   227487.8,
+   8058965.2
   ],
   [
-   "cocotier_14",
-   227415.8,
-   8058945.6
+   "cocotier_11",
+   227418.2,
+   8058945.3
   ],
   [
    "foret_c",
@@ -251,8 +231,8 @@
   ],
   [
    "cocotier_11",
-   227587.9,
-   8058796.9
+   227587.8,
+   8058797.0
   ],
   [
    "foret_b",
@@ -260,14 +240,14 @@
    8059011.2
   ],
   [
-   "flamboyant_vert",
+   "uru_a",
    227620.5,
    8058837.6
   ],
   [
    "cocotier_8",
-   228223.8,
-   8059015.4
+   228225.2,
+   8059015.0
   ],
   [
    "foret_b",
@@ -275,7 +255,7 @@
    8059012.2
   ],
   [
-   "flamboyant_vert",
+   "foret_a",
    228842.9,
    8059004.5
   ],
@@ -295,7 +275,7 @@
    8059025.7
   ],
   [
-   "manguier_a",
+   "uru_a",
    229160.2,
    8059026.2
   ],
@@ -315,24 +295,24 @@
    8058545.8
   ],
   [
-   "foret_a",
+   "flamboyant_vert",
    227245.7,
    8058653.7
   ],
   [
-   "cocotier_8",
-   227537.7,
-   8058746.3
+   "cocotier_11",
+   227539.4,
+   8058744.9
+  ],
+  [
+   "cocotier_14",
+   227616.4,
+   8058778.7
   ],
   [
    "cocotier_18",
-   227617.7,
-   8058780.2
-  ],
-  [
-   "cocotier_18",
-   227628.2,
-   8058772.9
+   227628.1,
+   8058772.7
   ],
   [
    "foret_f",
@@ -340,9 +320,14 @@
    8058783.6
   ],
   [
-   "cocotier_11",
-   226782.9,
-   8058512.8
+   "badamier_a",
+   227649.8,
+   8058732.8
+  ],
+  [
+   "cocotier_8",
+   226726.5,
+   8058490.4
   ],
   [
    "foret_f",
@@ -351,28 +336,28 @@
   ],
   [
    "flamboyant_vert",
+   228471.3,
+   8058325.2
+  ],
+  [
+   "uru_a",
    228473.6,
    8058323.7
   ],
   [
-   "flamboyant_vert",
+   "foret_a",
    226462.0,
    8058256.7
   ],
   [
-   "manguier_a",
+   "uru_a",
    226449.4,
    8058247.0
   ],
   [
-   "foret_b",
+   "foret_a",
    227062.7,
    8058262.2
-  ],
-  [
-   "foret_c",
-   227255.2,
-   8058136.2
   ],
   [
    "foret_a",
@@ -385,12 +370,12 @@
    8058008.6
   ],
   [
-   "cocotier_8",
-   227261.0,
-   8057855.6
+   "cocotier_11",
+   227262.0,
+   8057854.7
   ],
   [
-   "foret_a",
+   "foret_e",
    228168.2,
    8057923.8
   ],
@@ -400,7 +385,7 @@
    8057774.2
   ],
   [
-   "uru_a",
+   "manguier_a",
    225547.7,
    8057651.3
   ],
@@ -410,7 +395,7 @@
    8057732.8
   ],
   [
-   "foret_a",
+   "foret_e",
    229133.8,
    8057704.2
   ],
@@ -430,7 +415,7 @@
    8057378.8
   ],
   [
-   "marumaru_b",
+   "flamboyant_fleuri",
    229468.8,
    8057464.2
   ],
@@ -440,13 +425,13 @@
    8057225.8
   ]
  ],
- "sans_solution_total": 76,
- "tournes_ou_tailles": 6608,
+ "sans_solution_total": 73,
+ "tournes_ou_tailles": 6474,
  "taille_mediane_des_tailles": 0.8,
- "plantes_basses_poussees": 1957,
+ "plantes_basses_poussees": 1985,
  "plantes_basses_retirees": {
-  "en_tout": 173,
-  "vues_au_laser": 58
+  "en_tout": 182,
+  "vues_au_laser": 62
  },
- "instances": 340592
+ "instances": 340974
 }

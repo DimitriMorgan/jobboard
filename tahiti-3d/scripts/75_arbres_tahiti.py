@@ -1,11 +1,13 @@
 """Fabrique les arbres de Papeete en géométrie pleine, à instancier en masse sous Nanite.
 
 Usage : python scripts/75_arbres_tahiti.py [produire] [controler] [planche] [nom de modèle...]
-Sans argument : tout. Aucune texture à trous : chaque feuille est une forme opaque de 4 à 20 triangles.
+Sans argument : tout. Aucune texture à trous : chaque feuille est une forme opaque. À moins de 3,6 m du sol, où on la frôle, son contour suit une
+courbe à 0,8 mm près (limbes.py) ; plus haut il s'allège, et au-delà de 8 m il redescend à 4 à 20 triangles.
 Deux matières par arbre, `Feuillage` et `Ecorce` ; couleurs de sommets (RGBA 8 bits linéaire) :
 R teinte propre à la feuille, V occultation (0 au coeur), B nature (0 verte, 85 rousse ou sèche,
 168 fleur, 255 fruit), A souplesse au vent. UV : position dans la feuille ; en mètres sur l'écorce.
 Sur l'écorce : R clarté, V ciel vu, B terre du pied.
+Normales du feuillage : celles de la feuille elle-même. UV1 : la direction du dehors de la couronne, que la matière mêle à la normale (octaèdre, repère d'Unreal).
 
 La taille des feuilles vient de flores (REEL, avec les sources). Le reste des proportions (port, forme) est écrit
 DE MÉMOIRE de la botanique courante, pas mesuré : à corriger sur photos de Papeete.
@@ -19,6 +21,7 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 from scipy import ndimage as ndi
 
+import limbes
 from commun import DONNEES, PRODUITS
 from maillage import ecrire_glb
 
@@ -42,7 +45,7 @@ COULEURS = {"manguier": c((.030, .062, .017), (.060, .046, .034)),
             "badamier": c((.052, .108, .024), (.080, .063, .047), seche=(.24, .055, .012)),
             "marumaru": c((.048, .090, .027), (.070, .060, .051)),
             "flamboyant": c((.055, .112, .024), (.105, .085, .064), fleur=(.50, .030, .006)),
-            "bananier": c((.060, .120, .030), (.085, .095, .030), seche=(.17, .11, .045), fruit=(.16, .22, .03)),
+            "bananier": c((.060, .120, .030), (.085, .095, .030), seche=(.155, .110, .062), fruit=(.16, .22, .03)),
             "foret": c((.032, .068, .019), (.11, .09, .07)),
             "fourre": c((.036, .080, .020), (.10, .08, .055)),
             "haie_fleurie": c((.036, .078, .021), (.09, .07, .05), fleur=(.52, .012, .022), fruit=(.55, .33, .04)),
@@ -161,11 +164,23 @@ FEUILLES = {
 }
 
 
+# Les mêmes feuilles, vues de près : trois gabarits par espèce, à contour courbe. La colonne de droite : la forme sobre du haut des arbres
+PRES = limbes.gabarits(REEL)
+SOBRE = {"uru": "lobee", "manguier": "lancee", "goyavier": "lancee", "jambosier": "lancee", "croton": "lancee", "mape": "ovale", "tiare": "ovale", "badamier": "obovale", "purau": "coeur",
+         "bougainvillier": "coeur", "hibiscus_f": "dentee", "tulipier": "pennee", "plume_7": "plume_7", "plume_9": "plume_9"}
+# Image des nervures (limbes.py), par espèce ou par modèle
+IMAGES = {"manguier": "manguier", "uru": "uru", "badamier": "badamier", "marumaru": "foliole", "flamboyant": "foliole", "bananier": "bananier", "foret": "mape", "fourre": "mape", "haie_fleurie": "hibiscus",
+          "cocotier": "palme", "foret_a": "purau", "foret_d": "foliole", "foret_e": "purau", "foret_f": "foliole", "fourre_a": "goyavier", "fourre_b": "jambosier", "fourre_c": "purau", "fourre_e": "purau",
+          "fourre_f": "foliole"}
+FROLE, HAUT = 3., 6.5           # m au-dessus du sol, l'arbre une fois posé : de près en dessous, sobre au-dessus
+
+
 class Arbre:
     """Accumule le bois et le feuillage, puis calcule normales et couleurs."""
 
     def __init__(self, graine, pose=1.):
         self.al = np.random.default_rng(graine)
+        self.fe = np.random.default_rng(graine + 9000)          # choix du gabarit, à part : il ne déplace rien
         self.bo = np.random.default_rng(graine + 5000)          # hasard du bois, à part : retoucher un tronc ne déplace pas les feuilles
         self.col = None                    # haut du tronc : centre et rayon, d'où partent les maîtresses branches
         self.nom = ""
@@ -303,23 +318,36 @@ class Arbre:
         n = len(base)
         if not n:
             return
-        V, T = FEUILLES[forme]
-        V, T = np.array(V, "f8"), np.array(T)
-        k = len(V)
         avant = unite(avant)
         cote = unite(np.cross(avant, haut))
         dessus = np.cross(cote, avant)
-        long, large = np.broadcast_to(long, n)[:, None], np.broadcast_to(large, n)[:, None]
-        x, y, z = V[None, :, 0] * large, V[None, :, 1] * large, V[None, :, 2] * long
+        long, large, teinte = np.broadcast_to(long, n)[:, None], np.broadcast_to(large, n)[:, None], np.broadcast_to(teinte, n)
         if galbe:
-            z2 = np.clip(V[None, :, 2], 0, 1) ** 2
-            x = x * self.al.uniform(.86, 1.14, (n, 1)) + self.al.normal(0, .05, (n, 1)) * long * z2
-            y = y * self.al.uniform(.2, 1.9, (n, 1)) - galbe * self.al.uniform(.1, 1.9, (n, 1)) * long * z2
-        P = base[:, None] + cote[:, None] * x[..., None] + dessus[:, None] * y[..., None] + avant[:, None] * z[..., None]
-        I = (T[None] + k * np.arange(n)[:, None, None]).reshape(-1, 3)
-        uv = np.tile(V[:, 3:] if V.shape[1] > 3 else np.c_[V[:, 0] + .5, V[:, 2]], (n, 1))
-        self.ajouter_lames(P.reshape(-1, 3), uv, I, np.repeat(np.arange(n), k), nature, np.tile(.65 + .35 * np.clip(V[:, 2], 0, 1), n),
-                           np.repeat(np.broadcast_to(teinte, n), k))
+            largeur, biais, pli, chute = (f(a, b, (n, 1)) for f, a, b in ((self.al.uniform, .86, 1.14), (self.al.normal, 0, .05), (self.al.uniform, .2, 1.9), (self.al.uniform, .1, 1.9)))
+        for q, (V, T) in self.gabarits(forme, base[:, 1] * self.pose):
+            m, k = len(q), len(V)
+            x, y, z = V[None, :, 0] * large[q], V[None, :, 1] * large[q], V[None, :, 2] * long[q]
+            if galbe:
+                z2 = np.clip(V[None, :, 2], 0, 1) ** 2
+                x = x * largeur[q] + biais[q] * long[q] * z2
+                y = y * pli[q] - galbe * chute[q] * long[q] * z2
+            P = base[q, None] + cote[q, None] * x[..., None] + dessus[q, None] * y[..., None] + avant[q, None] * z[..., None]
+            I = (T[None] + k * np.arange(m)[:, None, None]).reshape(-1, 3)
+            uv = np.tile(V[:, 3:] if V.shape[1] > 3 else np.c_[V[:, 0] + .5, V[:, 2]], (m, 1))
+            self.ajouter_lames(P.reshape(-1, 3), uv, I, np.repeat(np.arange(m), k), nature, np.tile(.65 + .35 * np.clip(V[:, 2], 0, 1), m), np.repeat(teinte[q], k))
+
+    def gabarits(self, forme, hauteur):
+        """(rangs des feuilles, gabarit) : de près au ras du sol, plus simple en montant. hauteur : au-dessus du sol, en m, l'arbre une fois posé."""
+        if forme not in PRES:
+            return [(np.arange(len(hauteur)), tuple(np.array(x, t) for x, t in zip(FEUILLES[forme], ("f8", "i8"))))]
+        g, tire, r = PRES[forme], self.fe.random(len(hauteur)), []
+        niveau = np.zeros(len(hauteur), int) if "moyen" not in g else np.digitize(hauteur, (FROLE, HAUT if forme in SOBRE else 1e9))
+        for i, l in enumerate((g["fin"], g.get("moyen"), g.get("haut") or ([FEUILLES[SOBRE[forme]]] if forme in SOBRE else None))):
+            for j, (V, T) in enumerate(l or ()):
+                q = np.flatnonzero((niveau == i) & ((tire * len(l)).astype(int) == j))
+                if len(q):
+                    r.append((q, (np.array(V, "f8"), np.array(T))))
+        return r
 
     def ajouter_lames(self, P, uv, I, feuille, nature, vent, teinte=-1.):
         self.lames.append((P, uv, I, feuille + self.n_feuilles, np.full(len(P), NATURE[nature]), vent, np.broadcast_to(teinte, len(P))))
@@ -366,6 +394,13 @@ class Arbre:
             self.ajouter_lames(P, uv, I, np.zeros(len(P), int), "fruit", np.full(len(P), .35))
 
 
+def octaedre(d):
+    """Direction (repère glTF) en deux nombres, dans le repère d'Unreal : (0, 0) regarde le ciel. Constante sur une feuille : rien n'est interpolé."""
+    x, y, z = d[:, 0], d[:, 2], d[:, 1]
+    p = np.stack([x, y], 1) / (np.abs(x) + np.abs(y) + np.abs(z))[:, None]
+    return np.where(z[:, None] < 0, (1 - np.abs(p[:, ::-1])) * np.where(p < 0, -1, 1), p)
+
+
 def vers_le_vide(milieu, aire, volume):
     """Direction où le feuillage s'éclaircit, à l'échelle d'une touffe. Prise sur la couronne entière, elle ferait de chaque arbre une boule lisse."""
     l = np.ptp(milieu, axis=0).max()
@@ -380,7 +415,7 @@ def vers_le_vide(milieu, aire, volume):
 
 
 def terminer(a, centre, axes):
-    """Deux parties prêtes pour le GLB. Normales des feuilles : 45 % la face, 55 % le volume de la touffe."""
+    """Deux parties prêtes pour le GLB. Normales : celles de la feuille. Le volume de la touffe part dans UV1 : la matière en met 55 %, moins de près."""
     al = a.al
     decal = np.cumsum([0] + [len(x[0]) for x in a.lames[:-1]])
     P = np.concatenate([x[0] for x in a.lames])
@@ -407,8 +442,7 @@ def terminer(a, centre, axes):
     Nf = np.zeros_like(P)
     for k in range(3):
         np.add.at(Nf, I[:, k], faces)
-    # les fruits sont des volumes : leur normale reste la leur
-    melange = np.where(nature == NATURE["fruit"], 0., .55)[:, None]
+    # les fruits sont des volumes : leur normale vient de leur centre
     if (nature == NATURE["fruit"]).any():
         s = nature[I[:, 0]] == NATURE["fruit"]
         dehors = unite(P - milieu[fid])
@@ -416,7 +450,7 @@ def terminer(a, centre, axes):
         I[s & inverse] = I[s & inverse][:, ::-1]
         f = nature == NATURE["fruit"]
         Nf[f] = dehors[f]
-    N = unite(unite(Nf) * (1 - melange) + volume[fid] * melange)
+    N = unite(Nf)
 
     # occultation : surface de feuillage traversée vers le ciel ou vers les côtés, la plus faible des sorties
     pas = max(.3, np.ptp(milieu, axis=0).max() / 24)
@@ -433,7 +467,7 @@ def terminer(a, centre, axes):
 
     teinte = al.random(nf)
     C = np.c_[np.where(imposee < 0, teinte[fid], imposee) * 255, occ[fid] * 255, nature, vent * 255].round().astype("u1")
-    feuillage = {"nom": "Feuillage", "sommets": P, "triangles": I, "uv": uv, "normales": N, "couleurs": C}
+    feuillage = {"nom": "Feuillage", "sommets": P, "triangles": I, "uv": uv, "uv1": octaedre(volume)[fid], "normales": N, "couleurs": C, "voix": 1 / np.bincount(fid)[fid]}
 
     bois = a.bois.partie("Ecorce", "écorce")
     Pb = bois["P"].astype("f8")
@@ -516,7 +550,7 @@ def manguier(a, H, R, n):
     p = np.concatenate([p, *masses])
     a.charpente(fourche, p[::2], .026 * H, .022, .72)
     a.charpente(fourche, p[1::2], .022 * H, .020, .62)
-    a.touffes("lancee", p, *TOUFFES[a.nom], tombe=.55, face=.45, bout=.45, galbe=.30)
+    a.touffes("manguier", p, *TOUFFES[a.nom], tombe=.55, face=.45, bout=.45, galbe=.30)
     return centre, (R, H * .45, R)
 
 
@@ -525,7 +559,7 @@ def uru(a, H, R, n):
     centre = np.array([0, H * .63, 0])
     p = dome(a.al, n, centre, R * .9, H * .33, H * .27, creux=.3, bosses=.3)
     a.charpente(fourche, p, .030 * H, .028, .7, k=(4, 3, 2))
-    a.touffes("lobee", p, *TOUFFES[a.nom], tombe=.3, face=.55, bout=.55, galbe=.16)
+    a.touffes("uru", p, *TOUFFES[a.nom], tombe=.3, face=.55, bout=.55, galbe=.16)
     dehors = unite(p - centre)
     a.boules((p + dehors * .45)[a.al.permutation(n)[:24]] - [0, .3, 0], (.10, .115, .10))
     return centre, (R, H * .33, R)
@@ -563,7 +597,7 @@ def badamier(a, H, R, etages):
                     touffes.append(bout)
     touffes.append(np.array([0, H * .95, 0]))
     p = np.array(touffes)
-    a.touffes("obovale", p, *TOUFFES[a.nom], tombe=.02, face=.85, bout=.5, galbe=.14, part=("seche", .12))
+    a.touffes("badamier", p, *TOUFFES[a.nom], tombe=.02, face=.85, bout=.5, galbe=.14, part=("seche", .12))
     return np.array([0, H * .55, 0]), (R, H * .3, R)
 
 
@@ -590,7 +624,7 @@ def flamboyant(a, H, R, n, fleuri):
     return np.array([0, H * .68, 0]), (R, H * .27, R)
 
 
-def foret(a, H, R, n, forme="coeur", lobes=6, etale=(.45, .8), gros=(.30, .52), etage=(-.15, .1), plat=.8, fut=.42):
+def foret(a, H, R, n, forme="purau", lobes=6, etale=(.45, .8), gros=(.30, .52), etage=(-.15, .1), plat=.8, fut=.42):
     """Couronne en masses inégales sur un long fût. Le port (étalé en parasol, étagé, touffu) vient des proportions des masses."""
     al = a.al
     fourche = tronc(a, H * fut, .015 * H, penche=.035, pied=1.6)
@@ -616,7 +650,7 @@ def haie(a, H, R, n, fleurs):
     p = dome(al, n, centre, R * .85, H * .40, H * .42, creux=.25, bosses=.14)
     for k in range(7):
         a.charpente(np.array([al.normal(0, .08), 0, al.normal(0, .08)]), p[k::7], .045, .006, .7, k=(2, 2, 2))
-    a.touffes("dentee", p, *TOUFFES[a.nom], tombe=.2, face=.55, galbe=.16)
+    a.touffes("hibiscus_f", p, *TOUFFES[a.nom], tombe=.2, face=.55, galbe=.16)
     dehors = unite((p - centre) / np.square([R, H * .45, R]))
     if fleurs:
         q = al.choice(np.flatnonzero(dehors[:, 1] > -.3), fleurs, replace=False)
@@ -624,8 +658,8 @@ def haie(a, H, R, n, fleurs):
         avant, taille = unite(np.cross(axe, al.normal(0, 1, (fleurs, 3)))), al.uniform(.10, .135, fleurs) / a.pose
         a.rameaux(p[q], coeur, .004)               # le pédoncule : sans lui, une fleur flotterait hors des feuilles
         coeur = coeur - avant * taille[:, None] / 2
-        a.feuilles("hibiscus", coeur, avant, axe, taille, taille, "fleur")
-        a.feuilles("pistil", coeur, avant, axe, taille, taille, "fruit")
+        a.feuilles("fleur_hibiscus", coeur, avant, axe, taille, taille, "fleur")
+        a.feuilles("colonne", coeur, avant, axe, taille, taille, "fruit")
     return centre, (R, H * .45, R)
 
 
@@ -653,7 +687,7 @@ def bananier(a, H, pieds):
         base = np.array([np.cos(az), 0, np.sin(az)]) * (al.uniform(.3, .55) if i else 0)
         h = H * (.58 if i == 0 else al.uniform(.34, .55))
         sommet = base * 1.5 + [0, h, 0]
-        a.arc(base, sommet, .13 * h / 2.5 + .02, .06, monte=.6, n=8, r_tronc=.2, cotes=10)
+        a.arc(base, sommet, .13 * h / 2.5 + .02, .06, monte=.6, n=8, r_tronc=.2, cotes=18)
         nb = int(al.integers(8, 11))
         for j in range(nb):
             age = j / (nb - 1)
@@ -671,17 +705,19 @@ def bananier(a, H, pieds):
 
 
 def feuille_bananier(a, depart, az, lever, chute, L, demi, age, morte):
-    """Pétiole, nervure courbe et limbe découpé en lanières (deux triangles chacune) : les déchirures du vent."""
+    """Pétiole, nervure courbe et limbe découpé en lambeaux : les déchirures du vent."""
     al = a.al
     n = 30
     s = np.linspace(0, 1, n)
     el = lever - chute * s ** 1.6
     T = np.stack([np.cos(el) * np.cos(az), np.sin(el), np.cos(el) * np.sin(az)], 1)
     C = depart + np.r_[[[0, 0, 0]], np.cumsum(T[:-1] * L * 1.2 / (n - 1), axis=0)]
-    a.branche(C[::3], np.linspace(.04, .008, len(C[::3])), cotes=5, r_tronc=.2)
     lat = np.array([-np.sin(az), 0, np.cos(az)])
     haut = unite(np.cross(lat, T))
     nature = "seche" if morte else "verte"
+    m = m74.Maillage()                                 # la nervure est de la feuille, vert pâle, pas du bois : le milieu de l'image du limbe
+    m74.tube(m, C[::2] - haut[::2] * np.linspace(.016, .004, len(C[::2]))[:, None], .005 + .033 * (1 - s[::2]) ** 1.3, 8)
+    a.ajouter_lames(m.P[0], np.c_[np.full(len(m.P[0]), .5), 4 * m.uv[0][:, 1]], m.I[0], np.zeros(len(m.P[0]), int), nature, np.full(len(m.P[0]), .5), .5)
     largeur = demi * np.clip(np.sin(np.pi * np.clip((s - .1) / .9, 0, 1) ** .75), .0, 1) ** .45
     largeur[s > .99] = demi * .08
     teinte = al.random()
@@ -689,19 +725,35 @@ def feuille_bananier(a, depart, az, lever, chute, L, demi, age, morte):
         roulis = al.uniform(-.2, .25) + (.35 if age < .2 else 0)
         dechire = al.uniform(.2, 1.0, n) * (.15 + .85 * age)
         angle = roulis - (al.random(n) < .22 * (.3 + age)) * al.uniform(.3, 1.1, n) - (1.2 if morte else 0)
+        lambeaux = []                                  # (premier rang, pli, ouverture de la déchirure) : les lanières d'un même lambeau pendent ensemble
         for i in range(3, n - 1):
             if i == 3 or al.random() < .28 * (.3 + age):
-                pli = angle[i]                         # les lanières d'un même lambeau pendent ensemble
-                trou = al.uniform(.05, .35) * dechire[i]
-            else:
-                trou = 0
-            q = []
-            for j, x in ((i, trou), (i + 1, 0)):
-                direction = lat * cote * np.cos(pli) + haut[j] * np.sin(pli) + T[j] * .22
-                q += [C[j] + T[j] * x * .12, C[j] + unite(direction) * largeur[j] * (1 if j % 3 else .97)]
-            uv = [[.5, s[i]], [.5 + .5 * cote, s[i]], [.5, s[i + 1]], [.5 + .5 * cote, s[i + 1]]]
-            a.ajouter_lames(np.array(q), np.array(uv), np.array([[0, 1, 3], [0, 3, 2]]), np.zeros(4, int), nature,
-                            np.array([.5, 1, .5, 1]), teinte)
+                lambeaux.append((i, angle[i], al.uniform(.05, .35) * dechire[i]))
+        for (i, pli, trou), fin in zip(lambeaux, [x[0] for x in lambeaux[1:]] + [n - 1]):
+            lambeau(a, C, T, lat * cote, haut, largeur, s, i, fin, pli, trou if i > 3 else 0., cote, nature, teinte)
+
+
+def lambeau(a, C, T, lat, haut, largeur, s, i, fin, pli, trou, cote, nature, teinte):
+    """Un morceau de limbe entre deux déchirures : bombé en travers, d'un seul tenant, le bord libre gondolé et les coins ronds. i, fin : ses rangs sur la nervure."""
+    fe, j = a.fe, np.arange(i, fin + 1)
+    t = np.array([0, .22, .48, .74, .92, 1.])
+    m, k = len(j), len(t)
+    direction = unite(lat * np.cos(pli) + haut[j] * np.sin(pli) + T[j] * .22)
+    dehors = unite(np.cross(direction, T[j])) * cote                           # le dessus du limbe
+    large = largeur[j]
+    P = C[j][:, None] + direction[:, None] * (large[:, None] * t)[..., None]
+    bombe = .10 * np.sin(np.pi * t ** .8) + .035 * t ** 2 * np.sin(j[:, None] * fe.uniform(.9, 1.5) + fe.uniform(0, 6.28))
+    P += dehors[:, None] * (bombe * large[:, None])[..., None]
+    ecart = np.linalg.norm(C[min(i + 1, len(C) - 1)] - C[i])
+    bord = np.clip((t - fe.uniform(.05, .45)) / .6, 0, 1) ** 1.3                # la déchirure s'ouvre vers le bord, souvent sans atteindre la nervure
+    if trou:
+        P[0] += T[i] * (bord * ecart * (.12 + 1.6 * trou))[:, None]
+    P[0, -1] -= direction[0] * large[0] * .05 - T[i] * ecart * .16             # coins ronds
+    P[-1, -1] -= direction[-1] * large[-1] * .05 + T[fin] * ecart * .16
+    q = (np.arange(m - 1)[:, None] * k + np.arange(k - 1)).ravel()
+    I = np.concatenate([np.stack([q, q + 1, q + k + 1], 1), np.stack([q, q + k + 1, q + k], 1)])
+    uv = np.stack(np.broadcast_arrays(.5 + .5 * cote * t, 4 * s[j][:, None]), -1).reshape(-1, 2)            # l'image se répète quatre fois en long
+    a.ajouter_lames(P.reshape(-1, 3), uv, I, np.zeros(m * k, int), nature, np.tile(.5 + .5 * t, m), teinte)
 
 
 def stipe(a, h, rt, ecart, cotes=16, racines=84):
@@ -817,20 +869,20 @@ VARIANTES = {
     "bananier_a": ("bananier", [5], 3.6, bananier, (3,), 601),
     "bananier_b": ("bananier", [5], 4.7, bananier, (8,), 602),
     "foret_a": ("foret", [3], 8.5, foret, (3.3, 310), 701),
-    "foret_b": ("foret", [3], 11.5, foret, (4.0, 400, "ovale"), 702),
-    "foret_c": ("foret", [3], 14.5, foret, (4.7, 470, "ovale"), 703),
+    "foret_b": ("foret", [3], 11.5, foret, (4.0, 400, "mape"), 702),
+    "foret_c": ("foret", [3], 14.5, foret, (4.7, 470, "mape"), 703),
     "foret_d": ("foret", [3], 13.0, foret, (6.4, 560, "penne_5", 9, (.35, .86), (.20, .36), (-.05, .07), .42), 704),           # étalé, comme les falcatas
-    "foret_e": ("foret", [3], 9.5, foret, (4.6, 460, "coeur", 10, (.30, .78), (.24, .44), (-.24, .14), .85, .30), 705),      # touffu, branchu bas
-    "foret_f": ("foret", [3], 17.0, foret, (6.8, 640, "pennee", 11, (.25, .82), (.22, .38), (-.24, .12), .9), 706),           # haut, étagé
+    "foret_e": ("foret", [3], 9.5, foret, (4.6, 460, "purau", 10, (.30, .78), (.24, .44), (-.24, .14), .85, .30), 705),      # touffu, branchu bas
+    "foret_f": ("foret", [3], 17.0, foret, (6.8, 640, "tulipier", 11, (.25, .82), (.22, .38), (-.24, .12), .9), 706),           # haut, étagé
     "haie_rouge": ("haie_fleurie", [5], 1.6, haie, (.95, 130, 22), 801),
     "haie_rose": ("haie_fleurie", [5], 2.3, haie, (1.25, 190, 45), 802),
     "haie_verte": ("haie_fleurie", [5], 1.7, haie, (1.0, 170, 0), 803),
-    "fourre_a": ("fourre", [5], 2.4, fourre, (2.1, 190, "lancee"), 811),
-    "fourre_b": ("fourre", [5], 1.6, fourre, (1.93, 200, "lancee"), 812),
-    "fourre_c": ("fourre", [5], 3.2, fourre, (2.3, 210, "coeur"), 813),
-    "fourre_d": ("fourre", [5], 4.6, fourre, (2.5, 260, "ovale", 7), 814),              # sous-étage : jeunes arbres feuillus jusqu'au sol
-    "fourre_e": ("fourre", [5], 6.6, fourre, (2.8, 330, "coeur", 10), 815),
-    "fourre_f": ("fourre", [5], 9.2, fourre, (3.1, 400, "pennee", 14), 816),
+    "fourre_a": ("fourre", [5], 2.4, fourre, (2.1, 190, "goyavier"), 811),
+    "fourre_b": ("fourre", [5], 1.6, fourre, (1.93, 200, "jambosier"), 812),
+    "fourre_c": ("fourre", [5], 3.2, fourre, (2.3, 210, "purau"), 813),
+    "fourre_d": ("fourre", [5], 4.6, fourre, (2.5, 260, "mape", 7), 814),              # sous-étage : jeunes arbres feuillus jusqu'au sol
+    "fourre_e": ("fourre", [5], 6.6, fourre, (2.8, 330, "purau", 10), 815),
+    "fourre_f": ("fourre", [5], 9.2, fourre, (3.1, 400, "tulipier", 14), 816),
     "cocotier_8": ("cocotier", [0], 8.0, cocotier, (1.0, 22, 3.7, 15, 2.0), 901),
     "cocotier_11": ("cocotier", [0], 11.0, cocotier, (2.4, 25, 4.0, 18, 2.6), 902),
     "cocotier_14": ("cocotier", [0], 14.0, cocotier, (.5, 28, 4.1, 21, 1.6), 903),
@@ -867,6 +919,12 @@ def pied(P):
     return round(float(np.hypot(*P[k][:, [0, 2]].T).max()), 2) if k.any() else 0.
 
 
+def libre(y, voix):
+    """Hauteur libre sous le feuillage : le centième le plus bas. Chaque feuille a une voix, quel que soit son nombre de points."""
+    k = np.argsort(y)
+    return float(np.interp(.01, np.cumsum(voix[k]) / voix.sum(), y[k]))
+
+
 def fabriquer(nom):
     espece, formes, H, fonction, args, graine = VARIANTES[nom]
     a = Arbre(graine, POSE.get(nom, 1.))
@@ -891,13 +949,14 @@ def fabriquer(nom):
     return {"nom": nom, "fichier": f"{nom}.glb", "espece": espece, "formes": formes,
             "hauteur_m": round(float(parties[0]["sommets"][:, 1].max()), 2), "rayon_m": round(rayon, 2),
             "aire_m2": round(aire_vue_du_ciel(parties[0]["sommets"], parties[0]["triangles"]), 2), "pied_m": pied(parties[1]["sommets"]),
-            "libre_m": round(float(np.percentile(parties[0]["sommets"][:, 1], 1)), 2),          # hauteur libre sous le feuillage
-            "centre_xz_m": np.round(milieu, 2).tolist(), "triangles": int(sum(len(p["triangles"]) for p in parties)),
+            "libre_m": round(libre(parties[0]["sommets"][:, 1], parties[0]["voix"]), 2),
+            "centre_xz_m": np.round(milieu, 2).tolist(), "triangles": int(sum(len(p["triangles"]) for p in parties)), "limbe": IMAGES.get(nom) or IMAGES[espece],
             "couleurs": couleurs_de(nom), "licence": LICENCE}
 
 
 def produire():
     SORTIE.mkdir(parents=True, exist_ok=True)
+    limbes.ecrire_images(SORTIE, REEL)
     f = SORTIE / "modeles.json"
     voulus = [n for n in sys.argv[1:] if n in VARIANTES] or list(VARIANTES)         # refaire un seul modèle laisse les autres en place
     fiches = {x["nom"]: x for x in json.loads(f.read_text(encoding="utf-8"))["arbres"]} if f.exists() else {}
@@ -938,7 +997,7 @@ def controler():
             assert all(np.isfinite(x[k]).all() for k in ("POSITION", "NORMAL", "TEXCOORD_0")), (f["nom"], mat)
             assert np.allclose(np.linalg.norm(x["NORMAL"], axis=1), 1, atol=1e-3), (f["nom"], mat, "normales")
         petit = f["espece"] in ("bananier", "haie_fleurie", "cocotier")
-        if not (f["triangles"] < 100000 if petit else 60000 <= f["triangles"] <= 680000):
+        if not (f["triangles"] < 700000 if petit else 60000 <= f["triangles"] <= 2500000):
             fautes.append((f["nom"], "triangles", f["triangles"]))
         if f["espece"] != "cocotier" and np.hypot(*f["centre_xz_m"]) > .1 * f["rayon_m"]:
             fautes.append((f["nom"], "couronne décentrée", f["centre_xz_m"]))

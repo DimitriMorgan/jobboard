@@ -1,4 +1,4 @@
-"""Volume des façades : avancées de toit, gouttières, balcons, nez de dalle, appuis, grilles, climatiseurs, bandeaux de boutique unis, chauffe-eau solaires.
+"""Volume des façades : avancées de toit, gouttières, balcons, nez de dalle, appuis, grilles, climatiseurs, bandeaux de boutique unis.
 
 Tout est déduit : aucun de ces éléments n'est relevé. Leur forme et leur fréquence viennent des vues de rue libres de Papeete (docs/sources.md). Ils se
 posent sur les murs et les toits mesurés sans les déplacer, travée par travée, là où la matière des murs (ue/bati.py) dessine ses fenêtres : `travees`
@@ -31,7 +31,6 @@ RIVES = [((156, 153, 145), 9), ((128, 118, 96), 3), ((44, 26, 14), 3), ((18, 50,
 BLANC, BETON, ALU, ZINC, SOMBRE = (156, 154, 148), (128, 125, 117), (120, 122, 122), (104, 106, 106), (20, 21, 22)
 BANDEAUX = [(150, 148, 142), (138, 132, 118), (74, 16, 13), (16, 30, 62), (20, 46, 32), (24, 24, 26), (92, 90, 86), (120, 108, 82)]
 BACHES = [(30, 52, 42), (38, 52, 70), (110, 98, 74), (120, 118, 110)]
-CUVE = (150, 150, 146)
 
 
 def matiere(rvb):
@@ -76,13 +75,15 @@ class Volumes:
     """Boîtes et facettes, gardées en vrac puis rangées par tuile."""
     def __init__(self):
         self.boites, self.faces, self.compte = [], defaultdict(list), Counter()
+        self.tuyaux = []
 
     def boite(self, mur, u0, u1, v0, v1, w0, w1, rvb, fin=False):
         """Boîte devant un mur : u le long, v au-dessus du sol du bâtiment, w vers la rue. fin : le devant et les deux côtés suffisent."""
         if u1 - u0 > .01 and v1 - v0 > .005:
             self.boites.append((*mur["a"], *mur["t"], mur["z0"], u0, u1, v0, v1, w0, w1, *rvb, fin))
 
-    def face(self, points, rvb, nom=None, alpha=255, deux=False):
+    def face(self, points, rvb, nom=None, alpha=255, deux=False, uv=None):
+        """uv : repères de la matière à chaque sommet, quand ils continuent ceux d'une autre surface."""
         nom = nom or matiere(rvb)
         p = np.asarray(points, "f8")
         n = np.cross(p[1] - p[0], p[2] - p[0])
@@ -92,9 +93,9 @@ class Volumes:
             l = np.linalg.norm(n)
         if l < 1e-7:
             return
-        self.faces[nom].append((p, n / l, (*rvb, alpha)))
+        self.faces[nom].append((p, n / l, (*rvb, alpha), uv))
         if deux:
-            self.faces[nom].append((p[::-1], -n / l, (*rvb, alpha)))
+            self.faces[nom].append((p[::-1], -n / l, (*rvb, alpha), uv and uv[::-1]))
 
     def tige(self, a, b, r, rvb):
         """Barre carrée entre deux points."""
@@ -107,6 +108,30 @@ class Volumes:
         for i in range(4):
             j = (i + 1) % 4
             self.face([a + c[j], a + c[i], b + c[i], b + c[j]], rvb)
+
+    def tuyau(self, a, b, r, rvb):
+        """Tube à huit pans entre deux points."""
+        a, b = np.asarray(a, "f8"), np.asarray(b, "f8")
+        d = (b - a) / max(np.linalg.norm(b - a), 1e-6)
+        s = np.cross(d, [0, 0, 1.]) if abs(d[2]) < .9 else np.cross(d, [1., 0, 0])
+        s /= np.linalg.norm(s)
+        h = np.cross(s, d)
+        c = [r * (s * np.cos(q) - h * np.sin(q)) for q in np.arange(8) * np.pi / 4]
+        for i in range(8):
+            j = (i + 1) % 8
+            self.face([a + c[j], a + c[i], b + c[i], b + c[j]], rvb)
+
+    def pluvial(self, m, u, w, haut, bas, r, rvb):
+        """Descente d'eau le long d'un mur : tube, un collier scellé tous les 1,50 m environ, un coude qui rejette au pied. Hauteurs au-dessus du sol du bâtiment."""
+        p = lambda v, w: np.r_[m["a"] + m["t"] * u + m["n"] * w, m["z0"] + v]
+        self.tuyau(p(haut, w), p(bas + .16, w), r, rvb)
+        self.tuyau(p(bas + .16, w), p(bas + .06, w + .09), r, rvb)
+        k = max(int(round((haut - bas - .6) / 1.5)), 1)
+        for i in range(k):
+            v = bas + .45 + (haut - bas - .75) * i / max(k - 1, 1)
+            self.boite(m, u - r - .014, u + r + .014, v, v + .032, 0, w + r + .008, ZINC, True)
+        self.compte["colliers"] += k
+        self.tuyaux.append([round(float(x), 2) for x in p(0, w)[:2]])
 
     def ecrire(self, tas):
         b = np.array(self.boites, "f8")
@@ -136,15 +161,20 @@ class Volumes:
             if k.any():
                 self.verser(tas, nom, P[k].reshape(-1, 3), Q[k].reshape(-1, 3), C[k].reshape(-1, 4), UV[k].reshape(-1, 2), np.full(k.sum(), 4))
         for m, l in self.faces.items():
-            k = np.array([len(p) for p, _, _ in l])
-            P = np.concatenate([p for p, _, _ in l])
-            N = np.repeat([n for _, n, _ in l], k, 0)
+            k = np.array([len(x[0]) for x in l])
+            P = np.concatenate([x[0] for x in l])
+            N = np.repeat([x[1] for x in l], k, 0)
             long = np.cross([0, 0, 1.], N)
             long = np.where(np.abs(N[:, 2:]) > .98, [1., 0, 0], long)
             long /= np.linalg.norm(long, axis=1)[:, None]
             haut = np.cross(N, long)
             debut = np.repeat(np.r_[0, np.cumsum(k)[:-1]], k)
-            self.verser(tas, m, P, N, np.repeat(np.array([c for _, _, c in l], "u1"), k, 0), np.c_[((P - P[debut]) * long).sum(1), ((P - P[debut]) * haut).sum(1) + 2.], k)
+            UV = np.c_[((P - P[debut]) * long).sum(1), ((P - P[debut]) * haut).sum(1) + 2.]
+            d = np.r_[0, np.cumsum(k)]
+            for i, x in enumerate(l):
+                if x[3] is not None:
+                    UV[d[i]:d[i + 1]] = x[3]
+            self.verser(tas, m, P, N, np.repeat(np.array([x[2] for x in l], "u1"), k, 0), UV, k)
 
     @staticmethod
     def verser(tas, matiere, P, N, C, UV, k):
@@ -169,6 +199,10 @@ def murs(x, centre):
     for T in np.split(I, np.flatnonzero(np.diff(qui[I[:, 0]])) + 1):
         k = T[0, 0]
         nor = x["NORMAL"][k, :2]
+        vraie = np.cross(P[T[:, 1]] - P[T[:, 0]], P[T[:, 2]] - P[T[:, 0]]).sum(0)
+        vraie = vraie[:2] / np.linalg.norm(vraie)
+        if nor @ vraie < .9999:                                 # sur une cuve, la normale écrite part de l'axe : le mur garde la sienne
+            nor = vraie
         l = np.hypot(*nor)
         if l < .9:
             continue
@@ -216,6 +250,27 @@ def sommet(m, u0, u1):
     """Hauteur du mur à son point le plus bas entre u0 et u1."""
     r = [np.interp((max(a, u0), min(b, u1)), (a, b), (za, zb)).min() for a, b, za, zb in profil(m) if b > u0 + .005 and a < u1 - .005]
     return float(min(r)) if r else m["rive"]
+
+
+def plafond(m, u0, u1, w):
+    """Sous-face du toit entre u0 et u1, à w du mur : un pan qui descend en débordant y passe plus bas que le haut du mur. Le pan est prolongé au-delà de son bord, sinon
+    ce qui le dépasse d'en dessous paraît le traverser. Rend cette hauteur (infinie sans toit au bord) et l'avancée du toit à cet endroit."""
+    z, avance = np.inf, 0.
+    for a, b, za, zb, pente, d in m.get("debords", ()):
+        if b > u0 + .005 and a < u1 - .005:
+            z, avance = min(z, np.interp((max(a, u0), min(b, u1)), (a, b), (za, zb)).min() + min(0., pente * w)), max(avance, d)
+    return float(z), avance
+
+
+def pied_de_tuyau(V, m, u, w):
+    """Où s'arrête une descente d'eau : au sol juste devant le mur, ou au toit d'en dessous. Rien si le mur ne va pas jusque-là, ou si la chaussée le touche."""
+    p = m["a"] + m["t"] * u + m["n"] * (w + .06)
+    if len(V.rue.query(shapely.Point(p), predicate="dwithin", distance=.05)):
+        return None
+    if len(V.toits.query(shapely.Point(p), predicate="intersects")):
+        return float(np.interp(u, (0, m["L"]), m["pied"]))
+    z = float(V.sol(p[None])[0] - m["z0"])
+    return z if z > m["bas"] else None                          # faux aussi hors du relief
 
 
 def tenue(m, z, mini=.3):
@@ -303,6 +358,12 @@ def avancees(V, liste, toit, centre, autres):
     I, tri, N = I[vu], tri[vu], N[vu]
     G = -N[:, :2] / N[:, 2:]
     arbre = shapely.STRtree(shapely.polygons(tri[:, [0, 1, 2, 0], :2]))
+    UV = toit["TEXCOORD_0"].astype("f8")[I]                       # les tôles de l'avancée continuent celles du pan : même repère (ue/sol.py)
+
+    def repere(k, p):
+        a, b, c = tri[k, :, :2]
+        q = np.linalg.solve(np.stack([b - a, c - a], 1), (np.asarray(p)[:, :2] - a).T)
+        return (UV[k, 0] + q[0][:, None] * (UV[k, 1] - UV[k, 0]) + q[1][:, None] * (UV[k, 2] - UV[k, 0])).tolist()
     bords = []
     for m in liste:
         for A, B in m["haut"]:
@@ -315,7 +376,13 @@ def avancees(V, liste, toit, centre, autres):
             k = k[np.abs(z - c[2]).argmin()]
             if np.abs(z - c[2]).min() > .3 or np.hypot(*G[k]) > 1.4:
                 continue
-            bords.append({"a": a, "b": b, "g": G[k], "n": m["n"], "m": m, "couleur": toit["COLOR_0"][I[k, 0]], "plat": np.hypot(*G[k]) < .06})
+            # Marche entre deux pans : si elle est très basse, ou courte et basse, un débord y serait une baguette plantée dans le toit
+            d = arbre.query(shapely.Point(c[:2] + m["n"] * .15), predicate="intersects")
+            z = c[2] - (tri[d, 0, 2] + (G[d] * (c[:2] + m["n"] * .15 - tri[d, 0, :2])).sum(1))
+            if len(d) and np.min(z, where=z > -.05, initial=99.) < (1.5 if np.hypot(*(b - a)[:2]) < 2 else .5):
+                V.compte["marches_sans_debord"] += 1
+                continue
+            bords.append({"a": a, "b": b, "g": G[k], "n": m["n"], "m": m, "k": k, "couleur": toit["COLOR_0"][I[k, 0]], "plat": np.hypot(*G[k]) < .06})
     coins = defaultdict(list)
     for e in bords:
         m, h = e["m"], hasard(3., 11., e["m"]["teinte"])
@@ -328,11 +395,13 @@ def avancees(V, liste, toit, centre, autres):
         if m["balcon"]:
             d = max(d, BALCON + .25)
         if m["bas"] > .6 + min(m["pied"]) or m["style"] == 8:                          # joue entre deux toits
-            d = min(d, .25)
+            d = min(d, .25 if m["style"] != 8 else 0)            # une cuve n'a pas d'avant-toit ; sa cornière vient de 97_port.py
         if sens > .1 or np.hypot(*e["g"]) > .9:                 # un pan qui monte vers le vide, ou presque un mur : prolongé, il finirait en pointe dressée
             d = min(d, .35 if max(sens, np.hypot(*e["g"]) / 2) < .5 else 0)
         trait = shapely.LineString([e["a"][:2] + e["n"] * .05, e["b"][:2] + e["n"] * .05])
         e["d"] = min(d, autres(trait, m, e["a"][2]) - .05)
+        ep = .18 if e["plat"] else .15
+        m.setdefault("debords", []).append(((e["a"][:2] - m["a"]) @ m["t"], (e["b"][:2] - m["a"]) @ m["t"], e["a"][2] - m["z0"] - ep, e["b"][2] - m["z0"] - ep, sens, e["d"] if e["d"] >= .08 else 0.))      # pour `plafond`
         for x in (e["a"], e["b"]):
             coins[tuple(np.round(x * 10).astype(int))].append(e)
     for e in bords:
@@ -362,7 +431,7 @@ def avancees(V, liste, toit, centre, autres):
         rive = BETON if beton else tirer(RIVES, hasard(1., 13., m["teinte"]))
         ep = np.array([0, 0, .18 if beton else .15])
         dessous, nom = tuple(int(c * .9) for c in rive), matiere(rive)
-        V.face([a, A, B, b], e["couleur"][:3], "Toit", int(e["couleur"][3]))
+        V.face([a, A, B, b], e["couleur"][:3], "Toit", int(e["couleur"][3]), uv=repere(e["k"], [a, A, B, b]))
         V.face([A, A - ep, B - ep, B], rive)
         V.face([a - ep, b - ep, B - ep, A - ep], dessous, nom)
         if libre[0]:
@@ -391,12 +460,15 @@ def avancees(V, liste, toit, centre, autres):
                     V.compte["descentes_sans_place"] += 1
                     continue
                 x = a + np.r_[m["t"], 0] * (u - bouts_[0])
-                sol = m["z0"] + m["pied"][0] + (m["pied"][1] - m["pied"][0]) * np.clip(u / m["L"], 0, 1)
-                haut = x[2] - .62
+                sol = pied_de_tuyau(V, m, u, .06)
+                if sol is None:
+                    V.compte["descentes_sans_place"] += 1
+                    continue
+                sol, haut = m["z0"] + sol, x[2] - .62
                 mur_, bord = np.r_[x[:2] + e["n"] * .06, haut], x + n * (d + .06) + [0, 0, e["g"] @ e["n"] * d - .12]
                 if haut - sol > 1.2:
-                    V.tige(bord, mur_, .04, couleur)
-                    V.tige(mur_, np.r_[mur_[:2], sol + .05], .04, couleur)
+                    V.tuyau(bord, mur_, .04, couleur)
+                    V.pluvial(m, u, .06, haut - m["z0"], sol - m["z0"], .04, couleur)
                     V.compte["descentes"] += 1
 
 
@@ -504,12 +576,13 @@ def facade(V, m, libre, auvent):
     if m["balcon"]:
         plein, peinture = m["r3"] < .45, tirer(((BLANC, 6), (BETON, 2), ((134, 122, 98), 2)), h(1.))
         poteaux = h(2.) < .45 and debout
-        rampe = tirer(((BLANC, 5), (ALU, 3), (SOMBRE, 2)), h(3.))
+        rampe, dalles = tirer(((BLANC, 5), (ALU, 3), (SOMBRE, 2)), h(3.)), []
         for k in range(max(niveau, 0) + 1, m["etages"]):
             z = k * hf
             if z - pied < 2.3 or z < m["bas"] + .3:
                 continue
             parts = tenue(m, z + SUR_BALCON, 1.)
+            dalles += [(a, b, z - .16) for a, b in parts]
             for a, b in parts:
                 V.boite(m, a, b, z - .16, z + .02, 0, BALCON, BETON)
                 V.compte["balcons_m"] += b - a
@@ -531,7 +604,9 @@ def facade(V, m, libre, auvent):
                     continue
                 x = hasard(i + .5, k + 40.5, T)
                 if 0 < i and h(4.) < .7:                          # séparation entre deux logements
-                    V.boite(m, i * wb - .05, i * wb + .05, z + .02, z + hf - .16, 0, BALCON - .12, peinture)
+                    haut = min(z + hf - .16, plafond(m, i * wb - .05, i * wb + .05, BALCON - .12)[0])
+                    if haut > z + 1.05:
+                        V.boite(m, i * wb - .05, i * wb + .05, z + .02, haut, 0, BALCON - .12, peinture)
                 if x < .10 and not plein:                         # toile tendue contre le regard
                     V.boite(m, i * wb + .15, (i + 1) * wb - .15, z + .12, z + .95, BALCON - .035, BALCON - .025, BACHES[int(x * 400) % 4])
                     V.compte["toiles_de_balcon"] += 1
@@ -543,9 +618,24 @@ def facade(V, m, libre, auvent):
                 cime = min(m["rive"], sommet(m, u - .09, u + .09))
                 if cime - pied < 2.3:
                     continue
-                V.boite(m, u - .09, u + .09, m["pied"][0] + (m["pied"][1] - m["pied"][0]) * u / L - .3, cime - .15, BALCON - .19, BALCON - .01, peinture)
+                haut, avance = plafond(m, u - .09, u + .09, BALCON - .01)
+                if avance < BALCON - .19:                              # le toit n'arrive pas jusque-là : le poteau s'arrête sous le dernier balcon
+                    haut = max((z for a, b, z in dalles if a <= u <= b), default=0)
+                if min(cime - .15, haut) - pied < 2.:
+                    continue
+                V.boite(m, u - .09, u + .09, m["pied"][0] + (m["pied"][1] - m["pied"][0]) * u / L - .3, min(cime - .15, haut), BALCON - .19, BALCON - .01, peinture)
                 V.compte["poteaux"] += 1
     grille, marquise, brise = genre == 0 and h(5.) < .26, h(7.) < .16 and genre == 0, genre == 1 and h(8.) < .45
+    if immeuble and debout and not m["balcon"] and not auvent and h(11.) < .6:
+        # Toit plat : la pluie descend en façade, entre deux paires de travées, là où ni bandeau ni enseigne ne passent
+        teinte = tirer(((BLANC, 5), (ZINC, 3), (BETON, 2)), h(12.))
+        for i in range(2, m["nb"], 4):
+            u = i * wb
+            cime, sol = sommet(m, u - .15, u + .15) - .30, pied_de_tuyau(V, m, u, .125)
+            if sol is not None and cime - sol > 4 and all(x + large < u - .07 or x > u + .07 for _, _, _, x, large, _, _ in baies):
+                V.pluvial(m, u, .125, cime, sol, .045, teinte)
+                V.boite(m, u - .11, u + .11, cime - .02, cime + .24, .0, .20, teinte)                     # boîte à eau
+                V.compte["descentes_immeubles"] += 1
     metal = tirer(((BLANC, 5), (SOMBRE, 2), ((18, 50, 34), 1)), h(9.))
     bois = tirer((((44, 26, 14), 3), ((18, 52, 36), 3), ((20, 46, 84), 2), (BLANC, 3)), h(10.))
     bandeaux = m["style"] == 4 or (genre == 1 and m["r2"] >= .72)
@@ -593,57 +683,28 @@ def facade(V, m, libre, auvent):
             for u0, u1 in ((u - .07, u), (u + large, u + large + .07)):
                 V.boite(m, u0, u1, v, v + haut + .07, 0, .035, BLANC)
             V.compte["portes"] += 1
+            haute = v - .02 - np.interp(u + large / 2, (0, L), m["pied"])                                                # plus d'une marche à monter : une autre devant
+            if haute > .19 and libre(m, u + large / 2, 1.25, 1.2):                                                       # 1,2 m restent pour passer
+                V.boite(m, u - .15, u + large + .15, v - .45, v - .02 - haute / 2, .95, 1.25, BETON)
+                V.compte["marches"] += 1
         elif nature == 5 and genre == 2:
             V.boite(m, u - .15, u + large + .15, v + haut, v + haut + .35, 0, .28, ALU)                                 # coffre du rideau
             for u0, u1 in ((u - .10, u), (u + large, u + large + .10)):
                 V.boite(m, u0, u1, v, v + haut, 0, .10, ALU)
+        elif nature == 5 and genre == 1:
+            # Rideau de fer : la tôle s'enroule dans un coffre et glisse entre deux coulisses
+            teinte = tirer(((ALU, 5), (ZINC, 4), (BLANC, 2)), hasard(i + .5, 82.5, T))
+            V.boite(m, u - .02, u + large + .02, v + haut - .26, v + haut, 0, .21, teinte)
+            for a in (u - .02, u + large - .05):
+                V.boite(m, a, a + .07, v, v + haut - .26, 0, .055, teinte, True)
+            V.compte["rideaux"] += 1
+        elif nature == 4:
+            V.boite(m, u - .03, u + large + .03, v - .06, v, 0, .06, BETON)                                             # appui de la vitrine
+            V.compte["vitrines"] += 1
         if nature in (4, 5) and genre == 1 and not auvent and hasard(i // 2 + .5, 80.5, T) < .45 and hf > 2.9:
             c = BANDEAUX[int(hasard(i // 2 + .5, 81.5, T) * len(BANDEAUX))]
             V.boite(m, i * wb + (.12 if i % 2 == 0 else 0), (i + 1) * wb - (.12 if i % 2 else 0), v + haut + .06, min(v + haut + .66, (e + 1) * hf - .12), 0, .14, c)
             V.compte["bandeaux_unis"] += 1
-
-
-def chauffe_eau(V, g, toit, centre, qui):
-    """Panneau et ballon couché sur un pan au nord : une maison sur sept. Antenne parabolique : une sur huit."""
-    P, I = toit["POSITION"] + centre, toit["I"]
-    tri = P[I]
-    N = np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0])
-    aire = np.linalg.norm(N, axis=1) / 2
-    N /= np.maximum(2 * aire, 1e-9)[:, None]
-    for b in np.unique(qui[qui >= 0]):
-        x = g[b]
-        T = int(x["graine"])
-        if x["facade"] != "maison" or hasard(1., 31., T) > .15:
-            continue
-        k = np.flatnonzero((qui == b) & (aire > 9) & (N[:, 1] > .08) & (N[:, 2] > .8))
-        if not len(k):
-            continue
-        k = k[(aire[k] * N[k, 1]).argmax()]
-        n = N[k]
-        c = tri[k].mean(0)
-        t = np.cross([0, 0, 1.], n)
-        t /= np.linalg.norm(t)
-        m = np.cross(n, t)
-        if m[2] < 0:
-            t, m = -t, -m
-        coin = lambda s, h, e: c + t * s + m * h + n * e
-        d = [coin(-1, -1, .10), coin(1, -1, .10), coin(1, .9, .10), coin(-1, .9, .10)]
-        V.face(d if np.cross(d[1] - d[0], d[2] - d[0]) @ n > 0 else d[::-1], (7, 10, 20))
-        for i in range(4):
-            a, b2 = d[i], d[(i + 1) % 4]
-            f = [a - n * .10, b2 - n * .10, b2, a]
-            V.face(f, ALU, deux=True)
-        q = np.arange(12) * np.pi / 6
-        axe0, axe1 = coin(-.95, 1.22, .28), coin(.95, 1.22, .28)
-        r = [m * np.cos(z) * .26 + n * np.sin(z) * .26 for z in q]
-        for i in range(12):
-            j = (i + 1) % 12
-            f = [axe0 + r[i], axe1 + r[i], axe1 + r[j], axe0 + r[j]]
-            V.face(f if np.cross(f[1] - f[0], f[2] - f[0]) @ (r[i] + r[j]) > 0 else f[::-1], CUVE)
-        for axe, s in ((axe0, -1), (axe1, 1)):
-            f = [axe + y for y in r]
-            V.face(f if np.cross(f[1] - f[0], f[2] - f[0]) @ (t * s) > 0 else f[::-1], CUVE)
-        V.compte["chauffe_eau_solaires"] += 1
 
 
 def main():
@@ -653,9 +714,8 @@ def main():
     rue = shapely.from_wkb((R.S.SORTIE / "chaussee.wkb").read_bytes())
     rues = shapely.get_parts(rue)
     arbre_rue = shapely.STRtree(rues)
-    fiches = [{"facade": f, "graine": k % 251} for k, f in enumerate(g.facade)]
     B = importlib.import_module("33_batiments")
-    monument = g.id_bati.isin(B.MODELES).values
+    monument = g.id_bati.isin(importlib.import_module("80_monuments").SANS_AJOUT).values
     auvents = json.loads((PRODUITS / "gltf" / "habillage_auvents.json").read_text(encoding="utf-8"))["tuiles"]
     dalles = []
     from maillage import Sol, lire_glb
@@ -664,8 +724,14 @@ def main():
         dalles.append(shapely.polygons(q[:, [0, 1, 2, 0]]))
     dalles = np.concatenate(dalles)
     dalles = shapely.STRtree(dalles[shapely.area(dalles) > .2])
+
+    def libre(m, u, w, marge=.60):
+        """La place est-elle libre à w du mur, sans mordre sur la chaussée ni sur un voisin ?"""
+        p = shapely.Point(m["a"] + m["t"] * u + m["n"] * w)
+        return not len(arbre_rue.query(p, predicate="dwithin", distance=marge)) and not len(arbre.query(p, predicate="intersects"))
     V = Volumes()
     V.sol = Sol()
+    V.rue, V.toits = arbre_rue, arbre
     seules = set(sys.argv[1:])
     for t in json.loads((PRODUITS / "gltf" / "batiments.json").read_text(encoding="utf-8"))["tuiles"]:
         if seules and t["fichier"].split("SM_")[1][:-4] not in seules:
@@ -700,14 +766,10 @@ def main():
         for m in garde:
             if m["cache"] or m["dans"]:
                 continue
-            facade(V, m, None, bool(len(dalles.query(shapely.Point(m["a"] + m["t"] * m["L"] / 2 + m["n"] * .5), predicate="intersects"))))
-        tri = (x["Toit"]["POSITION"] + centre)[x["Toit"]["I"]]
-        du = np.full(len(tri), -1)
-        i, j = arbre.query(shapely.points(tri.mean(1)[:, :2]), predicate="intersects")
-        du[i] = j
-        chauffe_eau(V, fiches, x["Toit"], centre, du)
+            facade(V, m, libre, bool(len(dalles.query(shapely.Point(m["a"] + m["t"] * m["L"] / 2 + m["n"] * .5), predicate="intersects"))))
     tas = R.Tas("volumes")
     V.ecrire(tas)
+    (PRODUITS / "descentes.json").write_text(json.dumps(V.tuyaux), encoding="utf-8")          # 89_enseignes.py les évite
     bilan = {k: round(v) for k, v in sorted(V.compte.items())} | {"triangles": int(tas.ecrire())}
     if not seules:
         (RAPPORTS / "volumes.json").write_text(json.dumps(bilan, indent=1, ensure_ascii=False), encoding="utf-8")

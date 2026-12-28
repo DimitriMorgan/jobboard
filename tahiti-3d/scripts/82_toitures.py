@@ -97,22 +97,38 @@ def blocs(carre):
 
 
 def groupe(r, L, l, z, h):
-    """Groupe de climatisation : caisson sur pieds, grilles sombres sur les longs côtés, un ou deux ventilateurs dessus."""
-    for s in (-1, 1):
-        for t in (-1, 1):
-            c = M.carre(s * (L / 2 - .08), t * (l / 2 - .08), .04, .04)
-            r.fut(c, c, z - .05, z + .14, SOMBRE, False)
+    """Groupe de climatisation : caisson sur pieds, ouïes en lames sur les longs côtés, trappe, un ou deux ventilateurs sous leur grille."""
+    for s in (-1, 1):                                         # deux longerons sous le caisson
+        c = M.carre(s * (L / 2 - .12), 0, .05, l / 2)
+        r.fut(c, c, z - .05, z + .12, SOMBRE, False)
     c = M.carre(0, 0, L / 2, l / 2)
     r.fut(c, c, z + .12, z + h, ACIER)
+    c = M.carre(0, 0, L / 2 + .012, l / 2 + .012)             # rebord du capot
+    r.fut(c, c, z + h - .05, z + h + .006, ACIER)
+    bas, haut = z + .20, z + h - .12
+    n = max(int((haut - bas) / .075), 2)
     for t in (-1, 1):
-        q = [(-L / 2 + .07, t * (l / 2 + .012), z + .22), (L / 2 - .07, t * (l / 2 + .012), z + .22), (L / 2 - .07, t * (l / 2 + .012), z + h - .10), (-L / 2 + .07, t * (l / 2 + .012), z + h - .10)]
+        y = lambda e: t * (l / 2 + e)
+        q = [(-L / 2 + .07, y(.010), bas), (L / 2 - .07, y(.010), bas), (L / 2 - .07, y(.010), haut), (-L / 2 + .07, y(.010), haut)]
         r.face(q if t < 0 else q[::-1], SOMBRE)
+        for i in range(n):                                    # lames penchées vers le bas
+            v = bas + (i + .25) * (haut - bas) / n
+            q = [(-L / 2 + .07, y(.030), v), (L / 2 - .07, y(.030), v), (L / 2 - .07, y(.014), v + .035), (-L / 2 + .07, y(.014), v + .035)]
+            r.face(q if t < 0 else q[::-1], ACIER)
     k = 2 if L > 1.7 * l else 1
+    a = np.arange(16) * np.pi / 8
     for i in range(k):
-        x = (i - (k - 1) / 2) * L / k
-        a = np.arange(12) * np.pi / 6
-        rayon = .40 * min(l, L / k)
-        r.face([(x + rayon * np.cos(b), rayon * np.sin(b), z + h + .012) for b in a], SOMBRE)
+        x, rayon = (i - (k - 1) / 2) * L / k, .40 * min(l, L / k)
+        p = lambda q, b, w: (x + q * rayon * np.cos(b), q * rayon * np.sin(b), z + h + w)
+        r.face([p(1, b, .018) for b in a], (13, 14, 15, 255))
+        for b, c in zip(a, np.roll(a, -1)):                   # viroles, puis trois cercles de grille
+            r.face([p(1.12, b, .006), p(1.12, c, .006), p(1.0, c, .06), p(1.0, b, .06)], ACIER)
+            r.face([p(1.0, b, .06), p(1.0, c, .06), p(.94, c, .018), p(.94, b, .018)], (70, 71, 70, 255))
+            for q in (.26, .52, .78):
+                r.face([p(q + .03, b, .045), p(q + .03, c, .045), p(q - .03, c, .045), p(q - .03, b, .045)], (88, 89, 88, 255))
+        for b in a[::4]:
+            u, v = np.array([np.cos(b), np.sin(b)]), np.array([-np.sin(b), np.cos(b)]) * .012
+            r.face([(x + e[0], e[1], z + h + .047) for e in (-v, u * rayon - v, u * rayon + v, v)], (88, 89, 88, 255))
 
 
 def edicule(r, L, l, z, h):

@@ -4,38 +4,37 @@
 
 **Accord.** « je veux le rendu le plus réaliste base toi sur tout ce que tu peux recup pour obtenir le meilleur rendu » (23/12/2026).
 
-**Fait au 27/12/2026.** `G:\Tahiti3D\ue\phase2\Windows\Tahiti3D.exe`, 2,60 Go. Mer et lagon, montagnes, nuages, arbres, rues, port, marina, quais, façades en
+**Fait au 28/12/2026.** `G:\Tahiti3D\ue\phase2\Windows\Tahiti3D.exe`, 3,38 Go. Mer et lagon, montagnes, nuages, arbres, rues, port, marina, quais, façades en
 relief, intérieurs derrière les vitres, enseignes, herbe, monuments, ponts, villes voisines, passants, circulation, feux tricolores, heure du jour et nuit éclairée.
 Ce qui est mesuré et ce qui est déduit : [`habillage.md`](habillage.md).
 
-| Contrôle sur ce .exe (27/12/2026) | Résultat |
+| Contrôle sur ce .exe (28/12/2026) | Résultat |
 |---|---|
 | Altitude, 1 000 points | Hors parois, inchangée : RMSE de 2,8 cm, 17 cm au pire. Près des parois, 22 cm à cause d'un seul point, sur l'arête du quai de la marina (3,5 m d'écart pour 6 m de chute) ; sans lui, comme avant. Unreal n'ajoute rien de mesurable |
 | Clic, 9 174 toits | 9 149 retrouvés. Pour les 25 autres, un autre bâtiment répond, ou aucun |
 | Marche, 35 départs | Aucune chute, aucun arrêt sans obstacle. 5 départs sur 40 sans place libre |
-| Fluidité, 2560 × 1440, RTX 4080 Super, 7 vues de l'application, 8 s chacune | 89 à 90 images par seconde, la limite de l'application ; 99 % des images en moins de 11 à 14 ms, la pire en 44 ms. Carte graphique : 7,3 à 8,4 ms |
-| Les 47 vues de `vues.json`, passants et voitures compris | 85 à 90 images par seconde ; 99 % sous 22 ms, sauf `aplomb`, 30 ms (mesure de 2 s par vue) |
+| Fluidité, 2560 × 1440, RTX 4080 Super, 7 vues de l'application, 8 s chacune | 90 images par seconde, la limite de l'application ; 99 % des images en moins de 11,2 ms, la pire en 14 ms, aucun à-coup. Carte graphique : 7,0 à 8,3 ms |
+| Les 47 vues de `vues.json`, passants et voitures compris | 90 images par seconde ; 99 % sous 11,4 ms, la pire en 15 ms (mesure de 2 s par vue) |
 | Clarté, 5 vues comparées aux photos de rue hors contre-jour | Médiane de 107 sur la maquette, 111 sur les photos |
 
 Détail : [`controle_unreal.json`](rapports/controle_unreal.json), [`images_seconde.json`](rapports/images_seconde.json).
 
-**Limite à 90 images par seconde.** Sans limite, la carte graphique se sature et, dans les trois vues lointaines, une image sur trente dépasse 20 ms, jusqu'à 155 ms, PC au calme. À 120, il en reste
+**Limite à 90 images par seconde.** Mesuré sur le .exe du 27/12. Sans limite, la carte graphique se sature et, dans les trois vues lointaines, une image sur trente dépasse 20 ms, jusqu'à 155 ms, PC au calme. À 120, il en reste
 8 sur 6 695, 22 ms au pire. À 90, 9 images sur 5 017 dépassent deux fois la durée normale, 44 ms au pire ; à 60, une seule. Un .exe de la phase 1, dans le même mode, n'en a aucune : c'est bien la ville d'aujourd'hui qui sature la carte.
 L'application s'arrête donc à 90 (`TahitiControleur.cpp` ; dans `DefaultEngine.ini`, Unreal la remettait à zéro au démarrage). `62_controle_unreal.py … --reglages=t.MaxFPS=0` mesure sans la limite.
 
 **Ce qui se voit encore, du plus au moins visible.**
 1. Façades déduites pour presque tous les bâtiments : aucune photo libre pour eux. Il faut des photos de rue (Mapillary, ou les tiennes dans `refs/`).
-2. Vu de près, des surfaces restent simples : feuilles anguleuses, toits unis, trottoirs propres, talus nus. Sept chantiers sont faits à part, pour le prochain .exe.
-3. Couleur des petits toits trop grise : un pixel du satellite fait 10 m. Il faut la photo aérienne du Pays (message 1 de `mails.md`).
-4. Ville de 2015 : les bâtiments plus récents manquent.
-5. Quelques feuilles de bananier et buissons traversent encore un mur ou une clôture.
-6. Un climatiseur déduit est accroché à la façade de la cathédrale.
+2. Couleur des petits toits trop grise : un pixel du satellite fait 10 m. Il faut la photo aérienne du Pays (message 1 de `mails.md`).
+3. Ville de 2015 : les bâtiments plus récents manquent.
+4. Marches de plus de 35 cm en travers de la chaussée à 137 endroits, à la couture entre le laser et la BD carto. Non corrigées : il faut refaire le relief et tout ce qui est posé dessus.
+5. Environ 3 000 voitures vues par le laser sont derrière la bordure, sur un trottoir déduit.
+6. De près : feuilles anguleuses au-dessus de 6,50 m, grandes terrasses nues, tirets sur certaines tôles claires vues de loin, quelques feuilles à travers un mur.
 7. Passants : 17 modèles, des sosies se croisent.
-8. Bateaux en boîtes blanches au large du front de mer.
 
 **Pas fait.** Le .exe n'a tourné que sur ce PC.
 
-**Prochaine étape.** Réunir les sept chantiers de détail, reconstruire, contrôler. Phase 3 sur accord explicite seulement.
+**Prochaine étape.** Essai du .exe par l'utilisateur. Puis les marches de la chaussée, qui demandent un recalcul complet. Phase 3 sur accord explicite seulement.
 
 **Trouvé en ouvrant la phase.**
 - Les points LiDAR ont gardé leur brillance. Tramée à 50 cm, elle montre marquages, places de parking, toits et arbres : une photo grise du sol, sous
@@ -221,9 +220,34 @@ precision ». Tous les carrés de terre ont été rephotographiés : à mi-haute
 | Fond des rues blanc pendant dix secondes quand on passe du jour à la nuit | Les sondes de Lumen gardent les trois quarts de leur ancienne lumière à chaque passage. Elles sont refaites en entier pendant 1,5 s après chaque changement d'heure (`TahitiCiel`) |
 | Images qui calent en vue lointaine | Application limitée à 90 images par seconde (`TahitiControleur.cpp`) |
 
-**Vu, pas corrigé.** À 148 endroits, surtout dans les collines, la chaussée a une marche de plus de 35 cm en travers, à la jointure du laser et de la route posée d'après la BD carto. Environ 3 000 voitures relevées se trouvent
+**Vu, pas corrigé.** À 137 endroits (148 avant un raccord au bord vu par le laser, `30`, qui ne suffit pas), surtout dans les collines, la chaussée a une marche de plus de 35 cm en travers, à la jointure du laser et de la route posée d'après la BD carto. Environ 3 000 voitures relevées se trouvent
 derrière la bordure : leur place est mesurée, c'est le trottoir qui est déduit. Bâtiments que le relevé de 2015 montre et que les photos de 2019 ne montrent plus : BD72373, BD93522, BD79470, BD116817 ; BD106636 a été remplacé. Deux bâtiments
 absents de la maquette, vers (228600, 8059830) et (228210, 8060060) : jamais mesurés, donc pas ajoutés. Toits ouverts sur poteaux encore fermés par des murs : BD97413, BD49581, BD125897, BD80769, BD111925, BD108729, BD106338.
+
+**Dixième passage : sept chantiers de détail (27 et 28/12/2026).** Suite de la même demande, pour ce qui se voit de près. Sept agents, chacun sur sa copie, d'après les vues de rue libres ; puis
+réunion, recalcul de toute la ville, import, 103 photos relues. Presque tout est **déduit** : ce qui est mesuré est dit ligne par ligne dans [`habillage.md`](habillage.md). Ni le relief, ni les murs, ni les toits mesurés ne bougent.
+
+| Ce qui manquait de près | Ce qui est fait |
+|---|---|
+| Façades lisses, loggias vides | Parements (clins, parpaings, panneaux), soubassements peints, fond des loggias, rideaux de fer, vitrines, marches, descentes d'eau (`93c`, `87`, `45`) |
+| Toits unis | Ondes, nervures et tuiles, joints, rouille, tôles changées ; faîtages, noues, rives, murets, chauffe-eau et panneaux solaires (`98_toits`, `82`) |
+| Trottoirs et goudron trop propres | Caniveaux de béton, terre et feuilles au pied des murs, goudron repris, regards, peinture usée, bordures abaissées, touffes d'herbe (`98_sols`, `78`, `ue/usure.py`) |
+| Talus nus, routes de colline au bord en créneaux | Fougères, hautes herbes, lianes, racines et terre rouge ; accotements, rigoles, glissières et parapets (`98_talus`) |
+| Clôtures toutes neuves, cours en boue | Quatre sortes de murs, neuf de clôtures, portails ouverts, allées et tours de maison en béton, lianes (`78b`, `94a`) |
+| Feuilles anguleuses | Contour, nervures, taches et rameaux par espèce, à moins de 5 m (`75`, `limbes.py`) |
+| Gare maritime sans passerelles, cuves nues | Deux passerelles d'embarquement relevées au laser, escaliers, garde-corps et tuyaux des cuves (`86b`, `97`) |
+
+| Trouvé en réunissant | Correction |
+|---|---|
+| Climatiseur sur la façade de la cathédrale | Rien de déduit n'est plus accroché à un monument (`80`, `87`, `89`, `93`) |
+| Tags et fresques des murs de clôture disparus : ces murs avaient changé de fichier | `93` les lit au bon endroit |
+| Allées de béton couvertes d'un tapis vert et brun | La dalle n'avait de points qu'au bord, où la terre et la mousse gagnent : une couronne intérieure (`94a`) |
+| Mairie et temple de Paofai rouillés, avec des tôles changées | Le toit d'un monument est propre : rouille et tôles changées sont tirées au sort pour les autres (`33`) |
+| Hautes herbes de talus sur la promenade de la marina | Rien à moins de 4 m d'un sol sous l'eau, ni sur un quai (`98_talus`) |
+| Affiche « SOLDES » devant le temple de Paofai | Ni affiche ni banderole à moins de 25 m d'un lieu de culte ou d'un monument : 13 ôtées (`92b`) |
+| Jardinières de la mairie vides, prises pour des caissons | Terre et fleurs, déduites (`80`, `93`) |
+| Boîtes blanches dans la rade | Ce sont les ducs-d'albe mesurés au laser : dalle sur pieux, bittes, défenses, échelle (`80`) |
+| Deux bandes blanches sur les chaussées, face au soleil | Goudron poli par les roues, reflet réduit (`ue/sol.py`) |
 
 **Décisions.** (architecture revue avant de commencer)
 | Sujet | Choix | Pourquoi |

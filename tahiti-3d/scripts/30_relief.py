@@ -267,6 +267,20 @@ def routes(z, vu, sol13):
         ecarts.append(e[laser])
         laser &= np.abs(e) < 2                                  # au-delà : un pont, ou deux routes l'une sur l'autre
         d = np.r_[0, np.cumsum(np.hypot(*np.diff(p, axis=0).T))]
+        # Le laser ne voit parfois qu'un bord de la chaussée, pas son axe : sans raccord, il y restait une marche en travers de la rue
+        t = np.gradient(p, axis=0)
+        t /= np.maximum(np.hypot(*t.T), 1e-9)[:, None]
+        n = np.c_[-t[:, 1], t[:, 0]]
+        large = np.full((len(p), 13), np.nan)
+        for k, f in enumerate(np.linspace(-1, 1, 13)):
+            o = np.where(f < 0, f * q[:, 3], f * q[:, 2]) * .85
+            x = p + n * o[:, None]
+            large[:, k] = np.where(ici(x, pleine) > .999, ici(x, lisse) - h, np.nan)
+        assez = ~laser & (np.isfinite(large).sum(1) > 2)
+        bord = np.full(len(p), np.nan)
+        bord[assez] = np.nanmedian(large[assez], 1)
+        assez &= np.abs(np.nan_to_num(bord, nan=9.)) < 1
+        e, laser = np.where(assez, bord, e), laser | assez
         if laser.any():                                         # raccord au laser, éteint en 40 m
             loin = np.abs(d[:, None] - d[laser]).min(1)
             h = h + np.interp(d, d[laser], e[laser]) * np.clip(1 - loin / 40, 0, 1)

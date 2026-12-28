@@ -10,11 +10,13 @@ Usage : python scripts/92b_poser_rue.py [controler]          après 91_trottoirs
 """
 import importlib
 import json
+import re
 import struct
 import sys
 import time
 from collections import Counter, defaultdict
 
+import geopandas as gpd
 import numpy as np
 import shapely
 from scipy import ndimage as ndi
@@ -23,7 +25,7 @@ from scipy.spatial import cKDTree
 from commun import CARRE, CARRE_X0, CARRE_Y0, ORIGINE, PRODUITS, RAPPORTS
 from maillage import Sol
 
-T, F, P76 = (importlib.import_module(n) for n in ("91_trottoirs", "87_volumes", "76_planter"))
+T, F, P76, LIMITES = (importlib.import_module(n) for n in ("91_trottoirs", "87_volumes", "76_planter", "78b_limites"))
 S, V, R = T.S, T.V, F.R
 MOBILIER = PRODUITS / "modeles" / "rue_mobilier" / "rue_mobilier.json"
 FICHES = {o["nom"]: o for o in json.loads(MOBILIER.read_text(encoding="utf-8"))["objets"]}
@@ -45,6 +47,7 @@ FINS = {"potelet", "borne_incendie", "signal_rond", "signal_carre", "signal_cede
 PASSAGE, PASSAGE_FIN = 1.2, .9          # m libres entre un objet et la chaussée, ou entre lui et le mur : on passe toujours d'un côté, même là où aucune ligne de marche ne va
 # Arbres dont les branches descendent sous 2,1 m : rayon, à l'échelle 1, où elles cacheraient un objet
 BASSES = {"manguier_a": 3., "manguier_b": 2.5, "manguier_c": 4.3, "badamier_a": 2.6, "bananier_a": 1.6, "bananier_b": 1.7}
+RECLAME = ("panneau_grand", "panneau_moyen", "panneau_mur", "banderole", "oriflamme")
 ACCROCHES = {"panneau_mur", "banderole", "oriflamme", "transformateur"}                 # ne touchent pas le sol
 
 
@@ -105,7 +108,6 @@ class Place:
             l = np.asarray(l, object)
             formes.append(l)
             genre.append(np.full(len(l), nom))
-        import geopandas as gpd
         garder("batiment", gpd.read_file(PRODUITS / "batiments.gpkg").geometry.values)
         garder("voiture", T.passage_des_voitures())
         aretes = lire_trottoirs()
@@ -150,7 +152,7 @@ class Place:
                 garder("branches", shapely.buffer(shapely.points(p[k]), np.array([BASSES[n] for n in nom[k]]) * t["large"][k]))
             else:
                 a = np.radians(-t["lacet"].astype("f8"))
-                droit = np.isin(nom, ["grillage", "barreaux", "tole"])
+                droit = np.isin(nom, list(LIMITES.CLOTURES))
                 u, w = direction(a) * (1.03 * t["large"])[:, None], direction(a + np.pi / 2) * .05
                 garder("cloture", shapely.polygons(np.stack([p + u + w, p - u + w, p - u - w, p + u - w], 1)[droit]))
                 garder("haie", shapely.buffer(shapely.points(p[~droit]), .55))
@@ -816,9 +818,8 @@ def feuilles_dedans(noms, p, cap, large, haut, z, jeu=0.):
 
 
 def murs_de_cloture():
-    """Murs et clôtures dessinés par 78_rues.py, et leurs ouvertures : le vide de 1 à 6 m entre deux bouts, par où l'on entre."""
-    g = S.couche("constructions_lineaires")
-    l = [x for x in shapely.get_parts(shapely.difference(shapely.intersection(g[g.sous_categorie.isin(["MUR", "CLOTURE", "MUR_SOUTENEMENT"])].geometry.values, S.CARRE_BOITE.buffer(-.5)), R.SANS_MUR)) if x.length >= 1.5]
+    """Murs et clôtures dessinés par 78b_limites.py, et leurs ouvertures : le vide de 1 à 6 m entre deux bouts, par où l'on entre."""
+    l = list(LIMITES.lire_traces(("MUR", "CLOTURE", "MUR_SOUTENEMENT")))
     bouts = np.concatenate([shapely.get_coordinates(x)[[0, -1], :2] for x in l])
     paires = cKDTree(bouts).query_pairs(6., output_type="ndarray")
     vide = shapely.linestrings(np.stack([bouts[paires[:, 0]], bouts[paires[:, 1]]], 1))
@@ -841,10 +842,21 @@ def mal_places(noms, p, cap, large, haut, z, jeu=0.):
     return dict(zip(("dans_un_mur_de_cloture", "a_moins_de_1_5_m_d_une_ouverture_de_cloture", "traverse_par_un_feuillage"), dans))
 
 
+def recueillement(p, distance=25.):
+    """Points à moins de 25 m d'un lieu de culte ou d'un monument : ni affiche ni banderole. On n'y vend rien."""
+    lus = json.loads((PRODUITS / "unreal" / "usages.json").read_text(encoding="utf-8"))
+    ids = set(importlib.import_module("80_monuments").SANS_AJOUT)
+    ids |= {x["id"] for x in lus if any(re.match(r"[ÉE]glise|Temple|Chapelle|Paroisse|Synagogue|Cath[ée]drale", str(n)) for n in (x["usage"], *x["noms"]))}
+    g = gpd.read_file(PRODUITS / "batiments.gpkg", columns=["id_bati"])
+    pres = shapely.STRtree(shapely.force_2d(g.geometry.values[g.id_bati.isin(ids)])).query(shapely.points(p), predicate="dwithin", distance=distance)
+    return np.isin(np.arange(len(p)), pres[0])
+
+
 def retirer(L):
-    """Retire, sans rien déplacer ni remplacer, ce que mal_places() trouve."""
+    """Retire, sans rien déplacer ni remplacer, ce que mal_places() trouve, et la réclame près des lieux de culte."""
     c = lambda k: np.array([o[k] for o in L.poses])
     mal = mal_places(c("nom"), c("p"), c("cap"), c("large"), c("haut"), c("z"), .02)
+    mal["lieu_de_culte"] = np.isin(c("nom"), RECLAME) & recueillement(c("p"))
     for motif, k in mal.items():
         for i in np.flatnonzero(k):
             L.refus[L.poses[i]["nom"], motif.replace("_", " ")] += 1
@@ -913,7 +925,6 @@ def controler(murs=None):
         formes.append(rectangle(x, c, -a[0] * l, a[0] * l, -a[1] * l, a[1] * l) if a else shapely.union_all([rectangle(x + direction(c - np.pi / 2) * s * 1.22, c, -.40, .38, -.32, .32) for s in (-1, 1)]) if n == "panneau_grand" else k)
     formes, corps = np.array(formes, object), np.array(corps, object)
     f = formes[au_sol]
-    import geopandas as gpd
     lignes = [shapely.LineString(a["p"]) for a in lire_trottoirs() if len(a["p"]) > 1]
     bati = gpd.read_file(PRODUITS / "batiments.gpkg").geometry.values
     r = {}
@@ -959,7 +970,7 @@ def controler(murs=None):
     na, pa, _ = instances("arbres")
     r["contre_un_tronc_a_moins_de_20_cm"] = touche(shapely.buffer(shapely.points(pa[~np.char.startswith(na, "fourre")]), .2))
     nc, pc, tc = instances("limites")
-    k = np.isin(nc, ["grillage", "barreaux", "tole"])
+    k = np.isin(nc, list(LIMITES.CLOTURES))
     u = direction(np.radians(-tc["lacet"][k].astype("f8"))) * tc["large"][k, None]
     r["dans_une_cloture"] = touche(shapely.linestrings(np.stack([pc[k] - u, pc[k] + u], 1)))
     sol = Sol()

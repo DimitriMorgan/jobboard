@@ -163,6 +163,10 @@ def interdits():
     f = S.SORTIE / "quais.wkb"
     if f.exists():
         r |= S.dessiner([shapely.from_wkb(f.read_bytes()).buffer(.4)]) > 0
+    f = PRODUITS / "unreal" / "abords.npz"                  # allées et tours de maison : 94a_abords.py, donc absents au premier passage de tout.py
+    if f.exists():
+        d = np.load(f)
+        r |= S.dessiner([x.buffer(.15) for k in ("allees", "tours") for x in shapely.get_parts(shapely.from_wkb(d[k].tobytes()))]) > 0
     f = PRODUITS / "unreal" / "ponts.npz"
     if f.exists():
         p = np.zeros(S.N * S.N, bool)

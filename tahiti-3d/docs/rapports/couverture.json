@@ -1,0 +1,51 @@
+{
+ "chauffe_eau": 3620,
+ "chauffe_eau_sans_place": 248,
+ "chauffe_eau_sur_terrasse": 1194,
+ "egouts_m": 324902,
+ "event": 2175,
+ "faitages_m": 90925,
+ "murets_mesures_m": 9107,
+ "noues_m": 16139,
+ "panneau": 10248,
+ "panneau_sur_terrasse": 3943,
+ "plaques_translucides": 2109,
+ "releves_deduits_m": 98217,
+ "rives_m": 372282,
+ "solins_m": 193693,
+ "soudures_m": 584910,
+ "terrasses_a_muret_mesure": 268,
+ "terrasses_a_releve_deduit": 2076,
+ "toits_a_panneaux": 787,
+ "triangles": 4397884,
+ "triangles_murets_mesures": 21444,
+ "sommets_controles": 401758,
+ "toles_pliees": {
+  "ecart_au_toit_m_centiles_50_95_99.9_100": [
+   0.022,
+   0.066,
+   0.151,
+   99.0
+  ],
+  "hors_du_toit_m": [
+   0.0,
+   0.047,
+   0.063,
+   0.136
+  ]
+ },
+ "equipements_et_murets": {
+  "ecart_au_toit_m_centiles_50_95_99.9_100": [
+   0.143,
+   0.98,
+   1.315,
+   99.0
+  ],
+  "hors_du_toit_m": [
+   0.0,
+   0.0,
+   0.05,
+   1.208
+  ]
+ }
+}

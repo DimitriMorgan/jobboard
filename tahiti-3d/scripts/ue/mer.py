@@ -69,20 +69,29 @@ Blanc = max(Epaisse, Voile) * (1.0 - Provenance);
 // Rugosité : ce que les vagues trop petites pour le pixel font au reflet
 Rugosite = lerp(pow(clamp(Perdu + 0.0008, 0.0, 0.2), 0.25), 0.9, Blanc);
 
+// Fossé ou canal (39b_barre.py) : quelques décimètres d'eau dormante, brun-vert, sans houle ni écume. Déduit. Nul dans le lagon.
+Dort = Trouble * Pres;
+S *= 1.0 - 0.8 * Dort;
+Blanc *= 1.0 - Dort;
+Rugosite = lerp(Rugosite, 0.10, Dort);
+
 // Couleur : eau propre au lieu, affaiblissement mesuré. Le soleil bas pénètre moins, comme dans la mesure du satellite.
 float3 Propre = lerp(EauL, EauP, Pres) / 8.0;
 Propre = lerp(Propre, float3(LARGE_RVB), Loin);
 float3 Ext = float3(EXTINCTION);
 Diffusion = Ext * saturate(Propre * 4.0 * clamp(Soleil.z, 0.08, 1.0));
 Absorption = Ext - Diffusion;
+float3 Vase = float3(0.034, 0.030, 0.046);                      // par cm : le fond se perd à 40 cm
+Diffusion = lerp(Diffusion, Vase * float3(0.075, 0.095, 0.050), Dort);
+Absorption = lerp(Absorption, Vase * float3(0.925, 0.905, 0.950), Dort);
 return normalize(float3(-S * (1.0 - Provenance), 1.0));
 """
 
-# Reflet du ciel sur une eau ridée (Karis, 2014)
+# Reflet du ciel sur une eau ridée (Karis, 2014). Dans un fossé, c'est la berge qui se reflète, pas le ciel : ce bleu rajouté le peignait en outremer
 REFLET = """
 float2 R = Rugosite * float2(-1.0, -0.0275) + float2(1.0, 0.0425), Q = Rugosite * float2(-0.572, 0.022) + float2(1.04, -0.04);
 float A = min(R.x * R.x, exp2(-9.28 * saturate(dot(N, V)))) * R.x + R.y;
-return Ciel * (0.0204 * (Q.x - 1.04 * A) + 1.04 * A + Q.y) * (1.0 - Blanc) * float3(MANQUE);
+return Ciel * (0.0204 * (Q.x - 1.04 * A) + 1.04 * A + Q.y) * (1.0 - Blanc) * (1.0 - 0.9 * Dort) * float3(MANQUE);
 """
 
 
@@ -104,6 +113,10 @@ def matiere(b, mpc, cartes, vagues):
         relier(u, "", borne, "")
         e["Carte" + k] = (lire_texture(m, "Carte" + k, (borne, ""), cartes["Mer" + k], "masques", y=y), "RGBA")
         e["Eau" + k] = (lire_texture(m, "Eau" + k, (borne, ""), cartes["Eau" + k], "couleur", y=y + 250), "RGB")
+        if k == "P":
+            t = lire_texture(m, "Trouble", (borne, ""), cartes["Trouble"], "detail", y=y - 125, parametre=False)
+            t.set_editor_property("sampler_type", unreal.MaterialSamplerType.SAMPLERTYPE_LINEAR_GRAYSCALE)
+            e["Trouble"] = (t, "R")
     for i, (nom, t) in enumerate(vagues.items()):
         genre = unreal.MaterialSamplerType.SAMPLERTYPE_MASKS if nom == "Ecume" else unreal.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR
         e[nom] = (noeud(m, unreal.MaterialExpressionTextureObject, -1200, 1600 + 250 * i, texture=t, sampler_type=genre), "")
@@ -117,7 +130,7 @@ def matiere(b, mpc, cartes, vagues):
         code += COUCHE.format(c=math.cos(a), s=math.sin(a), v=v, t=t, nom=nom, m=pente, force="HouleIci" if nom == "Houle" else "Clapot" if t > 5000 else "Court" if t > 1000 else "VentIci",
                               h=1.6 if nom == "Houle" else .8 if t > 5000 else .2, hv=0 if nom == "Houle" else 1. if t > 5000 else .5)
     code += FIN.replace("LARGE_RVB", rvb(b["r_large"])).replace("EXTINCTION", rvb(g / 2 / 100 for g in b["g_par_metre"]))
-    k = hlsl(m, code, e, {"Blanc": F1, "Rugosite": F1, "Diffusion": F3, "Absorption": F3}, nom="Mer")
+    k = hlsl(m, code, e, {"Blanc": F1, "Rugosite": F1, "Diffusion": F3, "Absorption": F3, "Dort": F1}, nom="Mer")
     s = noeud(m, unreal.MaterialExpressionSingleLayerWaterMaterialOutput, 0, 400)
     relier(k, "Diffusion", s, "ScatteringCoefficients")
     relier(k, "Absorption", s, "AbsorptionCoefficients")
@@ -131,7 +144,7 @@ def matiere(b, mpc, cartes, vagues):
     ciel = noeud(m, unreal.MaterialExpressionSkyLightEnvMapSample, 0, 800)
     relier(vers, "", ciel, "Direction")
     relier(k, "Rugosite", ciel, "Roughness")
-    sortir(hlsl(m, REFLET.replace("MANQUE", rvb(MANQUE)), {"Ciel": (ciel, ""), "V": vue, "N": (k, "return"), "Rugosite": (k, "Rugosite"), "Blanc": (k, "Blanc")},
+    sortir(hlsl(m, REFLET.replace("MANQUE", rvb(MANQUE)), {"Ciel": (ciel, ""), "V": vue, "N": (k, "return"), "Rugosite": (k, "Rugosite"), "Blanc": (k, "Blanc"), "Dort": (k, "Dort")},
                 x=200, y=800, nom="Teinte du reflet"), "", MP.MP_EMISSIVE_COLOR)
     sortir(noeud(m, unreal.MaterialExpressionConstant, 0, 150, r=.255), "", MP.MP_SPECULAR)         # indice de l'eau : 1,33
     # En dernier : Unreal refuse la sortie d'eau tant qu'elle n'a pas ses entrées
@@ -146,6 +159,9 @@ def faire(acteurs, pipe):
     for k, nom in (("P", "Pilote"), ("L", "Large")):
         cartes["Mer" + k] = texture(t / f"T_Mer_{nom}.png", d, "masques")
         cartes["Eau" + k] = texture(t / f"T_Eau_{nom}.png", d, "couleur")
+    cartes["Trouble"] = texture(t / "T_Mer_Trouble.png", d, "detail")
+    cartes["Trouble"].set_editor_property("compression_settings", unreal.TextureCompressionSettings.TC_GRAYSCALE)
+    enregistrer(cartes["Trouble"])
     vagues = {"Vent": texture(t / "T_Vagues_Vent.png", d, "detail"), "Houle": texture(t / "T_Vagues_Houle.png", d, "detail"),
               "Ecume": texture(t / "T_Ecume.png", d, "masques")}
     b = json.loads((RAPPORTS / "lagon.json").read_text(encoding="utf-8"))

@@ -2,7 +2,7 @@
  "passages_pietons": 427,
  "traits_km": 14.0,
  "bordures_km": 127.6,
- "triangles_rues": 677652,
+ "triangles_rues": 727980,
  "km": {
   "MUR": 71.8,
   "CLOTURE": 149.8,
@@ -14,14 +14,46 @@
   "CLOTURE": 119.9,
   "HAIE": 37.5
  },
- "objets": 181725,
- "triangles_murs": 1430369,
+ "objets": 178106,
+ "triangles_murs": 1853061,
  "piscines": 577,
  "pontons": 41,
  "pontons_hauteur_laser": 34,
  "terrains_de_sport": 63,
- "blocs_d_enrochement": 48394,
+ "blocs_d_enrochement": 48376,
  "quais_km": 7.1,
  "traits_deduits": 2967,
- "plates_formes": 2
+ "plates_formes": 2,
+ "km_colles_a_un_batiment_non_dessines": 9.8,
+ "retours_vers_une_facade": 3342,
+ "passages_devant_une_boutique": 622,
+ "passages_devant_une_porte": 1569,
+ "km_a_moins_de_60_cm_d_un_batiment": {
+  "bd_carto": 11.5,
+  "dessines": 3.2
+ },
+ "panneaux_a_meme_le_sol": 39821,
+ "jour_dessous": {
+  "plus_de_15_cm": 0,
+  "plus_de_60_cm": 0
+ },
+ "km_par_construction": {
+  "clôture barreaux": 27.5,
+  "clôture barreaux_bas": 20.9,
+  "clôture grillage": 24.7,
+  "clôture grillage_bas": 6.1,
+  "clôture grillage_fil": 14.8,
+  "clôture soude": 16.1,
+  "clôture soude_bas": 3.8,
+  "clôture tole": 26.0,
+  "clôture voile": 10.0,
+  "mur enduit": 48.3,
+  "mur parpaing": 9.5,
+  "mur pierre": 14.1,
+  "soubassement enduit": 49.2,
+  "soubassement parpaing": 8.7,
+  "soubassement pierre": 13.8
+ },
+ "bouts_libres": 9197,
+ "piliers_aux_bouts": 5881
 }

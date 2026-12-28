@@ -46,6 +46,8 @@ def avaloirs():
     noms, places, _ = importlib.import_module("91_trottoirs").instances("mobilier")
     pris, dalles = cKDTree(places[~np.isin(noms, list(V.VEHICULES))]), []
     ponts = sol.ponts["maille"] if sol.ponts else np.zeros(0, "i8")
+    bas_ = np.load(S.SORTIE / "bateaux.npy")                                            # bordure abaissée par 78_rues.py : la bouche noire en dépasserait
+    bateaux = shapely.STRtree(shapely.buffer(shapely.points(bas_[:, :2]), bas_[:, 2] + R.RAMPE + .5))
     FONTE, NOIR, DALLE = (46, 43, 40, 255), (8, 8, 8, 255), (74, 71, 64, 255)
     for l in shapely.get_parts(shapely.line_merge(shapely.multilinestrings([x for x in shapely.get_parts(trait) if x.geom_type == "LineString"]))):
         s = rng.uniform(8, 40)
@@ -61,7 +63,7 @@ def avaloirs():
             coins = np.array([p - t * .5 - m * .42, p + t * .5 - m * .42, p + t * .55 + m * .78, p - t * .55 + m * .78])
             z = sol(np.r_[coins, p[None] - m * .02])
             maille = int((CARRE_Y0 + CARRE - p[1]) * 2) * N + int((p[0] - CARRE_X0) * 2)
-            if np.isnan(z).any() or np.ptp(z) > .16 or np.isin(maille + np.array([0, 1, -1, N, -N]), ponts).any() or zebres.distance(shapely.Point(p)) < 2.7 or pris.query(p)[0] < 1.2:
+            if np.isnan(z).any() or np.ptp(z) > .16 or np.isin(maille + np.array([0, 1, -1, N, -N]), ponts).any() or zebres.distance(shapely.Point(p)) < 2.7 or len(bateaux.query(shapely.Point(p), "intersects")) or pris.query(p)[0] < 1.2:
                 continue
             u, bas = np.array([0, 1.]), (z[0] + z[1]) / 2
             pose = lambda s0, s1, q, zz, c, mat="Monument": R.ruban(tas, mat, [np.array([p + t * s0 + m * q[0], p + t * s1 + m * q[0]]), np.array([p + t * s0 + m * q[1], p + t * s1 + m * q[1]])],

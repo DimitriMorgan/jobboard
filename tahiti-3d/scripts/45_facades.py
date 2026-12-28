@@ -195,6 +195,23 @@ AGES = {
     0.85: "BD64914".split(),
     0.95: "BD118442".split(),
 }
+# Parement et soubassement vus sur les photos : revêtement du mur, hauteur du soubassement (m, à l'oeil ; 0 : aucun) et sa couleur en sRVB
+PAREMENTS = {"lisse": 0, "clins": 1, "panneaux": 2, "parpaings": 3, "planches": 4, "joints": 5}
+PIEDS = {
+    "BD74798": ("clins", 0, "BAB9B5"),
+    "BD118442": ("clins", 0, "A89C8C"),
+    "BD127344": ("clins", .45, "4A443E"),
+    "BD60598": ("panneaux", 0, "3E4040"),
+    "BD63393": ("panneaux", 0, "D2CEC6"),
+    "BD68787": ("panneaux", 0, "CFC9BD"),
+    "BD87889": ("joints", 0, "5FA58F"),
+    "BD96862": ("lisse", .90, "4A352C"),                               # brun foncé jusqu'à l'appui des fenêtres
+    "BD40227": ("lisse", .45, "7E7D79"),
+    "BD64914": ("lisse", .85, "D8D8D4"),                               # blanc sous les fenêtres
+    "BD64734": ("lisse", .60, "4A4B4C"),
+    "BD105628": ("lisse", .60, "7E3B2E"),
+    "OSMda656947baf04c8f864bc7fde19f246d_0": ("lisse", .50, "A9C2A4"),
+}
 # Bâtiment qui n'est que dans la base OpenStreetMap : ici, son numéro et ce que la photo montre, rien de cette base
 FICHES_OSM = {"OSMda656947baf04c8f864bc7fde19f246d_0": (5, "muret", "D3C7B2", "DEC6B2")}   # 148 m de long ; socle vert pâle
 # Ouvrages ronds sans photo, reconnus par 33_batiments.py à leur contour et à leur catégorie : le type et la couleur sont déduits, pas lus
@@ -218,12 +235,26 @@ def ecrire():
     assert set(rdc) | set(ages) <= set(fiches)
     # État non vu : tiré comme dans la matière pour un bâtiment sans fiche, mais d'après l'immeuble et non la fiche, pour que le pignon ressemble à sa façade
     age = lambda i: ages.get(i, round(min(.04 + 1.05 * ((zlib.crc32(i.encode()) % 256 / 255 * 311.7 + .17) % 1) ** 2.2, 1.), 3))
-    assert len(fiches) + len(PIGNONS) < 256
+    assert len(fiches) + len(PIGNONS) < 256 and set(PIEDS) <= set(fiches)
+
+    def pied(i, murs):
+        """Parement et soubassement : vus, sinon tirés d'après l'immeuble, pour que pignon et façade se suivent à l'angle. Couleur, puis code relu par ue/bati.py."""
+        code = lambda p, h, carreaux=0: PAREMENTS[p] + 8 * carreaux + 16 * round(h / .05)
+        if i in PIEDS:
+            p, h, c = PIEDS[i]
+            return [*lineaire(c), code(p, h)]
+        a, b, c, d = (zlib.crc32(f"{i} pied {k}".encode()) / 2 ** 32 for k in range(4))
+        ton = [round(.52 * v, 3) for v in lineaire(murs)] if c < .4 else [(.17, .17, .165), (.30, .295, .28), (.155, .095, .065), (.24, .085, .055), (.085, .15, .11), (.12, .165, .20)][int((c - .4) / .6 * 6)]
+        return [*ton, code("joints" if a < .35 else "lisse", 0 if b < .25 else .2 + .35 * d if b < .74 else .85 if b < .9 else .6, int(b >= .9))]
     t = [{"id_bati": i, "etages": n, "style": STYLES[s], "rdc": [None, *RDC].index(rdc.get(i)), "age": age(i), "murs": lineaire(m), "second": lineaire(d)} for i, (n, s, m, d) in fiches.items()]
     t += [{"id_bati": i, "cap": c, "etages": None, "style": STYLES[s], "age": age(i), "murs": lineaire(m), "second": lineaire(m)} for i, c, s, m in PIGNONS]
-    (PRODUITS / "facades.json").write_text(json.dumps(t, indent=1), encoding="utf-8")
+    f, texte = PRODUITS / "facades.json", json.dumps(t, indent=1)
+    if not f.exists() or f.read_text(encoding="utf-8") != texte:               # une date qui bouge obligerait à refaire les murs (33), puis 87 et 93
+        f.write_text(texte, encoding="utf-8")
+    # Rang pour rang avec facades.json ; seule la matière des murs le lit
+    (PRODUITS / "facades_pieds.json").write_text(json.dumps([pied(i, m) for i, (_, _, m, _) in fiches.items()] + [pied(i, fiches.get(i, (0, 0, m))[2]) for i, _, _, m in PIGNONS]), encoding="utf-8")
     r = {"source": "Panoramax, CC BY-SA 4.0, vues de « motocultrice », 13/10/2019, et de « MakwaWes », 12/01/2025", "lecture": "à l'oeil", "fiches": len(FICHES | FICHES_OSM), "pignons": len(PIGNONS),
-         "rez_de_chaussee_vus": len(rdc), "etats_vus": len(ages)}
+         "rez_de_chaussee_vus": len(rdc), "etats_vus": len(ages), "pieds_vus": len(PIEDS)}
     (RACINE / "docs/rapports/facades.json").write_text(json.dumps(r, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     print(r)
 

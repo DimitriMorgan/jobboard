@@ -1,6 +1,6 @@
 {
  "pilote": {
-  "triangles": 6645246,
+  "triangles": 6644874,
   "sol_tenu_sous_les_toits": {
    "noeuds_abaisses": 53566,
    "de_plus_d_un_metre": 3506
@@ -17,7 +17,7 @@
    "sommets_redresses": 28689,
    "sommets_laisses_en_place": 38
   },
-  "octets": 194626160
+  "octets": 194613448
  },
  "horizon": {
   "triangles": 5465452,

@@ -130,6 +130,21 @@ def barre(r, a, b, l, e, couleur, matiere="Monument"):
         r.face([a + x, a + y, b + y, b + x], couleur, matiere)
 
 
+def bande_a_onglets(r, ligne, l, e, couleur):
+    """Bandeau continu de section l x e le long d'une ligne (s, t, z), à onglets et bouts fermés : posé barre par barre, il s'ouvrait à chaque angle."""
+    p = np.asarray(ligne, "f8")
+    d = np.diff(p[:, :2], axis=0)
+    n = np.c_[-d[:, 1], d[:, 0]] / np.hypot(*d.T)[:, None]
+    m = np.concatenate([n[:1], (n[:-1] + n[1:]) / (1 + (n[:-1] * n[1:]).sum(1))[:, None], n[-1:]])
+    c = [np.c_[p[:, :2] + x * m * l / 2, p[:, 2] + y * e / 2] for x, y in ((1, 1), (-1, 1), (-1, -1), (1, -1))]
+    for i in range(len(d)):
+        for k, vers in enumerate(((0, 0, 1.), (*-n[i], 0), (0, 0, -1.), (*n[i], 0))):
+            a, b = c[k], c[(k + 1) % 4]
+            r.face(oriente([a[i], a[i + 1], b[i + 1], b[i]], vers), couleur)
+    for i, vers in ((0, -d[0]), (-1, d[-1])):
+        r.face(oriente([x[i] for x in c], (*vers, 0)), couleur)
+
+
 def boite(r, s0, s1, t0, t1, z0, z1, c, dessous=False, matiere="Monument"):
     q = [(s1, t0), (s1, t1), (s0, t1), (s0, t0)]
     r.fut(q, q, z0, z1, c, True, matiere)
@@ -352,7 +367,12 @@ def gare(tas):
     bord = [(12.1, -57.4), (12.1, -BAIE - 9.3), (17.1, -BAIE - 9.3), (17.1, -BAIE + 9.3), (12.1, -BAIE + 9.3), (12.1, -11.8), (19.6, -11.8)]
     bord += [(s, -t) for s, t in bord[::-1]] + [(-13.5, 57.4), (-13.5, -57.4), (12.1, -57.4)]
     for a, b in zip(bord, bord[1:]):
-        g(a, b)
+        libres = [t for t in (-36.79, 29.17) if a[0] == b[0] == 17.1 and min(a[1], b[1]) < t < max(a[1], b[1])]    # les deux passerelles arrivent là (86b_passerelles.py)
+        x = [a[1]] + sorted((t + d for t in libres for d in (-2.3, 2.3)), reverse=a[1] > b[1]) + [b[1]]
+        for u, v in zip(x[::2], x[1::2]) if libres else ():
+            g((a[0], u), (b[0], v))
+        if not libres:
+            g(a, b)
     ligne = {t: 11.35 for t in trame} | {t: 16.2 for t in (BAIE - 7.7, BAIE, BAIE + 7.7)}
     for k in (1, -1):
         for s, a, b in [(18.7, 4.7, 10.1), (11.35, 10.1, 17.8), (11.35, 17.8, 25.2), (16.2, BAIE - 7.7, BAIE), (16.2, BAIE, BAIE + 7.7), (11.35, 40.9, 48.6), (11.35, 48.6, 56.3)] + [(-12.7, x, x + 7.7) for x in trame[:-1]] + ([(18.7, -4.7, 4.7)] if k > 0 else []):
@@ -945,8 +965,7 @@ def presidence(tas):
         for i in range(1, 8, 1):
             barre(r, u[i] + (0, 0, .02), v[i] + (0, 0, .02), .05, .07, BLANC_P)
     tour = np.concatenate([[x[0] for x in bandes], [x[-1] for x in bandes[::-1]]])
-    for x, y in zip(tour, tour[1:]):
-        barre(r, x - (0, 0, .12), y - (0, 0, .12), .10, .42, VERT)
+    bande_a_onglets(r, tour - (0, 0, .12), .10, .42, VERT)
     for k in (1, -1):
         e = np.c_[m + k * bord[:, 0], bord[:, 1], np.full(7, 12.02)]
         h = np.c_[m + k * haut[:, 0], haut[:, 1], np.full(7, 12.8)]
@@ -959,12 +978,14 @@ def presidence(tas):
                     surface(r, (tri - (0, 0, .05))[::-1], VERRE_M)
             for i in range(7):
                 barre(r, u[i] + (0, 0, .02), v[i] + (0, 0, .02), .05, .07, BLANC_P)
-        for x, y in zip(e, e[1:]):
-            barre(r, x - (0, 0, .10), y - (0, 0, .10), .10, .36, VERT)
+        bande_a_onglets(r, e - (0, 0, .10), .10, .36, VERT)
         for x in (5.3, 5.75):
             r.fut(rond(m + k * x, 13.7, .085, 8), rond(m + k * x, 13.7, .07, 8), 7., 12.1, VERT, False)
             r.fut(carre(m + k * x, 13.7, .14, .14), carre(m + k * x, 13.7, .12, .12), 7., 7.35, VERT, False)
-        barre(r, (m + k * 2.7, 10.35, 14.6), (m + k * 2.35, 12.6, 12.7), .05, .05, BLANC_P)
+        # Tirant : du collier qui tient les deux colonnes jumelles à une patte sur le bandeau de la marquise
+        boite(r, *sorted((m + k * 2.4, m + k * 3.)), 10.2, 10.4, 14.54, 14.66, VERT, True)
+        boite(r, *sorted((m + k * 2.56, m + k * 2.7)), 12.52, 12.68, 12., 12.16, VERT)
+        barre(r, (m + k * 2.7, 10.38, 14.6), (m + k * 2.63, 12.6, 12.12), .05, .05, BLANC_P)
     for i in range(6):                                                       # perron, six marches entre la galerie et la cour
         boite(r, m - 6.5 - .33 * i, m + 6.5 + .33 * i, 10.3, 10.9 + .36 * (i + 1), 6.2, SOL_P - .17 * i, PIERRE)
 

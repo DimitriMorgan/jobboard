@@ -5,7 +5,7 @@ Déduit : tout le reste. Chaque objet est posé là où il tient sans toucher un
 les fréquences des cours sont inventées, car les vues de rue ne montrent que des murs et des haies.
 `bateaux` revoit les 34 places de 43_port.py : une couronne d'arbre au-dessus de l'eau et un ponton y passaient pour des bateaux.
 Sorties : produits/gltf/habillage/SM_jardin{sol,osm,ponton,fil}_*.glb et leurs .json, Donnees/instances_jardin{,_osm}.bin, docs/rapports/jardin.json
-Usage : python scripts/94b_jardin_poser.py [--marina]        après 78, 79, 83, 87, 88, 91 et 92b ; 4 à 6 minutes
+Usage : python scripts/94b_jardin_poser.py [--marina]        après 78, 79, 83, 87, 88, 91, 92b et 94a ; 4 à 6 minutes
   --marina : pose en plus des bateaux dans les places de la marina, dans Donnees/instances_jardin_marina.bin. Places mesurées, remplissage vu sur les
              vues de rue de 2019, mais aucun de ces bateaux n'est relevé. tout.py la demande : la marina de 2019 était presque pleine.
 """
@@ -58,10 +58,10 @@ class Dessus:
     """Altitude de la surface visible la plus haute : terrain, dalle de quai ou ponton (tuiles de 78_rues.py)."""
     PAS = 4.
 
-    def __init__(self, sol, zone):
+    def __init__(self, sol, zone, genre="murs"):
         self.sol, t = sol, []
         g = PRODUITS / "gltf"
-        for x in json.loads((g / "habillage_murs.json").read_text(encoding="utf-8"))["tuiles"]:
+        for x in json.loads((g / f"habillage_{genre}.json").read_text(encoding="utf-8"))["tuiles"]:
             if not zone.intersects(shapely.box(x["est"] - 290, x["nord"] - 290, x["est"] + 290, x["nord"] + 290)):
                 continue
             a = maillage.lire_glb(g / x["fichier"]) + np.array([x["est"], x["nord"], 0.])
@@ -807,6 +807,9 @@ def main():
     interdit = [f for f, c, s in zip(surf.geometry, surf.categorie, surf.sous_categorie) if c == 2 or str(s).startswith(("PLATEAU", "TERRAIN", "DALLE"))]
     sur_quai = objets | pas_ | (routes >= 2)                          # sur une dalle de quai, la marche du relief ne compte pas
     gene = objets | (z < .45) | (marche > .22) | pas_ | (routes >= 1) | (S.dessiner([chaussee.buffer(.35)]) > 0) | (S.dessiner([f.buffer(.9) for f in interdit], partout=True) > 0) | (S.dessiner([quais.buffer(.2)], partout=True) > 0)
+    # 94a_abords.py : les vantaux ouverts et les allées restent libres ; dans une cour, un objet se pose sur le béton, pas dessous
+    abords = importlib.import_module("94a_abords").lire()
+    gene |= S.dessiner([*shapely.buffer(abords["vantaux"], .25), *shapely.buffer(abords["allees"], .1)], partout=True) > 0
     print("obstacles prêts", flush=True)
 
     batiments = np.concatenate([gpd.read_file(PRODUITS / f"{f}.gpkg", columns=[]).geometry.values for f in ("batiments", "batiments_osm")])
@@ -903,7 +906,7 @@ def main():
     gene |= S.dessiner(list(shapely.buffer(shapely.points(a), r)), partout=True) > 0
     devant = portes()
     gene |= S.dessiner(list(devant), partout=True) > 0
-    n, sans = cours(pose, sol, gene, lab, maisons, murs, routes >= 2, arbres)
+    n, sans = cours(pose, Dessus(sol, S.CARRE_BOITE, "abords"), gene, lab, maisons, murs, routes >= 2, arbres)
     dans = shapely.STRtree(devant).query(shapely.points(np.array([x[2:4] for x in pose.t if x[-2] in ("cours", "plantes_en_pot")])), predicate="within")
     bilan |= {"portes_et_vitrines": len(devant), "objets_de_cour_devant_une_porte": len(np.unique(dans[0]))}
     bilan |= {"maisons": len(maisons), "maisons_sans_cour_libre": sans, "cours": n}

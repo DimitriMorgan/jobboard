@@ -1,0 +1,435 @@
+{
+ "cuves": 44,
+ "reservoirs": 16,
+ "escaliers": 34,
+ "echelles": 26,
+ "garde_corps_de_toit": 43,
+ "piquages": 44,
+ "tours_de_passerelle": 8,
+ "sans_habillage": [
+  "BD101224"
+ ],
+ "triangles": 137256,
+ "detail": {
+  "BD100929": {
+   "role": "cuve",
+   "rayon_m": 9.9,
+   "hauteur_m": 12.6,
+   "bord_irregulier_m": 0.01,
+   "escalier": 63
+  },
+  "BD103117": {
+   "role": "cuve",
+   "rayon_m": 5.6,
+   "hauteur_m": 9.7,
+   "bord_irregulier_m": 0.0,
+   "escalier": 49
+  },
+  "BD105479": {
+   "role": "cuve",
+   "rayon_m": 7.5,
+   "hauteur_m": 9.9,
+   "bord_irregulier_m": 0.13,
+   "escalier": 50
+  },
+  "BD108074": {
+   "role": "cuve",
+   "rayon_m": 6.0,
+   "hauteur_m": 13.2,
+   "bord_irregulier_m": 0.0,
+   "escalier": 66
+  },
+  "BD113276": {
+   "role": "reservoir",
+   "rayon_m": 13.6,
+   "hauteur_m": 10.8,
+   "bord_irregulier_m": 0.06,
+   "echelle": true
+  },
+  "BD115888": {
+   "role": "cuve",
+   "rayon_m": 15.0,
+   "hauteur_m": 11.3,
+   "bord_irregulier_m": 0.0,
+   "escalier": 57
+  },
+  "BD116049": {
+   "role": "cuve",
+   "rayon_m": 14.9,
+   "hauteur_m": 11.2,
+   "bord_irregulier_m": 0.0,
+   "escalier": 56
+  },
+  "BD116822": {
+   "role": "cuve",
+   "rayon_m": 4.5,
+   "hauteur_m": 11.5,
+   "bord_irregulier_m": 0.05,
+   "echelle": true
+  },
+  "BD117767": {
+   "role": "reservoir",
+   "rayon_m": 3.3,
+   "hauteur_m": 3.3,
+   "bord_irregulier_m": 0.03,
+   "echelle": true
+  },
+  "BD120092": {
+   "role": "cuve",
+   "rayon_m": 20.0,
+   "hauteur_m": 11.7,
+   "bord_irregulier_m": 0.0,
+   "escalier": 61
+  },
+  "BD120246": {
+   "role": "cuve",
+   "rayon_m": 7.6,
+   "hauteur_m": 9.8,
+   "bord_irregulier_m": 0.0,
+   "escalier": 49
+  },
+  "BD121120": {
+   "role": "cuve",
+   "rayon_m": 2.9,
+   "hauteur_m": 7.8,
+   "bord_irregulier_m": 0.0,
+   "echelle": true
+  },
+  "BD123191": {
+   "role": "cuve",
+   "rayon_m": 3.9,
+   "hauteur_m": 9.9,
+   "bord_irregulier_m": 0.0,
+   "echelle": true
+  },
+  "BD123565": {
+   "role": "cuve",
+   "rayon_m": 5.5,
+   "hauteur_m": 9.8,
+   "bord_irregulier_m": 0.0,
+   "escalier": 49
+  },
+  "BD125081": {
+   "role": "cuve",
+   "rayon_m": 19.5,
+   "hauteur_m": 12.1,
+   "bord_irregulier_m": 0.0,
+   "escalier": 61
+  },
+  "BD125223": {
+   "role": "cuve",
+   "rayon_m": 6.0,
+   "hauteur_m": 13.2,
+   "bord_irregulier_m": 0.0,
+   "escalier": 66
+  },
+  "BD126688": {
+   "role": "cuve",
+   "rayon_m": 18.3,
+   "hauteur_m": 9.3,
+   "bord_irregulier_m": 0.0,
+   "escalier": 47
+  },
+  "BD33368": {
+   "role": "reservoir",
+   "rayon_m": 4.4,
+   "hauteur_m": 2.8,
+   "bord_irregulier_m": 0.3,
+   "echelle": true
+  },
+  "BD34296": {
+   "role": "reservoir",
+   "rayon_m": 7.3,
+   "hauteur_m": 6.6,
+   "bord_irregulier_m": 0.06,
+   "echelle": true
+  },
+  "BD34990": {
+   "role": "cuve",
+   "rayon_m": 4.6,
+   "hauteur_m": 11.4,
+   "bord_irregulier_m": 0.0,
+   "echelle": true
+  },
+  "BD36343": {
+   "role": "reservoir",
+   "rayon_m": 4.8,
+   "hauteur_m": 5.5,
+   "bord_irregulier_m": 0.03,
+   "echelle": true
+  },
+  "BD42210": {
+   "role": "cuve",
+   "rayon_m": 7.4,
+   "hauteur_m": 12.6,
+   "bord_irregulier_m": 0.0,
+   "escalier": 64
+  },
+  "BD44404": {
+   "role": "cuve",
+   "rayon_m": 5.6,
+   "hauteur_m": 9.8,
+   "bord_irregulier_m": 0.0,
+   "escalier": 49
+  },
+  "BD46609": {
+   "role": "reservoir",
+   "rayon_m": 2.8,
+   "hauteur_m": 3.3,
+   "bord_irregulier_m": 2.5,
+   "echelle": true
+  },
+  "BD46977": {
+   "role": "reservoir",
+   "rayon_m": 4.3,
+   "hauteur_m": 3.0,
+   "bord_irregulier_m": 0.0,
+   "echelle": true
+  },
+  "BD49151": {
+   "role": "cuve",
+   "rayon_m": 9.3,
+   "hauteur_m": 11.0,
+   "bord_irregulier_m": 0.0,
+   "escalier": 56
+  },
+  "BD49536": {
+   "role": "cuve",
+   "rayon_m": 16.5,
+   "hauteur_m": 12.6,
+   "bord_irregulier_m": 0.0,
+   "escalier": 63
+  },
+  "BD50708": {
+   "role": "cuve",
+   "rayon_m": 7.5,
+   "hauteur_m": 13.0,
+   "bord_irregulier_m": 0.0,
+   "escalier": 65
+  },
+  "BD53745": {
+   "role": "cuve",
+   "rayon_m": 4.6,
+   "hauteur_m": 11.5,
+   "bord_irregulier_m": 0.04,
+   "echelle": true
+  },
+  "BD53823": {
+   "role": "reservoir",
+   "rayon_m": 10.5,
+   "hauteur_m": 7.6,
+   "bord_irregulier_m": 0.0,
+   "echelle": true
+  },
+  "BD54147": {
+   "role": "cuve",
+   "rayon_m": 9.2,
+   "hauteur_m": 11.1,
+   "bord_irregulier_m": 0.0,
+   "escalier": 56
+  },
+  "BD54294": {
+   "role": "reservoir",
+   "rayon_m": 5.0,
+   "hauteur_m": 3.3,
+   "bord_irregulier_m": 1.18,
+   "echelle": true
+  },
+  "BD58994": {
+   "role": "cuve",
+   "rayon_m": 7.0,
+   "hauteur_m": 11.0,
+   "bord_irregulier_m": 0.0,
+   "escalier": 56
+  },
+  "BD59774": {
+   "role": "cuve",
+   "rayon_m": 7.6,
+   "hauteur_m": 11.3,
+   "bord_irregulier_m": 0.0,
+   "escalier": 58
+  },
+  "BD61185": {
+   "role": "cuve",
+   "rayon_m": 9.2,
+   "hauteur_m": 13.1,
+   "bord_irregulier_m": 0.0,
+   "escalier": 65
+  },
+  "BD61441": {
+   "role": "cuve",
+   "rayon_m": 2.9,
+   "hauteur_m": 7.7,
+   "bord_irregulier_m": 0.0,
+   "echelle": true
+  },
+  "BD61473": {
+   "role": "reservoir",
+   "rayon_m": 13.6,
+   "hauteur_m": 10.8,
+   "bord_irregulier_m": 0.01,
+   "echelle": true
+  },
+  "BD61993": {
+   "role": "cuve",
+   "rayon_m": 7.5,
+   "hauteur_m": 9.2,
+   "bord_irregulier_m": 1.84,
+   "echelle": true
+  },
+  "BD62792": {
+   "role": "cuve",
+   "rayon_m": 6.6,
+   "hauteur_m": 7.3,
+   "bord_irregulier_m": 0.06,
+   "escalier": 37
+  },
+  "BD70102": {
+   "role": "cuve",
+   "rayon_m": 3.3,
+   "hauteur_m": 8.7,
+   "bord_irregulier_m": 0.0,
+   "echelle": true
+  },
+  "BD70492": {
+   "role": "reservoir",
+   "rayon_m": 7.5,
+   "hauteur_m": 3.7,
+   "bord_irregulier_m": 0.06,
+   "echelle": true
+  },
+  "BD75649": {
+   "role": "cuve",
+   "rayon_m": 3.5,
+   "hauteur_m": 9.0,
+   "bord_irregulier_m": 0.0,
+   "echelle": true
+  },
+  "BD77493": {
+   "role": "cuve",
+   "rayon_m": 6.6,
+   "hauteur_m": 7.2,
+   "bord_irregulier_m": 0.0,
+   "escalier": 36
+  },
+  "BD77560": {
+   "role": "cuve",
+   "rayon_m": 6.6,
+   "hauteur_m": 7.2,
+   "bord_irregulier_m": 0.0,
+   "escalier": 36
+  },
+  "BD81122": {
+   "role": "cuve",
+   "rayon_m": 8.0,
+   "hauteur_m": 14.8,
+   "bord_irregulier_m": 0.01,
+   "escalier": 75
+  },
+  "BD81176": {
+   "role": "reservoir",
+   "rayon_m": 4.2,
+   "hauteur_m": 2.8,
+   "bord_irregulier_m": 0.36,
+   "echelle": true
+  },
+  "BD83901": {
+   "role": "cuve",
+   "rayon_m": 5.6,
+   "hauteur_m": 9.9,
+   "bord_irregulier_m": 0.0,
+   "escalier": 50
+  },
+  "BD84138": {
+   "role": "cuve",
+   "rayon_m": 18.3,
+   "hauteur_m": 9.2,
+   "bord_irregulier_m": 0.0,
+   "escalier": 45
+  },
+  "BD85275": {
+   "role": "cuve",
+   "rayon_m": 15.0,
+   "hauteur_m": 12.8,
+   "bord_irregulier_m": 0.0,
+   "escalier": 65
+  },
+  "BD90541": {
+   "role": "cuve",
+   "rayon_m": 4.5,
+   "hauteur_m": 9.8,
+   "bord_irregulier_m": 0.0,
+   "echelle": true
+  },
+  "BD91330": {
+   "role": "cuve",
+   "rayon_m": 9.3,
+   "hauteur_m": 11.0,
+   "bord_irregulier_m": 0.0,
+   "escalier": 56
+  },
+  "BD91739": {
+   "role": "reservoir",
+   "rayon_m": 3.6,
+   "hauteur_m": 2.1,
+   "bord_irregulier_m": 0.21,
+   "echelle": true
+  },
+  "BD92084": {
+   "role": "reservoir",
+   "rayon_m": 6.8,
+   "hauteur_m": 6.0,
+   "bord_irregulier_m": 0.05,
+   "echelle": true
+  },
+  "BD93714": {
+   "role": "cuve",
+   "rayon_m": 7.5,
+   "hauteur_m": 9.3,
+   "bord_irregulier_m": 0.09,
+   "escalier": 48
+  },
+  "BD93838": {
+   "role": "cuve",
+   "rayon_m": 14.5,
+   "hauteur_m": 11.5,
+   "bord_irregulier_m": 0.0,
+   "escalier": 59
+  },
+  "BD93904": {
+   "role": "reservoir",
+   "rayon_m": 7.5,
+   "hauteur_m": 3.6,
+   "bord_irregulier_m": 0.08,
+   "echelle": true
+  },
+  "BD97897": {
+   "role": "cuve",
+   "rayon_m": 19.5,
+   "hauteur_m": 12.1,
+   "bord_irregulier_m": 0.0,
+   "escalier": 61
+  },
+  "BD99272": {
+   "role": "reservoir",
+   "rayon_m": 3.3,
+   "hauteur_m": 2.0,
+   "bord_irregulier_m": 0.24,
+   "echelle": true
+  },
+  "BD99548": {
+   "role": "cuve",
+   "rayon_m": 9.0,
+   "hauteur_m": 13.2,
+   "bord_irregulier_m": 0.0,
+   "escalier": 66
+  },
+  "BD99577": {
+   "role": "cuve",
+   "rayon_m": 9.2,
+   "hauteur_m": 13.1,
+   "bord_irregulier_m": 0.0,
+   "escalier": 66
+  }
+ }
+}

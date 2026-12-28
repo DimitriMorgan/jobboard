@@ -4,12 +4,15 @@ import json
 import unreal
 from commun import PRODUITS
 
-from .base import (DOSSIER, F1, F3, MP, TRAVAIL_UE, dire, eal, enregistrer, hlsl, importer, instance, lampes, lire_texture, noeud, refaire_matiere, sortir, terminer,
+from .base import (DOSSIER, F1, F3, MP, TRAVAIL_UE, dire, eal, enregistrer, hlsl, importer, instance, lampes, lire_texture, noeud, refaire_matiere, relier, sortir, terminer,
                    texture)
 from .base import mel
 
 SOURCE = PRODUITS / "modeles" / "tahiti"
 ARBRES = f"{DOSSIER}/Arbres"
+
+# Rugosité du dessus d'une feuille vue de près
+CIRE = {"uru": .50, "manguier": .48, "bananier": .52, "haie_fleurie": .52, "cocotier": .56, "fourre": .58}
 
 FEUILLAGE = """
 // Sommet : rouge = teinte de la feuille, vert = ouverture (0 au coeur de la couronne), bleu = feuille, sèche, fleur ou fruit
@@ -40,12 +43,22 @@ C = lerp(C, Fruit, saturate((Sommet.b - 0.85) * 8.0));
     float Bouquet = step(frac(sin(dot(Bq, float3(12.9898, 78.233, 37.719))) * 43758.5453), Floraison * smoothstep(0.45, 0.75, Sommet.g));
     C = lerp(C, Fleur, Bouquet * smoothstep(2500.0, 6000.0, Distance) * step(Sommet.b, 0.85));
 }
-// De près : nervures, bord plus sombre, une moitié de feuille plus claire que l'autre. Sous un pixel, tout s'efface.
-float Bois = saturate((Sommet.b - 0.85) * 8.0);
-float Large = abs(Uv.x - 0.5) * 2.0, Rang = (Uv.y + Large * 0.22) * 8.0;
-float Pres = saturate(1.4 - fwidth(Rang) * 1.6) * (1.0 - Bois) * saturate(1.0 - Sommet.b * 4.0);
-float Veines = max(1.0 - smoothstep(0.02, 0.09, Large), 0.35 * (1.0 - smoothstep(0.02, 0.20, abs(frac(Rang) - 0.5))) * step(0.05, Large));
-C *= lerp(1.0, (0.94 + 0.28 * Veines) * lerp(1.08, 0.80, Large * Large) * lerp(0.92, 1.08, step(0.5, Uv.x)), Pres);
+// De près : l'image du limbe (limbes.py). Rouge et vert, la pente du relief ; bleu, les nervures, de moyenne 0,25 ; alpha, le champ des taches. Sous un pixel, tout s'efface.
+float Bois = saturate((Sommet.b - 0.85) * 8.0), Vert = (1.0 - Bois) * step(Sommet.b, 0.5), Envers = step(Face, 0.0);
+float Pres = 1.0 - smoothstep(500.0, 1400.0, Distance), Large = abs(Uv.x - 0.5) * 2.0;
+float Veines = (Limbe.b - 0.25) * Vert * step(Folioles, 0.5);
+[branch] if (Pres * Vert > 0.0)
+{
+    // Chaque feuille a son sort, tiré de sa teinte : une sur cent jaunit, une sur dix est tachée, les autres n'ont qu'une piqûre
+    float2 Sort = frac(sin(round(Sommet.r * 255.0) * float2(12.9898, 11.135)) * 43758.5453);
+    C = lerp(C, float3(0.235, 0.165, 0.022) * lerp(0.7, 1.15, Limbe.b), 0.80 * step(0.988, Sort.x) * smoothstep(0.02, 0.35, Large + Limbe.a * 0.5) * (1.0 - Sec) * Pres);
+    float Seuil = lerp(0.86, 0.58, pow(Sort.y, 6.0));
+    C = lerp(C, C * float3(1.60, 1.25, 0.75), 0.5 * smoothstep(Seuil - 0.14, Seuil, Limbe.a) * Pres);
+    C = lerp(C, float3(0.070, 0.042, 0.020), 0.88 * smoothstep(Seuil, Seuil + 0.035, Limbe.a) * Pres);
+    // Le dessous est mat, plus clair et plus gris ; ses nervures ressortent
+    C = lerp(C, lerp(C, dot(C, float3(0.2126, 0.7152, 0.0722)).xxx, 0.30) * 1.30 + 0.003, Envers * (1.0 - Sec) * Pres);
+}
+C *= max(0.2, 1.0 + Veines * float3(1.25, 0.95, 0.60) * lerp(0.75, 1.0, Envers));
 [branch] if (Folioles > 0.0)                            // une penne de flamboyant : des folioles d'un centimètre, et du noir entre elles
 {
     float Fo = Uv.y * Folioles;
@@ -55,8 +68,18 @@ C *= lerp(1.0, (0.94 + 0.28 * Veines) * lerp(1.08, 0.80, Large * Large) * lerp(0
 Ombre = lerp(0.42, 1.0, Sommet.g) * lerp(1.0, 0.45, Couvert);
 // Lumière qui traverse la feuille : jaune-vert. Plus de rouge, et l'arbre passe à l'automne. À contre-jour, seul le bord de la couronne s'allume ;
 // au coeur, dix feuilles se suivent, et une feuille sèche ne laisse presque rien passer (vues de rue)
-Travers = C * float3(1.10, 1.12, 0.50) * lerp(0.22, 0.62, Sommet.g * Sommet.g) * (1.0 - Bois) * (1.0 - 0.8 * Sec);
-Rugueux = 0.72 - 0.17 * saturate(1.4 - fwidth(Rang) * 1.6) * (1.0 - Sec);              // de près, la cire d'une feuille brille
+Travers = C * float3(1.10, 1.12, 0.50) * lerp(0.22, 0.62, Sommet.g * Sommet.g) * (1.0 - Bois) * (1.0 - 0.8 * Sec) * (1.0 - 1.1 * saturate(Veines));
+// De près, la cire du dessus luit un peu, là où la feuille voit le ciel ; Lumen ne sait pas qu'une feuille du coeur ne le voit pas. Le dessous est mat.
+Rugueux = lerp(0.72, lerp(Cire + 0.16 * Limbe.a, 0.88, max(Envers, Sec)), Pres * Vert);
+Reflet = lerp(0.26, lerp(0.22, 0.07, max(Envers, Sec)) * lerp(0.30, 1.0, Sommet.g), Pres);
+// De près, la normale est celle de la feuille, avec son relief, et elle regarde toujours l'oeil. De loin, 55 % viennent du volume de la couronne, et tout se retourne sur l'envers :
+// le revers des feuilles creuse la couronne d'ombre. De près, ce volume retourné tournait le dos à l'oeil, et la feuille renvoyait le ciel : des revers blancs et gris-bleu.
+float2 Pente = (Limbe.rg - 0.5) / 0.6 * Vert * step(Folioles, 0.5);
+float3 Np = normalize(N - (Pente.x * T + Pente.y * Parameters.TangentToWorld[1]) * 1.25) * Face, Volume = lerp(normalize(Dehors), Np, Bois);
+float Feuil = 1.0 - smoothstep(800.0, 2200.0, Distance);
+Normale = normalize(Np + 0.15 * Volume);
+Normale = normalize(Normale + V * max(0.0, 0.15 - dot(Normale, V)));
+Normale = normalize(lerp(normalize(0.45 * Np + 0.55 * Volume * lerp(Face, 1.0, Bois)), Normale, Feuil));
 // Sous une diode, un feuillage paraît grisé, creusé de noir, et son éclat plafonne
 Lumiere = lerp(C, dot(C, float3(0.2126, 0.7152, 0.0722)).xxx, 0.35) * Lampes / (1.0 + 0.10 * Lampes.g) * lerp(0.20, 0.42, Sommet.g) * saturate(1.4 - (P.z - Pied.z) / 800.0);
 return C;
@@ -87,11 +110,15 @@ return (float3(Lent, 0.0) + Branche + Vite) * Rafale * Souple * Souple;
 """
 
 
+def limbe(nom):
+    """Nervures, relief et taches d'une feuille (limbes.py)."""
+    return texture(SOURCE / f"T_Limbe_{nom}.png", ARBRES, "detail")
+
+
 def matieres():
     f = refaire_matiere("M_Feuillage")
     f.set_editor_property("two_sided", True)
-    for m in (f,):
-        m.set_editor_property("tangent_space_normal", False)
+    f.set_editor_property("tangent_space_normal", False)
     s = noeud(f, unreal.MaterialExpressionVertexColor, -1200, 0)
     e = {"Sommet": (s, "")} | {n: (noeud(f, unreal.MaterialExpressionVectorParameter, -1200, 200 + 150 * i, parameter_name=n), "")
                                for i, n in enumerate(("Feuille", "Seche", "Fleur", "Fruit"))}
@@ -101,16 +128,23 @@ def matieres():
     e["Distance"] = (noeud(f, unreal.MaterialExpressionPixelDepth, -1200, 1700), "")
     e["Floraison"] = (noeud(f, unreal.MaterialExpressionScalarParameter, -1200, 1800, parameter_name="Floraison", default_value=0.0), "")
     e |= {x: (noeud(f, unreal.MaterialExpressionScalarParameter, -1200, 1900 + 100 * i, parameter_name=x, default_value=0.0), "") for i, x in enumerate(("Pousses", "Folioles"))}
-    k = hlsl(f, FEUILLAGE, e, {"Ombre": F1, "Travers": F3, "Lumiere": F3, "Rugueux": F1}, nom="Feuillage")
+    # Vers le dehors de la couronne : octaèdre dans UV1, constant sur une feuille (75_arbres_tahiti.py). Sans UV1, il regarde le ciel
+    dehors = hlsl(f, "float3 D = float3(Oct, 1.0 - abs(Oct.x) - abs(Oct.y));\nif (D.z < 0.0) { D.xy = (1.0 - abs(D.yx)) * (step(0.0, D.xy) * 2.0 - 1.0); }\nreturn normalize(D);",
+                  {"Oct": (noeud(f, unreal.MaterialExpressionTextureCoordinate, -2100, 2300, coordinate_index=1), "")}, x=-1900, y=2300, nom="Dehors")
+    monde = noeud(f, unreal.MaterialExpressionTransform, -1600, 2300, transform_source_type=unreal.MaterialVectorCoordTransformSource.TRANSFORMSOURCE_INSTANCE,
+                  transform_type=unreal.MaterialVectorCoordTransform.TRANSFORM_WORLD)
+    relier(dehors, "", monde, "")
+    e |= {"Dehors": (monde, ""), "N": (noeud(f, unreal.MaterialExpressionVertexNormalWS, -1200, 2400), ""), "T": (noeud(f, unreal.MaterialExpressionVertexTangentWS, -1200, 2500), ""),
+          "V": (noeud(f, unreal.MaterialExpressionCameraVectorWS, -1200, 2600), ""), "Face": (noeud(f, unreal.MaterialExpressionTwoSidedSign, -1200, 2700), ""),
+          "Cire": (noeud(f, unreal.MaterialExpressionScalarParameter, -1200, 2800, parameter_name="Cire", default_value=.54), ""),
+          "Limbe": (lire_texture(f, "Limbe", e["Uv"], limbe("goyavier"), "detail", y=2900), "RGBA")}
+    k = hlsl(f, FEUILLAGE, e, {"Ombre": F1, "Travers": F3, "Lumiere": F3, "Rugueux": F1, "Reflet": F1, "Normale": F3}, nom="Feuillage")
     sortir(k, "Lumiere", MP.MP_EMISSIVE_COLOR)
     sortir(k, "return", MP.MP_BASE_COLOR)
     sortir(k, "Ombre", MP.MP_AMBIENT_OCCLUSION)
     sortir(k, "Rugueux", MP.MP_ROUGHNESS)
-    sortir(noeud(f, unreal.MaterialExpressionConstant, -300, 380, r=.26), "", MP.MP_SPECULAR)
-    # Les normales suivent le volume de la couronne : l'envers d'une feuille ne doit pas les retourner
-    n = hlsl(f, "return N * Face;", {"N": (noeud(f, unreal.MaterialExpressionVertexNormalWS, -1200, 1000), ""),
-                                     "Face": (noeud(f, unreal.MaterialExpressionTwoSidedSign, -1200, 1100), "")}, y=1000, nom="Normale")
-    sortir(n, "", MP.MP_NORMAL)
+    sortir(k, "Reflet", MP.MP_SPECULAR)
+    sortir(k, "Normale", MP.MP_NORMAL)              # dans le monde : le moteur ne la retourne pas tout seul sur l'envers
     v = hlsl(f, VENT, {"Temps": (noeud(f, unreal.MaterialExpressionTime, -1200, 1250), ""),
                        "P": (noeud(f, unreal.MaterialExpressionWorldPosition, -1200, 1350,
                                    world_position_shader_offset=unreal.WorldPositionIncludedOffsets.WPT_EXCLUDE_ALL_SHADER_OFFSETS), ""),
@@ -157,7 +191,7 @@ def faire(acteurs, pipe):
         couleurs = {k.capitalize(): (*v, 1) for k, v in a["couleurs"].items()}
         mats = {"Feuillage": instance(f"Arbres/MI_{a['espece']}_{a['nom'].rsplit('_', 1)[-1]}_F", f, vecteurs={k: v for k, v in couleurs.items() if k != "Ecorce"},
                                       nombres={"Floraison": .62 if a["nom"] == "flamboyant_fleuri" else 0., "Pousses": {"manguier": .24}.get(a["espece"], .10 if a["nom"] == "foret_b" else 0.),
-                                               "Folioles": 13. if a["espece"] == "flamboyant" else 0.}),
+                                               "Folioles": 13. if a["espece"] == "flamboyant" else 0., "Cire": CIRE.get(a["espece"], .54)}, textures={"Limbe": limbe(a["limbe"])}),
                 "Ecorce": instance(f"Arbres/MI_{a['espece']}_{a['nom'].rsplit('_', 1)[-1]}_E", b, vecteurs={"Ecorce": couleurs["Ecorce"]},
                                    nombres={"Crevasse": 0. if a["espece"] in ("cocotier", "bananier") else 1.})}
         if eal.does_asset_exist(chemin) and eal.get_metadata_tag(unreal.load_asset(chemin), "Source") == marque:

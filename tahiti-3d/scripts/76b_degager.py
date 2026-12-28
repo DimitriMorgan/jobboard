@@ -445,6 +445,13 @@ def ecarter_les_basses(ville, sol, t, garde, tout):
         a[1] = q
         return r + ville.dans_les_murs(*a, voitures=True)
 
+    def passe_un_mur(k, q):
+        """On ne pousse pas une plante chez le voisin."""
+        r = np.zeros(len(k), bool)
+        if pleins is not None:
+            r[pleins.query(shapely.linestrings(np.stack([p[k] + COIN, q + COIN], 1)), "intersects")[0]] = True
+        return r
+
     n = note(np.arange(len(b)), p)
     dans = np.zeros(len(b), bool)
     if "voitures" in ville.gene:
@@ -455,7 +462,7 @@ def ecarter_les_basses(ville, sol, t, garde, tout):
     for ecart in (.2, .4, .6, .9, 1.2):
         for d in np.radians(np.arange(12) * 30.):
             q = p[k] + ecart * np.array([np.cos(d), np.sin(d)])
-            x = note(k, q) + au_mur(k, q) + 4 * ecart
+            x = note(k, q) + au_mur(k, q) + 4 * ecart + 100 * passe_un_mur(k, q)
             mieux = x < meilleur - 2
             meilleur, lieu = np.where(mieux, x, meilleur), np.where(mieux[:, None], q, lieu)
     va = (lieu != p[k]).any(1)

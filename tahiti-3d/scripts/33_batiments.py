@@ -57,6 +57,15 @@ ROND, ROND_TOIT, ERREUR_ROND = .93, .97, .4     # 4πA/P² d'une cuve, d'un cont
 
 T31 = importlib.import_module("31_toits")
 MODELES = importlib.import_module("80_monuments").MODELES                           # volumes dessinés sur les points laser, un par un
+MONUMENTS = importlib.import_module("80_monuments").SANS_AJOUT
+
+
+def entretenu(teinte):
+    """La teinte la plus proche qui donne un toit du même genre, sans rouille ni tôle changée. Le tirage est celui de la matière du toit (ue/sol.py)."""
+    k = np.modf(np.arange(256)[:, None] / 255 * (97.31, 61.73, 211.9, 331.7) + (.13, .71, .37, .05))[0]
+    genre = np.digitize(k[:, 0], (.40, .86))
+    bon = np.flatnonzero((k[:, 3] < .29) & (genre == genre[teinte]))
+    return int(bon[np.abs(k[bon, 1:3] - k[teinte, 1:3]).sum(1).argmin()])
 LUES = list(enumerate(json.loads((PRODUITS / "facades.json").read_text(encoding="utf-8")), 1))                        # 45_facades.py
 FICHES = {f["id_bati"]: (k, f) for k, f in LUES if "cap" not in f}
 NATURES = {k: {7: 2, 8: 2}.get(f["style"], 1) for k, f in LUES}                                                     # bardage et cuve : en tôle
@@ -189,6 +198,19 @@ def ouvrage(b, eau):
     if b.get("categorie") != 1 or p.area < 25 or T31.rondeur(p) < ROND:
         return None
     return "reservoir" if b["id_source"] in eau else "cuve" if b["zone"] == "industrie" else None
+
+
+def cylindre(p, role):
+    """Vrai si le contour se lit comme un cercle : une cuve reconnue, ou seize côtés au moins et presque un disque."""
+    return T31.rondeur(p) >= ROND if role else T31.rondeur(p) > ROND_TOIT and len(p.exterior.coords) > 16
+
+
+def arrondir(f, c):
+    """Normales du mur dirigées depuis l'axe c : la lumière tourne sans facettes autour d'une cuve. Le mur, lui, ne bouge pas."""
+    n = f[0][:, :2] - c
+    n /= np.hypot(*n.T)[:, None]
+    if (f[2][:, :2] * n).sum(1).min() > .6:                                 # un ressaut entre deux toits garde la sienne
+        f[2] = np.c_[n, np.zeros(len(n))]
 
 
 def altitude(faces, q):
@@ -445,6 +467,7 @@ def produire(couche, dossier):
         contour, rive = shapely.geometry.polygon.orient(b["geometry"]).exterior, []
         parts, du_batiment = [], []
         teinte, haut, n_tri = zlib.crc32(b["id_bati"].encode()) % 256, -np.inf, 0
+        teinte_toit = entretenu(teinte) if b["id_bati"] in MONUMENTS else teinte
         for toit, anneaux in faces:
             t = trianguler(anneaux)
             if t is None:
@@ -470,16 +493,19 @@ def produire(couche, dossier):
         etages = (fiche and fiche["etages"]) or int(np.clip(round(murs_h / ETAGE), 1, 30))
         pas = max(murs_h, 2.) / etages
         nature = NATURES[numero] if fiche else genre(b, b["geometry"].area, etages)
+        axe = b["geometry"].centroid.coords[0][:2] if not modele and cylindre(b["geometry"], role) else None
         for toit, f in du_batiment:
             n = next((k for k, d in PIGNONS.get(b["id_bati"], ()) if not toit and f[2][0, :2] @ d > .9), numero)
             if role and not toit:                                          # le tour se déroule d'une face à l'autre : les traces d'usure ne s'y répètent pas
                 k = f[3][:, 0].argmin()
                 f[3][:, 0] += contour.project(shapely.Point(f[0][k, :2]))
             if toit:
-                paquets[i, j][toit].append((*f, [SOURCES[source] * 60, teinte, 0, 255]))
+                paquets[i, j][toit].append((*f, [SOURCES[source] * 60, teinte_toit, 0, 255]))
                 continue
             niveaux, sorte = int(np.clip(round(f[4][0, 1] / pas), 1, 30)), NATURES[n] if n else nature
             saillie = couche == "bdcarto" and not modele and balcon(f, niveaux, sorte, LUES[n - 1][1] if n else None, teinte, arbre, g.geometry.values, rues)
+            if axe:
+                arrondir(f, axe)
             paquets[i, j][toit].append((*f, [SOURCES[source] * 60, n or teinte, niveaux, sorte * 60 + bool(n) + 2 * saillie]))
         principal = toit_principal(parts)
         nom = b.get("nom") or (json.loads(b["names"]).get("primary") if isinstance(b.get("names"), str) else None)

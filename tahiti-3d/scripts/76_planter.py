@@ -261,6 +261,7 @@ def main():
     a["x"][k], a["y"][k] = 100 * (pied[:, 0] - ORIGINE[0]), 100 * (ORIGINE[1] - pied[:, 1])
     a["z"][k] = np.where(np.isfinite(alt), 100 * alt, a["z"][k])
     garde = ~egare & ~sur_pont(ici) & ~port["masque"][::4, ::4][i, j] & (ndi.maximum_filter(z, 5)[i, j] > .3) & ~shapely.dwithin(ici, fleches, 9.) & ~shapely.dwithin(ici, shapely.multipoints(port["mats"][:, :2]), 5.)
+    garde &= ~shapely.intersects(ici, importlib.import_module("86b_passerelles").emprise())     # les passerelles débordent du contour de la BD carto : cinq troncs traversaient le tablier ou touchaient l'escalier
     ecartes = int((~garde).sum())
     a, raide = a[garde], raide[garde]
 

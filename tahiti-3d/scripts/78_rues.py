@@ -3,6 +3,7 @@ enrochements et lignes des terrains de sport.
 
 Mesuré : la place des lignes et des passages (brillance du laser 2015), des bords de chaussée, murs, clôtures et haies (BD carto),
 et la hauteur des murs quand le laser les a touchés. Déduit : la largeur des traits, la hauteur des autres murs, leur aspect.
+Les murs, clôtures et haies des parcelles sont dans 78b_limites.py, que « murs » appelle.
 Sorties : produits/gltf/habillage/*.glb (une tuile de 512 m par fichier), produits/gltf/habillage_{rues,murs}.json,
           produits/modeles/clotures/*.glb, Donnees/instances_limites.bin, docs/rapports/rues.json
 Usage : python scripts/78_rues.py [rues] [murs]       une à deux minutes, 6 Go de mémoire
@@ -16,7 +17,7 @@ import geopandas as gpd
 import numpy as np
 import shapely
 from scipy import ndimage as ndi
-from scipy.ndimage import maximum_filter1d, minimum_filter1d, uniform_filter1d
+from scipy.ndimage import maximum_filter1d
 from scipy.sparse import diags
 from scipy.sparse.linalg import splu
 from scipy.spatial import cKDTree
@@ -32,14 +33,13 @@ TRAIT = .12                     # m : largeur d'une ligne de chaussée en ville
 BANDE, VIDE = .50, .60          # passage piéton : bandes de 50 cm, espacées de 50 à 80 cm par la règle française
 SOULEVE = .012                  # m au-dessus du goudron ; la matière rapproche en plus les lignes de l'œil avec la distance
 BORDURE_L, BORDURE_H = .15, .07
+BATEAU, RAMPE = .2, .5          # part de la hauteur gardée devant une entrée ou un passage piéton, et m pour descendre
 MURET_L, MURET_H = .22, .33                 # bordure des terre-pleins du boulevard Pomare, d'après les vues de rue de 2019
 ECART_BORD = .12                            # m : une bordure lissée ne s'écarte pas plus du bord relevé
 EST_TERRE = 227410                          # plus à l'est, les terre-pleins sont en herbe
 # Devant le temple Siloama, la photo montre un muret à balustres : modelé dans 80_monuments.py, à la place du mur ordinaire
 SANS_MUR = shapely.Polygon([(226695.4, 8058482.6), (226738.8, 8058502.8), (226735.4, 8058510.1), (226692.0, 8058489.9)]).buffer(1.2)
-MURS = [((.62, .59, .53), 5), ((.55, .50, .41), 3), ((.36, .35, .33), 4), ((.66, .65, .62), 4), ((.52, .43, .28), 1), ((.42, .27, .20), 1), ((.36, .42, .33), 1)]
-HAUTEUR = {"MUR": 1.8, "CLOTURE": 1.6, "HAIE": 1.7}       # faute de mesure
-PANNEAU = 2.0
+
 
 
 # Plates-formes au-dessus de l'eau : niveau et contour (est - 225500, nord - 8057000) lus dans les points laser de 2015. 33_batiments.py y pose ses murs
@@ -265,8 +265,10 @@ class Tas:
             for nom, l in sorted(matieres.items()):
                 debut = np.cumsum([0] + [len(x[0]) for x in l[:-1]])
                 parts.append({"nom": nom, "sommets": vers_gltf(np.concatenate([x[0] for x in l]) - c), "normales": vers_gltf(np.concatenate([x[2] for x in l])),
-                              "triangles": np.concatenate([x[1] + k for x, k in zip(l, debut)]), "uv": np.concatenate([x[3] for x in l]),
+                              "triangles": np.concatenate([x[1] + k for x, k in zip(l, debut)]), "uv": np.concatenate([x[3] for x in l])[:, :2],
                               "couleurs": np.concatenate([x[4] for x in l])})
+                if l[0][3].shape[1] == 4:                   # quatre valeurs par sommet : un second jeu d'UV
+                    parts[-1]["uv1"] = np.concatenate([x[3] for x in l])[:, 2:]
             f = f"habillage/SM_{self.nom}_{i}_{j}.glb"
             ecrire_glb(PRODUITS / "gltf" / f, parts)
             liste.append({"fichier": f, "est": float(c[0]), "nord": float(c[1]), "triangles": int(sum(len(p["triangles"]) for p in parts)),
@@ -304,14 +306,23 @@ def couper(p, pas=60):
 HAUT = np.array([0., 0., 1.])
 
 
+def hasard(p):
+    """Entre 0 et 1, toujours le même au même endroit."""
+    return np.abs(np.sin(np.round(np.asarray(p) - (CARRE_X0, CARRE_Y0), 1) @ (12.9898, 78.233)) * 43758.5453) % 1
+
+
 def peindre(tas, sol, zebres, traits):
+    """Le rouge du sommet dit combien les roues ont usé la peinture, le vert son âge : déduits de la place des voies, à raison de 3,3 m chacune. La matière la fait partir."""
     for x, y, tx, ty, g, d, l, _ in zebres:
         t, n = np.array([tx, ty]), np.array([-ty, tx])
         k = int((g + d - .6 + VIDE) / (BANDE + VIDE))
+        nb = int(np.clip(round((g + d) / 3.3), 1, 4))
+        voie, age = (g + d) * (np.arange(nb) + .5) / nb - d, hasard((x, y))
         for o in (np.arange(k) - (k - 1) / 2) * (BANDE + VIDE) + (g - d) / 2:
             c = np.array([x, y]) + n * o + t * np.linspace(-l / 2, l / 2, 5)[:, None]
             b = [c + n * BANDE / 2, c - n * BANDE / 2]
-            ruban(tas, "Marquage", b, [sol(q) + SOULEVE for q in b], HAUT, np.linspace(0, l, 5), (0, BANDE), (255, 255, 255, 255))
+            roues = np.exp(-((np.abs(np.abs(o - voie) - .76).min() / .33) ** 2)) * (.55 + .45 * hasard(c[0]))
+            ruban(tas, "Marquage", b, [sol(q) + SOULEVE for q in b], HAUT, np.linspace(0, l, 5), (0, BANDE), (int(255 * roues), int(255 * age), 128, 255))
     for q in traits:
         u, v = q[-1] - q[len(q) // 2], q[len(q) // 2] - q[0]
         if len(q) < 20 and (u[0] * v[1] - u[1] * v[0]) ** 2 > .1 * (u @ u) * (v @ v):          # un tiret ne se plie pas : l'axe relevé fait là un angle vif
@@ -320,7 +331,9 @@ def peindre(tas, sol, zebres, traits):
         for p in couper(q):
             _, n = normales(p)
             b = [p + n * TRAIT / 2, p - n * TRAIT / 2]
-            ruban(tas, "Marquage", b, [sol(x) + SOULEVE for x in b], HAUT, longueurs(p), (0, TRAIT), (255, 255, 255, 255))
+            usure = np.clip(.12 + .5 * hasard(p[0]) ** 2 + .3 * np.sin(longueurs(p) / 7 + 6 * hasard(p[-1])), 0, 1)          # une roue mord la ligne par endroits
+            c = np.c_[255 * usure, np.full((len(p), 1), 255 * hasard(np.floor(p[0] / 60))), np.full((len(p), 2), 255)].astype("u1")
+            ruban(tas, "Marquage", b, [sol(x) + SOULEVE for x in b], HAUT, longueurs(p), (0, TRAIT), np.tile(c, (2, 1)))
 
 
 def tendre(anneau, murs):
@@ -411,9 +424,42 @@ def au_plat(sol, q):
     return [(i, j) for i, j in zip(a, b) if longueurs(q[i:j])[-1] > min(5, .9 * longueurs(q)[-1])]            # pas de tronçon isolé
 
 
+def entrees(contour, zebres):
+    """Où la bordure s'abaisse, comme sur les vues de rue : devant une porte de garage (87_volumes.py), l'ouverture d'une clôture et au bout d'un passage piéton.
+    Un point au bord de la rue et une demi-largeur par ligne. Les ouvertures et les passages sont relevés, les portes de garage et l'abaissement sont déduits."""
+    F, g, a, b = importlib.import_module("87_volumes"), PRODUITS / "gltf", [], []
+    for t in json.loads((g / "batiments.json").read_text(encoding="utf-8"))["tuiles"]:
+        for m in F.murs(F.lire(g / t["fichier"])["Mur"], np.array([t["est"], t["nord"], 0.])):
+            if m["L"] > 2 and shapely.dwithin(contour, shapely.Point(m["a"] + m["t"] * m["L"] / 2), 8.):
+                for _, _, nature, u, l, *_ in F.travees(m):
+                    if nature == 5:
+                        a.append(np.r_[m["a"] + m["t"] * (u + l / 2), m["n"], l / 2 + .3])
+    c = S.couche("constructions_lineaires")
+    l = [x for x in shapely.get_parts(shapely.difference(shapely.intersection(c[c.sous_categorie.isin(["MUR", "CLOTURE"])].geometry.values, S.CARRE_BOITE.buffer(-.5)), SANS_MUR)) if x.length >= 1.5]
+    bouts = np.concatenate([shapely.get_coordinates(x)[[0, -1], :2] for x in l])
+    q = bouts[cKDTree(bouts).query_pairs(6., output_type="ndarray")]
+    e = q[:, 1] - q[:, 0]
+    L = np.hypot(*e.T)
+    k = (L > 2.2) & (shapely.STRtree(l).query_nearest(shapely.points(q.mean(1)), return_distance=True, all_matches=False)[1] > .4)          # assez large pour une voiture, et vide
+    q, e, L = q[k].mean(1), e[k] / L[k, None], L[k]
+    v = np.c_[-e[:, 1], e[:, 0]]
+    vers = np.where(shapely.distance(contour, shapely.points(q + v))[:, None] < shapely.distance(contour, shapely.points(q - v))[:, None], v, -v)
+    a = np.concatenate([np.array(a).reshape(-1, 5), np.c_[q, vers, np.minimum(L / 2, 2.5)]])
+    coupe = shapely.intersection(shapely.linestrings(np.stack([a[:, :2], a[:, :2] + 7. * a[:, 2:4]], 1)), contour)          # tout droit devant l'entrée, la rue
+    k = ~shapely.is_empty(coupe)
+    d = shapely.distance(shapely.points(a[k, :2]), coupe[k])
+    b = np.c_[a[k, :2] + a[k, 2:4] * d[:, None], a[k, 4]]
+    n = np.c_[-zebres[:, 3], zebres[:, 2]]
+    z = [np.c_[zebres[:, :2] + s * n * zebres[:, j, None], zebres[:, 6] / 2] for s, j in ((1, 4), (-1, 5))]
+    return np.concatenate([b, *z])
+
+
 def border(tas, sol, contour, rues, zebres):
     """Bordures peintes en jaune de part et d'autre des passages piétons, comme sur les photos : déduit."""
     pres = cKDTree(zebres[:, :2])
+    portes = entrees(contour, zebres)
+    np.save(S.SORTIE / "bateaux.npy", portes)                                           # 95_chaussee.py n'y met pas d'avaloir
+    seuils = shapely.STRtree(shapely.points(portes[:, :2]))
     haute = terre_pleins(contour)
     haute = shapely.union_all(haute[en_terre(haute)]).buffer(.3)
     shapely.prepare(haute)
@@ -429,6 +475,15 @@ def border(tas, sol, contour, rues, zebres):
         if not l.is_ring and l.length > 3:                                  # un bout de bordure s'abaisse, il ne finit pas en bloc coupé
             s = np.unique(np.r_[s, [.35, .7, 1.05], l.length - np.array([.35, .7, 1.05])])
             rampe = np.clip(np.minimum(s, l.length - s) / 1.05, .06, 1)
+        k = seuils.query(l, predicate="dwithin", distance=1.)
+        if len(k):
+            a, b = l.project(shapely.points(portes[k, :2])), portes[k, 2]
+            t = np.unique(np.clip(np.concatenate([s, a - b, a + b, a - b - RAMPE, a + b + RAMPE]), 0, l.length))
+            loin = np.abs(t[:, None] - a)
+            if l.is_ring:
+                loin = np.minimum(loin, l.length - loin)
+            rampe = np.minimum(np.interp(t, s, rampe), np.clip(BATEAU + (1 - BATEAU) * (loin - b) / RAMPE, BATEAU, 1).min(1))
+            s = t
         q = shapely.get_coordinates(shapely.line_interpolate_point(l, s))
         z = sol(q)
         droit = np.nan_to_num(np.clip(ndi.gaussian_filter1d(z, 2.5, mode="wrap" if l.is_ring else "nearest") - z, -.05, .05))           # posée au cordeau : le dessus ne suit pas les bosses du sol
@@ -453,87 +508,7 @@ def border(tas, sol, contour, rues, zebres):
     return total
 
 
-# ---------- murs, clôtures, haies
-
-def hauteurs(p, laser, genre):
-    """Hauteur au-dessus du sol lue par le laser le long de la ligne, si assez de points l'ont touchée. Un arbre qui dépasse
-    fausserait la moyenne : on prend le tiers bas des hauteurs plausibles."""
-    v = lire(laser, p[:, 0], p[:, 1], 0)
-    k = v[(v > .5) & (v < 3.)]
-    if len(k) >= 4 and len(k) > .35 * len(v):
-        return float(np.clip(np.percentile(k, 35), .8, 2.6)), True
-    return HAUTEUR[genre], False
-
-
-def mur(tas, sol, p, h, rvb, epais=.16, chape=True, pas=2):
-    """Mur plein, posé 20 cm sous le sol. En pente, de niveau par paliers de « pas » points, comme une maçonnerie ; à plat, d'un seul tenant."""
-    _, n = normales(p)
-    z = np.maximum(sol(p + n * epais / 2), sol(p - n * epais / 2))
-    debuts = np.arange(0, len(p) - 1, pas)
-    hauts = np.array([z[i:i + pas + 1].max() for i in debuts])
-    paliers = pas == 1 or max(np.ptp(z[i:i + pas + 1]) for i in debuts) > .15
-    if paliers:                                             # chaque joint compte deux fois : le haut d'un palier, puis celui du suivant
-        k = np.concatenate([np.arange(i, min(i + pas, len(p) - 1) + 1) for i in debuts])
-        niveau = np.concatenate([np.full(min(i + pas, len(p) - 1) + 1 - i, x) for i, x in zip(debuts, hauts)])
-        p, n = p[k], n[k]
-    u = longueurs(p)
-    g, d = p + n * epais / 2, p - n * epais / 2
-    zg, zd = sol(g), sol(d)
-    bas, haut = minimum_filter1d(np.minimum(zg, zd), 5, mode="nearest") - .2, (niveau if paliers else uniform_filter1d(np.maximum(zg, zd), 3, mode="nearest")) + h
-    c = (*(np.array(rvb) * 255).round().astype(int), 255)
-    n3 = np.c_[n, np.zeros(len(n))]
-    for b, m in ((g, n3), (d, -n3)):
-        ruban(tas, "Muret", [b, b], [bas, haut], m, u, (np.zeros(len(u)), haut - bas), c)
-    if chape:
-        g2, d2 = p + n * (epais / 2 + .03), p - n * (epais / 2 + .03)
-        ruban(tas, "Muret", [g2, g2], [haut, haut + .05], n3, u, (0, .05), (140, 137, 130, 255))
-        ruban(tas, "Muret", [d2, d2], [haut, haut + .05], -n3, u, (0, .05), (140, 137, 130, 255))
-        haut = haut + .05
-        g, d = g2, d2
-    # Le dessus, palier par palier ; entre deux paliers, la tranche du mur, dans sa couleur
-    k, i = len(p), np.arange(len(p) - 1)
-    marche = np.hypot(*np.diff(p, axis=0).T) < 1e-6
-    dessus = np.concatenate([np.c_[i, i + 1, i + k], np.c_[i + 1, i + k + 1, i + k]])[np.tile(~marche, 2)]
-    if np.cross(np.r_[g[1] - g[0], 0], np.r_[d[0] - g[0], 0])[2] < 0:
-        dessus = dessus[:, ::-1]
-    tas.ajouter("Muret", np.concatenate([np.c_[g, haut], np.c_[d, haut]]), dessus, np.tile(HAUT, (2 * k, 1)), np.concatenate([np.c_[u, 0 * u], np.c_[u, 0 * u + epais]]),
-                (140, 137, 130, 255) if chape else c)
-    i = i[marche & (np.abs(np.diff(haut)) > .01)]
-    if len(i):
-        sens = -np.sign(haut[i + 1] - haut[i])
-        t = np.c_[n[i, 1], -n[i, 0], 0 * sens] * sens[:, None]
-        a = np.stack([np.c_[g[i], haut[i]], np.c_[d[i], haut[i]], np.c_[d[i], haut[i + 1]], np.c_[g[i], haut[i + 1]]], 1)
-        envers = (np.cross(a[:, 1] - a[:, 0], a[:, 2] - a[:, 0]) * t).sum(1) < 0
-        a[envers] = a[envers][:, ::-1]
-        q = 4 * np.arange(len(i))[:, None]
-        z = np.abs(haut[i + 1] - haut[i])
-        uv = np.stack([np.c_[0 * z, 0 * z], np.c_[0 * z + epais, 0 * z], np.c_[0 * z + epais, z], np.c_[0 * z, z]], 1)
-        tas.ajouter("Muret", a.reshape(-1, 3), np.concatenate([q + (0, 1, 2), q + (0, 2, 3)]), np.repeat(t, 4, 0), uv.reshape(-1, 2), c)
-    for i, s in ((0, -1), (-1, 1)):
-        a = np.array([[*g[i], bas[i]], [*d[i], bas[i]], [*d[i], haut[i]], [*g[i], haut[i]]])
-        t = np.array([n[i, 1], -n[i, 0], 0]) * s
-        tri = np.array([[0, 1, 2], [0, 2, 3]])
-        if np.dot(np.cross(a[1] - a[0], a[2] - a[0]), t) < 0:
-            tri = tri[:, ::-1]
-        tas.ajouter("Muret", a, tri, np.tile(t, (4, 1)), np.array([[0, 0], [epais, 0], [epais, haut[i] - bas[i]], [0, haut[i] - bas[i]]]), c)
-
-
-def soutenement(tas, sol, p):
-    """Le relief donne le haut et le bas : le mur remplit la marche."""
-    _, n = normales(p)
-    z = np.array([sol(p + n * o) for o in (-1.2, -.6, .6, 1.2)])
-    bas, haut = z.min(0) - .3, uniform_filter1d(maximum_filter1d(z.max(0), 3, mode="nearest"), 5, mode="nearest") + .12      # une crête régulière, pas le relief au mètre
-    if np.median(haut - bas) < .9:
-        return False
-    u = longueurs(p)
-    n3 = np.c_[n, np.zeros(len(n))]
-    c = (112, 108, 100, 255)
-    g, d = p + n * .15, p - n * .15
-    ruban(tas, "Muret", [g, g], [bas, haut], n3, u, (np.zeros(len(u)), haut - bas), c)
-    ruban(tas, "Muret", [d, d], [bas, haut], -n3, u, (np.zeros(len(u)), haut - bas), c)
-    ruban(tas, "Muret", [g, d], [haut, haut], HAUT, u, (0, .3), c)
-    return True
-
+# ---------- murs, clôtures, haies : 78b_limites.py. Ici, les quais, pontons et piscines
 
 def plateau(tas, nom, forme, z, rvba, bas=None, matiere_flanc=None, dessous=False, mini=.5):
     """Surface plane au contour donné. bas : altitude du pied des flancs, s'il y en a. dessous : la face du bas se voit. mini : les miettes plus petites (m²) sont laissées."""
@@ -608,6 +583,10 @@ def plates_formes(tas, relief):
     return len(PLATES_FORMES)
 
 
+# Pontons cachés par une passerelle ou un bateau : l'image des hauteurs n'en voit que le plus haut. Altitude la plus fréquente des points laser (45 à 79 % à 15 cm près)
+PONTONS_LUS = {(227181, 8059449): 1.35, (227199, 8059387): 1.43, (227218, 8059339): 1.37, (227099, 8059574): .92}
+
+
 def surfaces(tas, sol):
     """Piscines (catégorie 2 de la BD carto : les deux piscines municipales y sont nommées) et pontons."""
     g = S.couche("constructions_surfaciques")
@@ -635,6 +614,7 @@ def surfaces(tas, sol):
             z = z[(z > .3) & (z < 3.5)]
             vu = len(z) > .3 * len(p)
             haut = float(np.median(z)) if vu else 1.2
+            haut = PONTONS_LUS.get((round(f.centroid.x), round(f.centroid.y)), haut)
             plateau(tas, "Muret", f, haut, (76, 73, 66, 255), haut - .55)                 # béton patiné, réflectance 0,29
             habiller_ponton(tas, f, haut, relief)
             n["pontons"] += 1
@@ -985,145 +965,6 @@ def roche(graine):
             "uv": np.zeros((len(c), 2)), "couleurs": np.c_[c, np.full(len(c), 255)].astype("u1")}
 
 
-def barre(a, b, l, e=None):
-    """Barreau à quatre faces, du point a au point b."""
-    a, b = np.array(a, "f8"), np.array(b, "f8")
-    t = (b - a) / np.linalg.norm(b - a)
-    x = np.cross(t, [0, 0, 1.]) if abs(t[2]) < .9 else np.array([1., 0, 0])
-    x /= np.linalg.norm(x)
-    y = np.cross(t, x)
-    s, tri, nor = [], [], []
-    for u, w, lu in ((x, y, l), (y, x, e or l), (-x, y, l), (-y, x, e or l)):
-        autre = (e or l) if lu == l else l
-        q = [a + u * lu / 2 - w * autre / 2, a + u * lu / 2 + w * autre / 2, b + u * lu / 2 + w * autre / 2, b + u * lu / 2 - w * autre / 2]
-        k = len(s)
-        f = [(k, k + 1, k + 2), (k, k + 2, k + 3)]
-        if np.dot(np.cross(q[1] - q[0], q[2] - q[0]), u) < 0:
-            f = [c[::-1] for c in f]
-        s += q
-        tri += f
-        nor += [u] * 4
-    return np.array(s), np.array(tri), np.array(nor)
-
-
-def panneaux():
-    """Trois clôtures de 2 m de long et 1 m de haut, étirées à la hauteur voulue : grillage, barreaux, tôle."""
-    L = PANNEAU
-    fil = [barre((-L / 2, 0, 0), (-L / 2, 0, 1.03), .05), barre((-L / 2, 0, .98), (L / 2, 0, .98), .025), barre((-L / 2, 0, .04), (L / 2, 0, .04), .012)]
-    pas = .07
-    for x in np.arange(-L / 2 - 1, L / 2, pas):
-        for s in (1, -1):
-            a, b = np.array([x * s, 0, .04]), np.array([(x + .94) * s, 0, .98])
-            t0, t1 = 0., 1.
-            for lim in (-L / 2, L / 2):     # coupe au bord du panneau
-                t = (lim - a[0]) / (b[0] - a[0])
-                if 0 < t < 1:
-                    t0, t1 = (t, t1) if (a[0] < -L / 2 or a[0] > L / 2) and abs(lim - a[0]) < abs(lim - b[0]) + 2 and not -L / 2 <= a[0] <= L / 2 else (t0, t)
-            q0, q1 = a + (b - a) * t0, a + (b - a) * t1
-            if np.linalg.norm(q1 - q0) > .03 and max(abs(q0[0]), abs(q1[0])) <= L / 2 + 1e-6:
-                fil.append(barre(q0, q1, .004))
-    fer = [barre((-L / 2, 0, 0), (-L / 2, 0, 1.03), .06)] + [barre((-L / 2, 0, z), (L / 2, 0, z), .035, .02) for z in (.08, .90)]
-    fer += [barre((x, 0, .03), (x, 0, 1.), .016) for x in np.arange(-L / 2 + .11, L / 2, .11)]
-    tole = [barre((-L / 2, 0, 0), (-L / 2, 0, 1.), .05)]
-    x = np.linspace(-L / 2, L / 2, 161)
-    y = .012 * np.sin(x / .076 * 2 * np.pi)
-    n = np.c_[-np.gradient(y, x), np.ones(len(x)), np.zeros(len(x))]
-    n /= np.linalg.norm(n, axis=1)[:, None]
-    k, i = len(x), np.arange(len(x) - 1)
-    for s in (1, -1):
-        v = np.concatenate([np.c_[x, y + s * .001, np.zeros(k)], np.c_[x, y + s * .001, np.ones(k)]])
-        f = np.concatenate([np.c_[i, i + k, i + 1], np.c_[i + 1, i + k, i + k + 1]])
-        tole.append((v, f if s > 0 else f[:, ::-1], np.concatenate([n, n]) * s))
-    d = PRODUITS / "modeles" / "clotures"
-    for nom, l, c in (("grillage", fil, (150, 155, 150)), ("barreaux", fer, (255, 255, 255)), ("tole", tole, (255, 255, 255))):
-        debut = np.cumsum([0] + [len(m[0]) for m in l[:-1]])
-        s = np.concatenate([m[0] for m in l])
-        ecrire_glb(d / f"{nom}.glb", [{"nom": "Metal" if nom == "grillage" else "Peinture", "sommets": vers_gltf(s), "triangles": np.concatenate([m[1] + k for m, k in zip(l, debut)]),
-                                       "normales": vers_gltf(np.concatenate([m[2] for m in l])), "uv": np.zeros((len(s), 2)),
-                                       "couleurs": np.tile(np.array([*c, 255], "u1"), (len(s), 1))}])
-
-
-def limites(tas, sol):
-    for k, nom in enumerate("abc"):
-        ecrire_glb(PRODUITS / "modeles" / "clotures" / f"rocher_{nom}.glb", [roche(k)])
-    rng = np.random.default_rng(78)
-    laser = np.nan_to_num(np.array(S.lire("hauteur")))
-    laser = ndi.maximum_filter(np.where(laser < 3, laser, 0), 3)
-    g = S.couche("constructions_lineaires")
-    noms = ["clotures/SM_grillage", "clotures/SM_barreaux", "clotures/SM_tole", "Arbres/SM_haie_rouge", "Arbres/SM_haie_rose", "Arbres/SM_haie_verte",
-            "clotures/SM_rocher_a", "clotures/SM_rocher_b", "clotures/SM_rocher_c"]
-    table, km, mesure, poids = [], {}, {}, np.array([p for _, p in MURS], "f8")
-    # La largeur des rues est déduite, la clôture est relevée : là où la chaussée déborde dessus, un trait en pleine rue serait pire que rien
-    rue = shapely.from_wkb((S.SORTIE / "chaussee.wkb").read_bytes())
-    vide, bord = shapely.union(SANS_MUR, shapely.buffer(rue, -.5)), shapely.boundary(rue)
-    shapely.prepare(vide)
-    shapely.prepare(bord)
-    for genre in ("MUR", "CLOTURE", "HAIE", "MUR_SOUTENEMENT"):
-        for l in shapely.get_parts(shapely.difference(shapely.intersection(g[g.sous_categorie == genre].geometry.values, S.CARRE_BOITE.buffer(-.5)), vide)):
-            if l.length < 1.5 or not S.CARRE_BOITE.contains(l):
-                continue
-            km[genre] = km.get(genre, 0) + l.length / 1000
-            if genre == "MUR_SOUTENEMENT":
-                for p in couper(points(l, 1.)):
-                    soutenement(tas, sol, p)
-                continue
-            h, vu = hauteurs(points(l, .5), laser, genre)
-            mesure[genre] = mesure.get(genre, 0) + vu * l.length / 1000
-            rvb = MURS[rng.choice(len(MURS), p=poids / poids.sum())][0]
-            if genre == "MUR":
-                for p in couper(points(l, 1.5)):
-                    mur(tas, sol, p, h, rvb)
-                continue
-            if genre == "HAIE":
-                p = points(l, .95)
-                k = np.where(rng.uniform(size=len(p)) < .12, rng.integers(3, 5, len(p)), 5)          # surtout des haies taillées, quelques pieds fleuris
-                if rng.uniform() < .16:
-                    k[:] = rng.integers(3, 5)
-                z = sol(p) - .05
-                serre = np.where(shapely.dwithin(bord, shapely.points(p), 1.2), .6, 1.)          # au bord de la rue, une haie est taillée à l'aplomb : le trottoir reste libre
-                table += [(m, *q, a, rng.uniform(0, 360), s * rng.uniform(.75, 1.), h / {3: 1.6, 4: 2.3, 5: 1.7}[m] * rng.uniform(.9, 1.1), rng.uniform()) for m, q, a, s in zip(k, p, z, serre)]
-                continue
-            m = int(rng.choice(3, p=[.5, .32, .18]))
-            pied = .0 if m == 2 else float(rng.choice([0, .4, .6], p=[.4, .35, .25]))      # soubassement maçonné
-            pied = min(pied, h - .7)
-            pied = pied if pied > .2 else 0
-            teinte = rng.uniform()
-            c = shapely.get_coordinates(l)
-            for a, b in zip(c[:-1], c[1:]):             # panneaux droits entre deux sommets
-                L = np.hypot(*(b - a))
-                if L < .3:
-                    continue
-                n = max(1, round(L / PANNEAU))
-                q = a + (b - a) * ((np.arange(n) + .5) / n)[:, None]
-                if pied:                                # un palier par panneau : le grillage s'y pose sans jour
-                    for p in couper(a + (b - a) * (np.arange(n + 1) / n)[:, None]):
-                        mur(tas, sol, p, pied, rvb, chape=False, pas=1)
-                demi = (b - a) / n / 2
-                z0, z1 = sol(q - demi), sol(q + demi)
-                lacet = -np.degrees(np.arctan2(b[1] - a[1], b[0] - a[0]))
-                if pied:
-                    table += [(m, *x, y, lacet, L / n / PANNEAU, h - pied, teinte) for x, y in zip(q, np.maximum(z0, z1) + pied - .03)]
-                    continue
-                for x, u, v in zip(q, z0, z1):          # à même le sol : posé sur le bout le plus bas, et plus haut d'autant ; en pente raide, des panneaux d'un mètre
-                    k = 1 if abs(u - v) < .35 else max(1, round(L / n))
-                    for i in range(k):
-                        c0, c1 = u + (v - u) * i / k, u + (v - u) * (i + 1) / k
-                        table.append((m, *(x + demi * ((2 * i + 1) / k - 1)), min(c0, c1) - .03, lacet, L / n / k / PANNEAU, h + abs(c1 - c0), teinte))
-    blocs = rochers(sol, rng)
-    k = len(blocs)
-    taille = rng.uniform(.8, 1.7, k)
-    a = np.concatenate([np.array(table, "f8"), np.c_[rng.integers(6, 9, k), blocs[:, :2], blocs[:, 2] + .12 * taille, rng.uniform(0, 360, k), taille, taille * rng.uniform(.75, 1.1, k),
-                                                     rng.uniform(size=k)]])
-    t = np.zeros(len(a), P.T_INSTANCE)
-    t["modele"] = a[:, 0]
-    t["x"], t["y"], t["z"] = 100 * (a[:, 1] - ORIGINE[0]), 100 * (ORIGINE[1] - a[:, 2]), 100 * a[:, 3]
-    for i, c in enumerate(("lacet", "large", "haut", "teinte"), 4):
-        t[c] = a[:, i]
-    assert np.isfinite(a).all(), "objet hors du relief"
-    P.ecrire_instances("limites", [(n, 900. if n.startswith("clotures") else 0.) for n in noms], t)
-    return {"km": {k: round(v, 1) for k, v in km.items()}, "km_hauteur_laser": {k: round(v, 1) for k, v in mesure.items()}, "objets": len(t), "blocs_d_enrochement": k}
-
-
 def rues():
     sol, tas = Sol(), Tas("rues")
     liste = list(troncons())
@@ -1142,10 +983,9 @@ def rues():
 
 
 def murs():
-    panneaux()
     tas = Tas("murs")
     sol = Sol()
-    return {**limites(tas, sol), **surfaces(tas, sol), "quais_km": round(quais(tas, sol) / 1000, 1), "triangles_murs": tas.ecrire()}
+    return {**importlib.import_module("78b_limites").limites(tas, sol), **surfaces(tas, sol), "quais_km": round(quais(tas, sol) / 1000, 1), "triangles_murs": tas.ecrire()}
 
 
 def main():

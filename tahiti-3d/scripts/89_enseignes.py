@@ -104,7 +104,7 @@ def main():
     arbre = shapely.STRtree(formes)
     rue = shapely.from_wkb((R.S.SORTIE / "chaussee.wkb").read_bytes())
     shapely.prepare(rue)
-    monument = g.id_bati.isin(importlib.import_module("33_batiments").MODELES).values
+    monument = g.id_bati.isin(importlib.import_module("80_monuments").SANS_AJOUT).values
     auvents = np.concatenate([lire_glb(PRODUITS / "gltf" / t["fichier"]) + (t["est"], t["nord"], 0)
                               for t in json.loads((PRODUITS / "gltf" / "habillage_auvents.json").read_text(encoding="utf-8"))["tuiles"]])
     milieu, dessus = auvents.mean(1), auvents[..., 2].max(1)
@@ -119,6 +119,7 @@ def main():
             liste += [m for m in V.murs(x["Mur"], np.array([t["est"], t["nord"], 0.])) if m["L"] > 1.6 and m["rive"] - m["pied"].max() > 2.5 and m["bas"] < .6 + m["pied"].min()]
     traits = shapely.linestrings(np.array([[m["a"], m["a"] + m["t"] * m["L"]] for m in liste]))
     murs = shapely.STRtree(traits)
+    tuyaux = shapely.STRtree(shapely.points(json.loads((PRODUITS / "descentes.json").read_text(encoding="utf-8"))))          # 87_volumes.py
     pris, vol, tas, bilan, ecarts = {}, V.Volumes(), R.Tas("enseignes"), Counter(), []
     poses = []
     for n, (p, mot, point, _) in enumerate(lieux):
@@ -167,7 +168,8 @@ def main():
             libre = None
             for d in sorted(np.arange(-6, 6.1, .5), key=abs):
                 a = u + d - long / 2
-                if a > .1 and a + long < m["L"] - .1 and V.sommet(m, a, a + long) > z + haut + .05 and all(a > e + .3 or a + long < b - .3 for b, e in pris.get(k, ())):
+                if a > .1 and a + long < m["L"] - .1 and V.sommet(m, a, a + long) > z + haut + .05 and all(a > e + .3 or a + long < b - .3 for b, e in pris.get(k, ())) \
+                        and not len(tuyaux.query(shapely.LineString([m["a"] + m["t"] * a, m["a"] + m["t"] * (a + long)]), predicate="dwithin", distance=.22)):
                     libre = a
                     break
             if libre is None:

@@ -58,7 +58,7 @@
    "largeur_m": 9.9,
    "au_dessus_du_relief_m": 5.2,
    "part_vue_au_laser": 0.0,
-   "ecart_au_laser_m": 0.3
+   "ecart_au_laser_m": 0.34
   },
   {
    "pont": "Destremau",
@@ -214,11 +214,11 @@
    "pont": "Fautaua, embouchure, rive ouest",
    "est": 3325,
    "nord": 3059,
-   "longueur_m": 15.0,
+   "longueur_m": 16.0,
    "largeur_m": 12.6,
-   "au_dessus_du_relief_m": 5.2,
+   "au_dessus_du_relief_m": 5.1,
    "part_vue_au_laser": 0.0,
-   "ecart_au_laser_m": 0.22
+   "ecart_au_laser_m": 0.18
   },
   {
    "pont": "viaduc de l'ouest, entrée",
@@ -231,7 +231,7 @@
    "ecart_au_laser_m": 0.01
   }
  ],
- "endroits_recouverts": 16,
+ "endroits_recouverts": 11,
  "bouts": [
   {
    "est": 1189,
@@ -242,7 +242,7 @@
   {
    "est": 1107,
    "nord": 3084,
-   "marche_cm": 12,
+   "marche_cm": 13,
    "marche_max_cm": 78
   },
   {
@@ -266,7 +266,7 @@
   {
    "est": 318,
    "nord": 1178,
-   "marche_cm": 5,
+   "marche_cm": 6,
    "marche_max_cm": 140
   },
   {
@@ -284,8 +284,8 @@
   {
    "est": 3357,
    "nord": 3071,
-   "marche_cm": 15,
-   "marche_max_cm": 77
+   "marche_cm": 9,
+   "marche_max_cm": 63
   },
   {
    "est": 764,
@@ -308,14 +308,14 @@
   {
    "est": 665,
    "nord": 1335,
-   "marche_cm": 6,
-   "marche_max_cm": 9
+   "marche_cm": 7,
+   "marche_max_cm": 10
   },
   {
    "est": 647,
    "nord": 1319,
    "marche_cm": 5,
-   "marche_max_cm": 9
+   "marche_max_cm": 10
   },
   {
    "est": 670,
@@ -326,26 +326,26 @@
   {
    "est": 2870,
    "nord": 1135,
-   "marche_cm": 6,
-   "marche_max_cm": 10
+   "marche_cm": 8,
+   "marche_max_cm": 11
   },
   {
    "est": 2861,
    "nord": 1147,
    "marche_cm": 8,
-   "marche_max_cm": 11
+   "marche_max_cm": 10
   },
   {
    "est": 2821,
    "nord": 1097,
-   "marche_cm": 11,
-   "marche_max_cm": 18
+   "marche_cm": 10,
+   "marche_max_cm": 19
   },
   {
    "est": 2831,
    "nord": 1099,
-   "marche_cm": 7,
-   "marche_max_cm": 12
+   "marche_cm": 9,
+   "marche_max_cm": 13
   },
   {
    "est": 2746,
@@ -356,13 +356,13 @@
   {
    "est": 2755,
    "nord": 1404,
-   "marche_cm": 10,
+   "marche_cm": 11,
    "marche_max_cm": 23
   },
   {
    "est": 2004,
    "nord": 2406,
-   "marche_cm": 14,
+   "marche_cm": 16,
    "marche_max_cm": 66
   },
   {
@@ -374,13 +374,13 @@
   {
    "est": 1929,
    "nord": 2590,
-   "marche_cm": 31,
+   "marche_cm": 30,
    "marche_max_cm": 67
   },
   {
    "est": 1939,
    "nord": 2593,
-   "marche_cm": 15,
+   "marche_cm": 16,
    "marche_max_cm": 77
   },
   {
@@ -399,7 +399,7 @@
    "est": 3989,
    "nord": 487,
    "marche_cm": 16,
-   "marche_max_cm": 34
+   "marche_max_cm": 33
   },
   {
    "est": 4019,
@@ -410,26 +410,26 @@
   {
    "est": 2170,
    "nord": 726,
-   "marche_cm": 9,
+   "marche_cm": 8,
    "marche_max_cm": 48
   },
   {
    "est": 2179,
    "nord": 731,
-   "marche_cm": 11,
+   "marche_cm": 12,
    "marche_max_cm": 55
   },
   {
    "est": 3154,
    "nord": 443,
-   "marche_cm": 9,
-   "marche_max_cm": 14
+   "marche_cm": 10,
+   "marche_max_cm": 16
   },
   {
    "est": 3161,
    "nord": 458,
-   "marche_cm": 14,
-   "marche_max_cm": 32
+   "marche_cm": 11,
+   "marche_max_cm": 30
   },
   {
    "est": 2429,
@@ -440,13 +440,13 @@
   {
    "est": 2424,
    "nord": 518,
-   "marche_cm": 4,
-   "marche_max_cm": 14
+   "marche_cm": 6,
+   "marche_max_cm": 15
   },
   {
    "est": 1784,
    "nord": 3158,
-   "marche_cm": 7,
+   "marche_cm": 8,
    "marche_max_cm": 171
   },
   {
@@ -468,10 +468,10 @@
    "marche_max_cm": 62
   },
   {
-   "est": 3318,
-   "nord": 3057,
-   "marche_cm": 9,
-   "marche_max_cm": 239
+   "est": 3317,
+   "nord": 3056,
+   "marche_cm": 5,
+   "marche_max_cm": 113
   },
   {
    "est": 288,
@@ -480,6 +480,6 @@
    "marche_max_cm": 109
   }
  ],
- "mailles_de_peinture": 747,
- "triangles": 33882
+ "mailles_de_peinture": 748,
+ "triangles": 33748
 }

@@ -4,7 +4,7 @@ La reconstruction automatique des toits perd les pointes fines. Ici, chaque cote
 LiDAR de 2015 (fût carré, corniches, tambour, flèche, croix). Le dessin (baies en ogive, horloge, pinacles) et les couleurs viennent de
 photos libres (Wikimedia Commons, voir refs/index.csv), à l'oeil. Rien n'est copié dans l'application.
 Les volumes de MODELES remplacent dans 33_batiments.py ceux, bosselés, de la reconstruction automatique : on clique et on marche dessus.
-La gare maritime, l'Assemblée, la Présidence et la Poste centrale sont dans 86_monuments_2.py ; elles sortent d'ici avec les autres.
+La gare maritime, l'Assemblée, la Présidence et la Poste centrale sont dans 86_monuments_2.py, les passerelles de la gare dans 86b_passerelles.py ; elles sortent d'ici avec les autres.
 Sorties : produits/gltf/habillage/SM_monuments_*.glb, produits/gltf/habillage_monuments.json
 Usage : python scripts/80_monuments.py            (« ecart » en plus : compare les volumes aux points laser)
 """
@@ -314,6 +314,10 @@ def suite(nom, k):
 
 for ident, nom, rive in (("BD98678", "gare", 13.2), ("BD67442", "assemblee", 6.), ("BD62151", "presidence", 12.), ("BD94907", "poste", 13.4)):    # rive : médiane du toit modelé le long du contour
     MODELES[ident] = suite(nom, 0), rive, suite(nom, 1)
+for ident, nom, rive in (("BD71974", "nord", 9.5), ("BD55996", "sud", 9.05)):       # passerelles de la gare maritime, dans 86b_passerelles.py
+    MODELES[ident] = (lambda n=nom: importlib.import_module("86b_passerelles").volume(n)), rive, (lambda n=nom: importlib.import_module("86b_passerelles").ecart(n))
+
+SANS_AJOUT = {*MODELES, "BD107755"}         # rien de déduit n'y est accroché. La cathédrale, elle, est dessinée autour du bâtiment de la BD carto
 
 
 def mairie(tas):
@@ -357,7 +361,16 @@ def mairie(tas):
             if np.hypot(y[0] - x[0], y[1] - x[1]) > .8:
                 garde_corps(x, y, z0)
                 if x[0] == y[0] and k % 2 and x[0] > 0:                     # jardinières blanches
-                    boite(x[0] + .1, x[0] + .5, (x[1] + y[1]) / 2 - .5, (x[1] + y[1]) / 2 + .5, z0 + .45, z0 + 1.02, BLANC)
+                    c, (h0, h1, h2) = (x[0] + .3, (x[1] + y[1]) / 2), z0 + np.array([.45, .985, 1.02])
+                    bord, creux = carre(*c, .2, .5), carre(*c, .165, .465)
+                    r.face([(*q, h0) for q in bord[::-1]], BLANC)
+                    r.fut(bord, bord, h0, h2, BLANC, False)
+                    for i in range(4):
+                        a, b, d, e = bord[i], bord[i - 3], creux[i - 3], creux[i]
+                        r.face([(*a, h2), (*b, h2), (*d, h2), (*e, h2)], BLANC)
+                        r.face([(*d, h1), (*e, h1), (*e, h2), (*d, h2)], BLANC)
+                    r.face([(*q, h1) for q in creux], (26, 18, 12, 255))
+                    tas.fleurs += [(*r.monde([(c[0], c[1] + u, h1)])[0], np.arctan2(r.a[1], r.a[0])) for u in (-.12, .12)]
 
     def baie(vers, axe, z0, l, h, encadre=.16, arc=.2):
         """Baie cintrée à petits carreaux. vers(x, sortie) -> (s, t), x le long du mur, positif vers la gauche vue de dehors."""
@@ -652,24 +665,51 @@ def tremie(tas):
 
 
 def ouvrages_en_mer(tas):
-    """Ducs-d'albe et coffres d'amarrage : un bloc de béton à la place, au sens et à la hauteur que donne le laser."""
+    """Ducs-d'albe et coffres d'amarrage : place, sens, taille et hauteur au laser. Déduits : la dalle sur pieux, les bittes, les défenses et l'échelle."""
+    DESSUS, FLANC, PIEU, NOIR, FONTE = (70, 67, 60, 255), (56, 53, 46, 255), (44, 41, 35, 255), (8, 8, 9, 255), (150, 118, 20, 255)
     for e, n, sens, L, l, _, z, _ in importlib.import_module("43_port").lire()["ouvrages"]:
         r = Repere(tas, e, n, (np.cos(sens), np.sin(sens)))
-        c = carre(0, 0, L / 2, l / 2)
-        r.fut(c, c, -3., z - .25, (84, 80, 72, 255))
-        d = carre(0, 0, L / 2 + .1, l / 2 + .1)
-        r.fut(d, d, z - .25, z, (112, 108, 98, 255))
+        d = carre(0, 0, L / 2, l / 2)
+        if z < 1.2 or min(L, l) < 3.8:                                       # coffre au ras de l'eau : un bloc
+            r.fut(d, d, -3., z - .25, FLANC)
+            r.fut(d, d, z - .25, z, DESSUS)
+            continue
+        fond = max(z - 1.35, .45)
+        r.fut(d, d, fond, z - .12, FLANC, False)
+        r.fut(d, carre(0, 0, L / 2 - .1, l / 2 - .1), z - .12, z, DESSUS)
+        r.face([(*q, fond) for q in d[::-1]], FLANC)
+        for s in np.linspace(-L / 2 + 1.1, L / 2 - 1.1, max(2, round(L / 3.2))):
+            for t in np.linspace(-l / 2 + 1.1, l / 2 - 1.1, max(2, round(l / 3.2))):
+                r.fut(rond(s, t, .38, 12), rond(s, t, .38, 12), -14., fond + .02, PIEU, False)
+        for s in (-L / 4, L / 4) if L > 6 else (0.,):                        # bittes
+            r.fut(rond(s, 0, .55, 12), rond(s, 0, .5, 12), z, z + .06, NOIR)
+            r.fut(rond(s, 0, .26, 12), rond(s, 0, .21, 12), z + .06, z + .55, FONTE, False)
+            r.fut(rond(s, 0, .38, 12), rond(s, 0, .34, 12), z + .55, z + .7, FONTE)
+            r.face([(*q, z + .55) for q in rond(s, 0, .38, 12)[::-1]], FONTE)
+        for k in (1, -1):                                                    # défenses de caoutchouc sur les deux grands côtés
+            for s in np.linspace(-L / 2 + .9, L / 2 - .9, max(2, round(L / 2.6))):
+                q = carre(s, k * (l / 2 + .14), .16, .14)
+                r.fut(q, q, fond - .35, z - .2, NOIR)
+        for t in (-.24, .24):                                                # échelle
+            q = carre(L / 2 + .14, t, .03, .03)
+            r.fut(q, q, -.8, z + .9, FONTE)
+        for h in np.arange(-.6, z + .2, .3):
+            q = carre(L / 2 + .14, 0, .02, .24)
+            r.fut(q, q, h, h + .035, FONTE)
 
 
 def main():
     tas = R.Tas("monuments")
+    tas.fleurs = []                                                         # est, nord, altitude, cap : 93_bati.py y plante ses jardinières
     cathedrale(tas)
     mairie(tas)
     vaima(tas)
     siloama(tas)
     tremie(tas)
     ouvrages_en_mer(tas)
+    np.save(R.S.SORTIE / "fleurs_monuments.npy", np.array(tas.fleurs))
     importlib.import_module("86_monuments_2").poser(tas)
+    importlib.import_module("86b_passerelles").poser(tas)
     print("triangles :", tas.ecrire())
     return tas
 

@@ -329,13 +329,13 @@
  "catways_mesures": 34,
  "ponton_en_arc_m2": 565,
  "planches": 33681,
- "poteaux_du_garde_corps": 66,
+ "poteaux_du_garde_corps": 65,
  "equipements_de_ponton": 1043,
  "bateaux_de_la_marina_option": 57,
  "amarres": 115,
- "massifs": 81,
+ "massifs": 83,
  "massifs_par_lieu": {
-  "marina": 4,
+  "marina": 6,
   "park": 0,
   "Tahua To'atā": 9,
   "pedestrian": 4,
@@ -351,34 +351,34 @@
   "Les Jardins de Pā'ōfa'i": 22
  },
  "source_des_lieux": "© contributeurs OpenStreetMap, ODbL",
- "pierres_de_bordure": 3199,
- "plantes_des_massifs": 958,
- "portes_et_vitrines": 39738,
+ "pierres_de_bordure": 3202,
+ "plantes_des_massifs": 981,
+ "portes_et_vitrines": 39740,
  "objets_de_cour_devant_une_porte": 0,
  "maisons": 4293,
- "maisons_sans_cour_libre": 19,
+ "maisons_sans_cour_libre": 18,
  "cours": {
-  "etendoir": 981,
-  "table_jardin": 673,
-  "parpaings": 152,
-  "reservoir_eau": 170,
-  "jouets": 304,
-  "brouette": 295,
-  "barbecue": 367,
-  "pots": 1072,
-  "auti": 4637,
-  "croton": 3894,
-  "tiare": 3391,
-  "bougainvillier": 1049,
-  "haie_rouge": 2154
+  "etendoir": 965,
+  "table_jardin": 715,
+  "parpaings": 182,
+  "reservoir_eau": 164,
+  "jouets": 328,
+  "brouette": 278,
+  "barbecue": 408,
+  "pots": 1051,
+  "auti": 4558,
+  "croton": 3825,
+  "tiare": 3333,
+  "bougainvillier": 1139,
+  "haie_rouge": 2239
  },
- "objets_otes_contre_un_mur": 2,
+ "objets_otes_contre_un_mur": 3,
  "objets_otes_sur_la_chaussee": 5,
  "triangles_des_tuiles": {
   "ponton": 3332,
-  "sol": 217322,
-  "osm": 273408,
-  "fil": 22928
+  "sol": 223306,
+  "osm": 268446,
+  "fil": 22828
  },
  "objets": {
   "jardin": {
@@ -395,21 +395,21 @@
    "casiers": 8,
    "taquet_amarre": 679,
    "borne_ponton": 305,
-   "croton": 4973,
-   "tiare": 4512,
-   "bougainvillier": 1053,
-   "auti": 5694,
-   "banc_pierre": 14,
+   "croton": 4917,
+   "tiare": 4362,
+   "bougainvillier": 1142,
+   "haie_rouge": 2241,
+   "auti": 5644,
+   "banc_pierre": 13,
    "jeux_enfants": 1,
-   "table_jardin": 673,
-   "haie_rouge": 2154,
-   "pots": 1072,
-   "etendoir": 981,
-   "jouets": 304,
-   "barbecue": 367,
-   "brouette": 295,
-   "reservoir_eau": 170,
-   "parpaings": 152
+   "table_jardin": 715,
+   "pots": 1051,
+   "etendoir": 965,
+   "jouets": 328,
+   "barbecue": 408,
+   "parpaings": 182,
+   "reservoir_eau": 164,
+   "brouette": 278
   },
   "jardin_marina": {
    "voilier": 21,
@@ -419,11 +419,11 @@
    "voilier_croisiere": 14
   },
   "jardin_osm": {
-   "haie_rouge": 68,
-   "tiare": 297,
-   "auti": 170,
-   "croton": 345,
-   "bougainvillier": 31,
+   "bougainvillier": 42,
+   "croton": 389,
+   "tiare": 248,
+   "haie_rouge": 37,
+   "auti": 203,
    "poubelle": 22,
    "jeux_enfants": 1,
    "vaa": 4
@@ -438,17 +438,17 @@
    "ligne_de_marche_la_plus_proche_m": 18.96
   },
   "cours": {
-   "objets": 19137,
+   "objets": 19182,
    "mur_le_plus_proche_m": 0.13,
    "centres_dans_un_batiment": 0,
    "centres_sur_la_chaussee": 0,
-   "ligne_de_marche_la_plus_proche_m": 0.79,
+   "ligne_de_marche_la_plus_proche_m": 0.88,
    "pied_moins_sol_cm": [
-    -23.6,
+    -23.3,
     -3.0,
     -3.0,
-    -0.3,
-    3.7
+    0.4,
+    18.9
    ]
   },
   "marina_option": {
@@ -456,14 +456,14 @@
    "mur_le_plus_proche_m": 27.75,
    "centres_dans_un_batiment": 0,
    "centres_sur_la_chaussee": 0,
-   "ligne_de_marche_la_plus_proche_m": 20.13
+   "ligne_de_marche_la_plus_proche_m": 20.06
   },
   "massifs": {
-   "objets": 958,
-   "mur_le_plus_proche_m": 1.35,
+   "objets": 981,
+   "mur_le_plus_proche_m": 1.43,
    "centres_dans_un_batiment": 0,
    "centres_sur_la_chaussee": 0,
-   "ligne_de_marche_la_plus_proche_m": 1.73,
+   "ligne_de_marche_la_plus_proche_m": 1.65,
    "pied_moins_sol_cm": [
     3.0,
     3.0,
@@ -473,17 +473,17 @@
    ]
   },
   "parcs": {
-   "objets": 20,
+   "objets": 19,
    "mur_le_plus_proche_m": 4.16,
    "centres_dans_un_batiment": 0,
    "centres_sur_la_chaussee": 0,
-   "ligne_de_marche_la_plus_proche_m": 2.14,
+   "ligne_de_marche_la_plus_proche_m": 13.1,
    "pied_moins_sol_cm": [
     -2.2,
-    -1.4,
-    -1.0,
-    0.0,
-    0.0
+    -1.5,
+    -0.9,
+    0.1,
+    0.5
    ]
   },
   "parcs_osm": {
@@ -491,7 +491,7 @@
    "mur_le_plus_proche_m": 0.32,
    "centres_dans_un_batiment": 0,
    "centres_sur_la_chaussee": 0,
-   "ligne_de_marche_la_plus_proche_m": 1.15,
+   "ligne_de_marche_la_plus_proche_m": 1.65,
    "pied_moins_sol_cm": [
     0.0,
     0.0,
@@ -501,17 +501,17 @@
    ]
   },
   "plantes_en_pot": {
-   "objets": 3216,
-   "mur_le_plus_proche_m": 0.26,
+   "objets": 3153,
+   "mur_le_plus_proche_m": 0.23,
    "centres_dans_un_batiment": 0,
    "centres_sur_la_chaussee": 0,
-   "ligne_de_marche_la_plus_proche_m": 1.26,
+   "ligne_de_marche_la_plus_proche_m": 1.03,
    "pied_moins_sol_cm": [
-    17.3,
-    19.9,
+    15.8,
+    19.8,
     21.5,
-    30.1,
-    32.3
+    31.3,
+    35.9
    ]
   },
   "pontons": {

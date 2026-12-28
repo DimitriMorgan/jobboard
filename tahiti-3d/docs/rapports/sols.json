@@ -1,0 +1,49 @@
+{
+ "caniveaux_km": 123.5,
+ "dont_en_beton_km": 71.8,
+ "pied_des_facades_km": 79.4,
+ "pied_des_clotures_km": 98.1,
+ "pieces_de_goudron": 1116,
+ "tranchees_en_travers": 798,
+ "tranchees_en_long": 549,
+ "sections_refaites": 185,
+ "fissures_km": 30.4,
+ "regards": 4371,
+ "nids_de_poule_rebouches": 2750,
+ "gravier": 2817,
+ "plaques_de_trottoir": 3260,
+ "gommes": 1196,
+ "taches_d_huile": 13977,
+ "traces_de_pneus": 818,
+ "touffes": 219025,
+ "dont_pied_de_mur": 211379,
+ "triangles": {
+  "Caniveau": 504158,
+  "Reprise": 272374,
+  "Tache": 233512
+ },
+ "tuiles": 57,
+ "surface_m2": {
+  "Caniveau": 109412,
+  "Reprise": 41341,
+  "Tache": 41529
+ },
+ "part_de_la_chaussee": 0.144,
+ "appels_de_dessin": {
+  "en_tout": 166,
+  "a_portee_median": 12,
+  "a_portee_max": 18
+ },
+ "ecart_au_sol_mm": {
+  "median": 6.0,
+  "p01": -9.1,
+  "p99": 21.1,
+  "max": 46.7,
+  "sous_le_sol_de_plus_de_1_cm": 0.0089,
+  "triangles_a_plus_de_5_cm": 0
+ },
+ "touffes_a_moins_de_30_cm_d_une_ligne_de_marche": 0,
+ "touffes_sur_la_chaussee": 0,
+ "touffes_dans_un_mur": 0,
+ "motifs_dans_un_mur": 0
+}

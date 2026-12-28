@@ -145,6 +145,7 @@ def modeles():
                 p["couleurs"][:, 2] = 0
             else:
                 p["normales"] = A.unite(p["normales"] * .5 + [0, .8, 0])
+                p["uv1"] = 0 * p["uv1"]                   # à plat sur le sol, le dehors est le ciel
             p["couleur"] = FEUILLES_MORTES["seche"]
         parties += [matiere("Muret", morceaux)] if morceaux else []
         ecrire_glb(SORTIE / f"{nom}.glb", parties)

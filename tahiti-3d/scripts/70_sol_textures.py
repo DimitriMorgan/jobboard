@@ -8,7 +8,9 @@ Dans data/produits/unreal/sol :
                      0,5 = ailleurs ; bleu, alpha : pente des bosses déduites, est et sud.
 - T_Sol_Masques.png  rouge : distance au bord de chaussée (0,5 = le bord, 16 m d'amplitude, clair = dans la rue) ;
                      vert : herbe ; bleu : marquage au sol vu par le laser ;
-                     alpha : trottoir pavé du centre-ville (déduit), 0,5 = pavés gris, 1 = pavés rouges.
+                     alpha : 0,5 = trottoir du centre-ville, pour les carrés de terre des arbres (76c_pieds.py) ; la matière lit T_Sol_Trottoirs.
+- T_Sol_Trottoirs.png  à 1 m. Rouge : largeur du trottoir, sur 8 m, lue en face de chaque point du bord de la rue ; vert : pavé ; bleu : pavés rouges, ou béton là où le vert est nul ;
+                     alpha : âge du goudron, une valeur par rue. La largeur va jusqu'au mur ou à la clôture relevés ; le reste est déduit.
 - T_Toits.png        couleur de chaque toit, avec le détail laser (lanterneaux, panneaux, joints).
 - T_Canopee_D/N.png  grain et relief d'un vrai morceau de forêt au LiDAR, raccordable, pour les versants lointains.
 """
@@ -17,6 +19,7 @@ import json
 from concurrent.futures import ThreadPoolExecutor
 from functools import lru_cache
 
+import geopandas as gpd
 import numba
 import numpy as np
 import rasterio
@@ -34,7 +37,17 @@ S, C, R = (importlib.import_module(m) for m in ("36_sol", "37_couleurs", "78_rue
 N = S.N
 SORTIE = PRODUITS / "unreal" / "sol"
 AMPLITUDE, FINE = 16.0, 8.0         # m : T_Sol_Masques, T_Sol_Bord
-TROTTOIR = 3.2                      # m : largeur pavée le long des rues du centre-ville
+TROTTOIR = 3.2                      # m : largeur du trottoir le long des rues du centre-ville, sans mur à moins de LOIN_CENTRE
+LARGEUR, LOIN_CENTRE, LOIN = 8.0, 7.2, 3.6          # m : largeur codée à fond dans T_Sol_Trottoirs ; jusqu'où l'on cherche un mur au bord du trottoir, au centre et ailleurs
+# Revêtement des trottoirs, lu sur des photos : x, y, rayon où il se voit (m), nature. Partout ailleurs, 30 vues sur 30 le long du boulevard et de l'avenue du Prince Hinoi montrent du goudron ou du béton.
+ROUGE, GRIS, BETON = "pavés rouges", "pavés gris", "béton"
+VUS = ((227349, 8058890, 45, ROUGE),                    # briques en chevrons, rue Jeanne-d'Arc (Commons, 2012)
+       (227332, 8058946, 45, ROUGE),                    # arrêt de bus du boulevard Pomare (Commons, 2012)
+       (227320, 8058789, 45, GRIS),                     # rue du Général-de-Gaulle (Commons, 2012)
+       (228529, 8059725, 22, ROUGE),                    # devanture de l'avenue du Prince Hinoi (Panoramax, 2019)
+       (227294, 8059553, 45, BETON), (227323, 8059457, 45, BETON))                      # boulevard Pomare, côté port (Panoramax, 2025)
+PART_DE_BETON = .2                  # îlots du centre au trottoir de béton : déduit
+SOUS_LE_MUR = .25                   # m : le revêtement passe sous le mur, aucun jour au pied
 EAU_BASSE = .45                     # m au-dessus du plus bas du lit : à cette hauteur, l'eau couvre les deux tiers du tracé, qui est celui de l'eau relevée
 PENTE_BOSSES = .6                   # pente codée à fond dans T_Sol_Zones : la même que dans ue/sol.py
 MARGE_TOIT = 4                      # mailles : la couleur déborde un peu, sinon le bord du toit prend celle du voisin
@@ -381,7 +394,7 @@ def sans_peinture(c):
 
 
 def masques():
-    r, b, h = np.array(S.lire("routes")), np.array(S.lire("brillance_sol")), np.nan_to_num(np.array(S.lire("hauteur")))
+    b, h = np.array(S.lire("brillance_sol")), np.nan_to_num(np.array(S.lire("hauteur")))
     plante, d, (haut, nature) = terre_pleins(), distance(), rivieres()
     d = np.where(np.isfinite(haut), np.minimum(d, -3), d)                # le lit passe sous le pont
     rue = d > 0
@@ -400,8 +413,9 @@ def masques():
     vert = ndi.gaussian_filter(vert * hors, 1.5) / np.maximum(ndi.gaussian_filter(hors, 1.5), .02)
     for s, k, _ in terrains():
         vert[s] *= 1 - k
+    dur, pave = trottoirs(vert, d, plante > 0)
     ecrire("T_Sol_Masques", np.dstack([(x * 255 + a).astype("u1") for x, a in (
-        (np.clip(d / AMPLITUDE + .5, 0, 1), .5), (vert, 0), (blanc, 0), (np.maximum(paves(r, np.where(plante > 0, 1., vert)), .14 * (plante > 0)), 0))]))
+        (np.clip(d / AMPLITUDE + .5, 0, 1), .5), (vert * (1 - dur), 0), (blanc, 0), (np.maximum(pave, .14 * (plante > 0)), 0))]))
     demi = lambda x: x.reshape(N // 2, 2, N // 2, 2).mean((1, 3), dtype="f4")
     eau = np.where(np.isfinite(haut), np.where(nature == 3, 1, .5 + (EAU_BASSE - haut) / 1.2), 0)
     bordure = ndi.gaussian_filter(S.dessiner(list(shapely.get_parts(chaussee()[1].buffer(.8)))).astype("f4"), 1.)
@@ -417,18 +431,104 @@ def lit(haut):
     return 1 - marche(.7, 1.2, haut)
 
 
-def paves(r, vert):
-    """Trottoirs du centre-ville en pavés, rouges ou gris selon l'îlot, comme sur les photos libres : déduit."""
-    centre = S.dessiner([S.quartiers()["centre"]]) > 0
-    s = tuple(slice(max(x[0] - 12, 0), x[-1] + 13) for x in (np.flatnonzero(centre.any(k)) for k in (1, 0)))
-    ilots, n = ndi.label((r[s] < 2) & centre[s])
-    rouge = np.random.default_rng(70).uniform(size=n + 1) < .6
-    # Le bord extérieur suit la rue sans marches d'escalier ; le bord intérieur passe sous le goudron, qui le coupe net
-    large = np.clip((TROTTOIR - ndi.gaussian_filter(ndi.distance_transform_edt(r[s] != 3) * S.PAS, 2)) / S.PAS + .5, 0, 1)
-    loin, (i, j) = ndi.distance_transform_edt(ilots == 0, return_indices=True)
-    a = np.zeros((N, N), "f4")
-    a[s] = np.where((loin < 3) & (vert[s] < .5), np.where(rouge[ilots[i, j]], 1., .5) * large, 0)
-    return a
+def premier_mur(p, n, loin):
+    """Distance de chaque point p au premier mur, clôture ou haie relevés dans la direction n ; infinie au-delà de loin."""
+    g = S.couche("constructions_lineaires", ["sous_categorie"])
+    lignes = [shapely.difference(g.geometry[g.sous_categorie.isin(["MUR", "CLOTURE", "HAIE", "MUR_SOUTENEMENT"])].values, R.SANS_MUR)]
+    lignes += [shapely.boundary(shapely.force_2d(gpd.read_file(PRODUITS / f"{f}.gpkg", columns=[]).geometry.values)) for f in ("batiments", "batiments_osm")]
+    a, b = [], []
+    for l in shapely.get_parts(shapely.get_parts(np.concatenate(lignes))):
+        q = shapely.get_coordinates(l)
+        a.append(q[:-1]), b.append(q[1:])
+    a, b = np.concatenate(a), np.concatenate(b)
+    i, j = shapely.STRtree(shapely.linestrings(np.stack([a, b], 1))).query(shapely.linestrings(np.stack([p + .02 * n, p + loin * n], 1)), "intersects")
+    e, w = b[j] - a[j], a[j] - p[i]
+    croix = n[i, 0] * e[:, 1] - n[i, 1] * e[:, 0]
+    d = np.where(np.abs(croix) > 1e-6, (w[:, 0] * e[:, 1] - w[:, 1] * e[:, 0]) / np.where(np.abs(croix) > 1e-6, croix, 1), (w * n[i]).sum(1))
+    r = np.full(len(p), np.inf)
+    np.minimum.at(r, i, np.maximum(d, 0))
+    return r
+
+
+def trottoirs(vert, d, plein):
+    """T_Sol_Trottoirs. Un trottoir va jusqu'au mur, à la clôture ou à la haie relevés en face de lui ; devant une entrée, il continue tout droit ; sans mur, il
+    garde une largeur courante. Il est de goudron, de béton pour quelques îlots du centre, et pavé seulement là où une photo le montre (VUS). Où l'herbe touche la rue, et sur un
+    terre-plein (plein), il n'y en a pas.
+    La largeur est la même d'un bord à l'autre du trottoir : lue à 1 m, elle donne pourtant une limite nette. Rend à 50 cm la part de sol dur et le code du centre."""
+    P_, N_, L_, H_ = [], [], [], []
+    centre = S.quartiers()["centre"]
+    dedans = S.dessiner([centre]) > 0
+    ici = lambda g, q: g[np.clip(((CARRE_Y0 + CARRE - q[:, 1]) / S.PAS).astype(int), 0, N - 1), np.clip(((q[:, 0] - CARRE_X0) / S.PAS).astype(int), 0, N - 1)]
+    anneaux = [a for p in shapely.get_parts(chaussee()[0]) for a in (shapely.geometry.polygon.orient(p).exterior, *shapely.geometry.polygon.orient(p).interiors) if a.length > 4]
+    for a in anneaux:
+        k = max(int(a.length), 4)
+        p = shapely.get_coordinates(shapely.line_interpolate_point(a, (np.arange(k) + .5) * a.length / k))
+        t = np.roll(p, -1, 0) - np.roll(p, 1, 0)
+        P_.append(p), N_.append(np.c_[t[:, 1], -t[:, 0]] / np.maximum(np.hypot(*t.T), 1e-9)[:, None])          # la rue est à gauche de son contour
+    p, n = np.concatenate(P_), np.concatenate(N_)
+    au_centre = ici(dedans, p + n)
+    mur = premier_mur(p, n, LOIN_CENTRE)
+    mur[~au_centre & (mur > LOIN)] = np.inf
+    pelouse = np.mean([ici(vert, p + n * x) for x in (.6, 1.1, 1.6)], 0)
+    terre = np.max([ici(plein, p + n * x) for x in (.4, .8, 1.2)], 0).astype("f4")
+    debut = 0
+    for q in P_:
+        s = slice(debut, debut + len(q))
+        debut += len(q)
+        m = ndi.median_filter(mur[s], 3, mode="wrap")
+        libre = ~np.isfinite(m)
+        u = np.arange(len(q))
+        r = np.where(au_centre[s], TROTTOIR, 2.1 + .2 * np.sin(q[:, 0] / 3.4) * np.sin(q[:, 1] / 4.1))
+        if (~libre).any():
+            v, k = u[~libre], np.count_nonzero(~libre)
+            w = np.r_[v - len(q), v, v + len(q)]
+            j = np.searchsorted(w, u)                                   # entrée : le vide entre deux murs, jusqu'à 12 m
+            j = np.clip(j, 1, 3 * k - 1)
+            entree = libre & (w[j] - w[j - 1] < 13)
+            r = np.where(libre & ~entree, r, np.interp(u, w, np.tile(m[~libre] + SOUS_LE_MUR, 3)))
+        herbe = ndi.uniform_filter1d(pelouse[s], 7, mode="wrap") > .55
+        r = np.where(herbe & ~au_centre[s] | (ndi.uniform_filter1d(terre[s], 5, mode="wrap") > .5), 0, r)
+        L_.append(r), H_.append(herbe)
+    large = np.minimum(np.concatenate(L_), LARGEUR * .995)
+    ilots = ndi.label((d <= 0) & dedans)[0]
+    coule = np.random.default_rng(70).uniform(size=ilots.max() + 1) < PART_DE_BETON
+    du_centre = au_centre & ~(np.concatenate(H_) & (pelouse > .8))
+    coule = coule[ici(ilots, p + n * .8)] & du_centre
+    pave, rouge = np.zeros(len(p), bool), np.zeros(len(p), bool)
+    for x, y, rayon, nature in VUS:
+        k = np.hypot(p[:, 0] - x, p[:, 1] - y) < rayon
+        pave[k], rouge[k], coule[k] = nature != BETON, nature == ROUGE, nature == BETON
+    arbre = cKDTree(p)
+
+    def lire(i, j, pas):
+        return arbre.query(np.c_[CARRE_X0 + (j + .5) * pas, CARRE_Y0 + CARRE - (i + .5) * pas], workers=2)[1]
+
+    # A 1 m, pour la matière ; l'âge du goudron, lui, va d'une rue à l'autre
+    M = N // 2
+    dm = d.reshape(M, 2, M, 2).mean((1, 3))
+    a = np.zeros((M, M, 4), "f4")
+    a[..., 3] = .5
+    i, j = np.nonzero((dm < 2) & (dm > -LARGEUR - 1.5))
+    k = lire(i, j, 1.)
+    a[i, j, 0], a[i, j, 1], a[i, j, 2] = large[k] / LARGEUR, pave[k], rouge[k] | coule[k]          # bleu sans vert : béton
+    g = S.couche("routes", ["nom"])
+    q, qui = shapely.get_coordinates(shapely.segmentize(shapely.force_2d(g.geometry.values), 4.), return_index=True)
+    noms = g.nom.astype(str).where(g.nom.notna() & (g.nom.astype(str).str.len() > 3), g.index.astype(str)).values
+    _, rang = np.unique(noms, return_inverse=True)
+    age = np.random.default_rng(71).uniform(size=rang.max() + 1)
+    i, j = np.nonzero(dm > -9)
+    a[i, j, 3] = age[rang[qui[cKDTree(q).query(np.c_[CARRE_X0 + j + .5, CARRE_Y0 + CARRE - i - .5], workers=2)[1]]]]
+    a[..., 3] = ndi.gaussian_filter(a[..., 3], 1.5)
+    ecrire("T_Sol_Trottoirs", (a * 255).round().astype("u1"))
+    dur, code = np.zeros((N, N), "f4"), np.zeros((N, N), "f4")
+    i, j = np.nonzero((d < .5) & (d > -LARGEUR))
+    k = lire(i, j, S.PAS)
+    dur[i, j] = np.clip((large[k] + d[i, j]) / S.PAS + .5, 0, 1) * (large[k] > .3)
+    code[i, j] = .5 * du_centre[k] * dur[i, j]
+    bilan = {"km_de_bord": round(len(p) / 1000, 1), "jusqu_au_mur": round(float((np.isfinite(mur) & (large > 0)).mean()), 3), "sans_trottoir": round(float((large == 0).mean()), 3),
+             "paves_km": round(float((pave & (large > 0)).sum()) / 1000, 2), "beton_km": round(float((coule & (large > 0)).sum()) / 1000, 1), "largeur_mediane_m": round(float(np.median(large[large > 0])), 2)}
+    print("trottoirs", json.dumps(bilan), flush=True)
+    return dur, code
 
 
 def couleur():

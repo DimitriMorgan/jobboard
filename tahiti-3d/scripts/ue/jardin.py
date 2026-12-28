@@ -1,4 +1,4 @@
-"""Étape « jardin » : quais, pontons, bateaux, cours et parcs (94_jardin.py, 94b_jardin_poser.py). Reprend les matières des étapes « habillage » et « vegetation ».
+"""Étape « jardin » : quais, pontons, bateaux, cours et parcs (94_jardin.py, 94a_abords.py, 94b_jardin_poser.py). Reprend les matières des étapes « habillage » et « vegetation ».
 
 Rien ici n'arrête le marcheur. Tout disparaît dans la vue Provenance, sauf les pontons relevés au laser.
 """
@@ -21,8 +21,8 @@ def matiere(chemin):
 
 def faire(acteurs, pipe):
     faits = []
-    muret = matiere("M_Muret")
-    for genre in ("jardinponton", "jardinsol", "jardinosm", "jardinfil"):
+    muret, abords = matiere("M_Muret"), matiere("M_MurCloture")
+    for genre in ("jardinponton", "jardinsol", "jardinosm", "jardinfil", "abords"):             # abords : piliers, allées, tours de maison (94a_abords.py)
         for t in json.loads((PRODUITS / "gltf" / f"habillage_{genre}.json").read_text(encoding="utf-8"))["tuiles"]:
             f = PRODUITS / "gltf" / t["fichier"]
             chemin, marque = f"{DOSSIER}/Habillage/{f.stem}", f"{f.stat().st_size} {f.stat().st_mtime_ns} v1"
@@ -32,7 +32,7 @@ def faire(acteurs, pipe):
                 s = unreal.load_asset(chemin)
                 assert isinstance(s, unreal.StaticMesh), f"{f.stem} : maillage absent"
                 for i in range(len(s.static_materials)):
-                    s.set_material(i, muret)
+                    s.set_material(i, abords if genre == "abords" else muret)
                 nanite(s, .2, genre != "jardinfil")                 # un cordage de 2 cm disparaît sous Nanite
                 eal.set_metadata_tag(s, "Source", marque)
                 faits.append(s)
@@ -45,7 +45,8 @@ def faire(acteurs, pipe):
     for o in json.loads((SOURCE / "jardin.json").read_text(encoding="utf-8"))["objets"]:
         if o.get("plante"):
             k = {n.capitalize(): (*v, 1) for n, v in o["couleurs"].items()}
-            habits = {"Feuillage": instance(f"Arbres/MI_jardin_{o['nom']}_F", matiere("M_Feuillage"), vecteurs={n: v for n, v in k.items() if n != "Ecorce"}, nombres={"Floraison": 0.}),
+            habits = {"Feuillage": instance(f"Arbres/MI_jardin_{o['nom']}_F", matiere("M_Feuillage"), vecteurs={n: v for n, v in k.items() if n != "Ecorce"}, nombres={"Floraison": 0.},
+                                           textures={"Limbe": matiere(f"Arbres/T_Limbe_{o['limbe']}")} if "limbe" in o else None),
                       "Ecorce": instance(f"Arbres/MI_jardin_{o['nom']}_E", matiere("M_Ecorce"), vecteurs={"Ecorce": k["Ecorce"]}, nombres={"Crevasse": 0.})}
         else:
             habits = {n: matiere(f"Objets/MI_{o['palette']}_{n}") for n in o["matieres"]}
